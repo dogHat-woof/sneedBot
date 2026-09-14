@@ -1,0 +1,15 @@
+#Ignore .DS_Store
+.DS_Store
+#Ignore the binary
+nfSNEED
+#Ignore any erroneous logs
+nfS.log
+# Ignore the bin folder 
+bin/
+# Ignore the logs folder
+logs/
+# Ignore the archive folder
+archive/
+# ignore the saves folder 
+saves/
+
