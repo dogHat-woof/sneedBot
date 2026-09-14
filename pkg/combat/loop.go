@@ -1,0 +1,159 @@
+package combat
+
+import (
+	"context"
+	"time"
+
+	"sneeder/pkg/enemy"
+	"sneeder/pkg/player"
+)
+
+type EventType int
+
+const (
+	EventHit EventType = iota
+	EventMiss
+	EventDefeat
+	EventVictory
+)
+
+type CombatEvent struct {
+	Type    EventType
+	Message string
+	HitData *HitContext
+}
+
+type Session struct {
+	Player *player.Player
+	Enemy  *enemy.Instance
+
+	PlayerPipeline []ActionHandler
+	EnemyPipeline  []ActionHandler
+
+	// Event channel for decoupling UI/Console logging from combat ticks
+	Events chan CombatEvent
+}
+
+func NewSession(p *player.Player, e *enemy.Instance, events chan CombatEvent) *Session {
+	return &Session{
+		Player: p,
+		Enemy:  e,
+		Events: events,
+		PlayerPipeline: []ActionHandler{
+			BasicAttackHandler(0.2),
+			LifestealHandler(0.15), // Example: 15% Lifesteal
+		},
+		EnemyPipeline: []ActionHandler{
+			BasicAttackHandler(0.2),
+		},
+	}
+}
+
+// RunBackground starts combat processing on a background goroutine
+func (s *Session) RunBackground(ctx context.Context) {
+	go func() {
+		defer close(s.Events)
+
+		// 1. Initial snapshots to initialize tickers safely
+		pSnap := s.Player.Snapshot()
+		eSnap := s.Enemy.Snapshot()
+
+		playerTicker := time.NewTicker(pSnap.Interval)
+		enemyTicker := time.NewTicker(eSnap.Interval)
+		defer playerTicker.Stop()
+		defer enemyTicker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				// Combat canceled externally (e.g. player fled, app shutdown)
+				return
+
+			case <-playerTicker.C:
+				// READ: Take fresh point-in-time snapshot of the player state
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+
+				hitCtx := &HitContext{
+					AttackerName: pSnap.Name,
+					TargetName:   eSnap.Name,
+					BaseHit:      pSnap.Hit,
+					Chance:       pSnap.Chance,
+				}
+
+				// Execute player attack pipeline
+				for _, handler := range s.PlayerPipeline {
+					handler(hitCtx)
+				}
+
+				// WRITE: Mutate dynamic instances in session
+				if !hitCtx.IsMiss {
+					// Enemy instance is un-exported/ephemeral to this session: mutate directly
+					s.Enemy.CurrentHP -= hitCtx.DamageDealt
+
+					// Player is shared across systems: mutate via thread-safe method
+					if hitCtx.Lifesteal > 0 {
+						s.Player.ModifyHP(hitCtx.Lifesteal)
+					}
+				}
+
+				// Dispatch event
+				s.sendEvent(hitCtx)
+
+				// Check Win Condition
+				if s.Enemy.CurrentHP <= 0 {
+					s.Player.AddXP(eSnap.XP)
+					s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}
+					return
+				}
+
+			case <-enemyTicker.C:
+				// READ: Take fresh point-in-time snapshots
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+
+				hitCtx := &HitContext{
+					AttackerName: eSnap.Name,
+					TargetName:   pSnap.Name,
+					BaseHit:      eSnap.Hit,
+					Chance:       eSnap.Chance,
+				}
+
+				// Execute enemy attack pipeline
+				for _, handler := range s.EnemyPipeline {
+					handler(hitCtx)
+				}
+
+				// WRITE: Apply damage to Player, apply lifesteal to Enemy
+				if !hitCtx.IsMiss {
+					// Mutate player HP using thread-safe method (-damage)
+					newPlayerHP := s.Player.ModifyHP(-hitCtx.DamageDealt)
+
+					if hitCtx.Lifesteal > 0 {
+						s.Enemy.CurrentHP += hitCtx.Lifesteal
+						if s.Enemy.CurrentHP > eSnap.MaxHP {
+							s.Enemy.CurrentHP = eSnap.MaxHP
+						}
+					}
+
+					// Check Loss Condition
+					if newPlayerHP <= 0 {
+						s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}
+						return
+					}
+				}
+
+				// Dispatch event
+				s.sendEvent(hitCtx)
+			}
+		}
+	}()
+}
+
+func (s *Session) sendEvent(ctx *HitContext) {
+	if ctx.IsMiss {
+		s.Events <- CombatEvent{Type: EventMiss, Message: ctx.AttackerName + " missed!"}
+		return
+	}
+	s.Events <- CombatEvent{Type: EventHit, HitData: ctx}
+}

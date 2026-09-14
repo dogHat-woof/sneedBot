@@ -1,0 +1,24 @@
+[
+  {
+    "id": "goblin_scout",
+    "name": "Goblin Scout",
+    "zones": ["grasslands"],
+    "level": 1,
+    "xp": 10.0,
+    "max_hp": 80,
+    "hit": 12,
+    "chance": 0.7,
+    "interval": 5000000000
+  },
+  {
+    "id": "arena_gladiator",
+    "name": "Gladiator",
+    "zones": ["arena"],
+    "level": 5,
+    "xp": 50.0,
+    "max_hp": 300,
+    "hit": 45,
+    "chance": 0.85,
+    "interval": 6000000000
+  }
+]
