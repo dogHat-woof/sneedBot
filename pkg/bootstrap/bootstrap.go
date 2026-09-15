@@ -14,7 +14,7 @@ type GameData struct {
 }
 
 func InitGameData() (*GameData, error) {
-	enemyCache, err := enemy.LoadFromFS(resources.Seeds, "enemies.json")
+	enemyCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize enemy cache: %w", err)
 	}

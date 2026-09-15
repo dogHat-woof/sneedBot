@@ -1,5 +1,10 @@
 package zone
 
+import (
+	"fmt"
+	"strings"
+)
+
 type ID int
 
 const (
@@ -21,4 +26,18 @@ func (z ID) String() string {
 	default:
 		return "Unknown"
 	}
+}
+
+func (z *ID) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+
+	switch strings.ToLower(s) {
+	case "grasslands":
+		*z = Grasslands
+	case "arena":
+		*z = Arena
+	default:
+		return fmt.Errorf("unknown zone string: %s", s)
+	}
+	return nil
 }

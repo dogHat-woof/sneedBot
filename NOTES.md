@@ -2,6 +2,9 @@
 
 ## in progress
 
+- [ ] implement renderer
+- [ ] save/load persistence
+- [ ] base menu
 - [ ] make loop infinite with auto-heal/wait/sleep
 
 ## ideas
@@ -11,6 +14,10 @@
 
 ## completed
 
+- [x] method for testing log print added
+- [x] game pkg added for routines
+- [x] added Unmarshall method on zone ID type, enemies load
+- [x] logger added for future ring buffer and debug
 - [x] added basic enemies into seed file
 - [x] added resources and bootstrap packages
 - [x] added zone package

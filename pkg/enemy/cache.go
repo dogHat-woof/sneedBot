@@ -50,6 +50,10 @@ func LoadFromFS(fs embed.FS, path string) (*Cache, error) {
 	return cache, nil
 }
 
+func (c *Cache) All() map[string]*Enemy {
+	return c.all
+}
+
 func (c *Cache) GetByZone(zID zone.ID) []*Enemy {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

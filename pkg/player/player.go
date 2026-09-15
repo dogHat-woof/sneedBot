@@ -43,12 +43,13 @@ func NewPlayer(name string) *Player {
 			BaseInterval: 250 * time.Millisecond,
 		},
 		stats: CombatStats{
-			Level:  1,
-			XP:     0.0,
-			MaxHP:  100000,
-			HP:     100000,
-			Hit:    50,
-			Chance: 0.75,
+			Level:    1,
+			XP:       0.0,
+			MaxHP:    100000,
+			HP:       100000,
+			Hit:      50,
+			Chance:   0.75,
+			Interval: 4 * time.Second, // manually declared need to create stat helper
 		},
 	}
 }
@@ -84,4 +85,19 @@ func (p *Player) AddXP(xp float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.stats.XP += xp
+}
+
+// UpgradeMaxHP allows spending XP on permanent stats
+func (p *Player) BuyMaxHPUpgrade(cost float64, hpBonus int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.stats.XP < cost {
+		return false // Insufficient funds
+	}
+
+	p.stats.XP -= cost
+	p.stats.MaxHP += hpBonus
+	p.stats.HP += hpBonus // Instantly gain max health boost
+	return true
 }
