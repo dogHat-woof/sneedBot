@@ -84,7 +84,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 			for event := range events {
 				switch event.Type {
 				case combat.EventHit:
-					m.Ring.Append(fmt.Sprintf("[%s -> %s] Hit %d dmg", event.HitData.AttackerName, event.HitData.TargetName, event.HitData.DamageDealt))
+					m.Ring.Append(fmt.Sprintf("[%s -> %s] Hit %d dmg, %d HP left", event.HitData.AttackerName, event.HitData.TargetName, event.HitData.DamageDealt, event.HitData.TargetHP))
 				case combat.EventMiss:
 					m.Ring.Append(event.Message)
 				case combat.EventVictory:
@@ -122,6 +122,7 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Dura
 				snap := m.Player.Snapshot()
 				if snap.HP < snap.MaxHP && snap.HP > 0 {
 					regenAmount := int64(float64(snap.MaxHP) * regenPct)
+					m.Ring.Append(fmt.Sprintf("%s healed for %d", snap.Name, regenAmount))
 					m.Player.ModifyHP(regenAmount)
 				}
 			}

@@ -90,7 +90,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 				if !hitCtx.IsMiss {
 					// Enemy instance is un-exported/ephemeral to this session: mutate directly
 					s.Enemy.CurrentHP -= hitCtx.DamageDealt
-
+					hitCtx.TargetHP = s.Enemy.CurrentHP
 					// Player is shared across systems: mutate via thread-safe method
 					if hitCtx.Lifesteal > 0 {
 						s.Player.ModifyHP(hitCtx.Lifesteal)
@@ -128,7 +128,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 				if !hitCtx.IsMiss {
 					// Mutate player HP using thread-safe method (-damage)
 					newPlayerHP := s.Player.ModifyHP(-hitCtx.DamageDealt)
-
+					hitCtx.TargetHP = newPlayerHP
 					if hitCtx.Lifesteal > 0 {
 						s.Enemy.CurrentHP += hitCtx.Lifesteal
 						if s.Enemy.CurrentHP > eSnap.MaxHP {

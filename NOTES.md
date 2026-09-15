@@ -14,6 +14,8 @@
 
 ## completed
 
+- [x] included hp in combat logs
+- [x] added log append for healer
 - [x] method for testing log print added
 - [x] game pkg added for routines
 - [x] added Unmarshall method on zone ID type, enemies load

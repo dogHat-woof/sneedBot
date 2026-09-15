@@ -9,6 +9,7 @@ import (
 type HitContext struct {
 	AttackerName string
 	TargetName   string
+	TargetHP     int64
 	BaseHit      int64
 	Chance       float64
 	IsMiss       bool

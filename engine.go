@@ -93,7 +93,7 @@ func main() {
 
 	// 1. Spin up background tasks
 	mgr.StartAutoCombat(ctx, "goblin_scout")
-	mgr.StartPassiveRegen(ctx, 1*time.Second, 0.02) // Regens 2% HP every second
+	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
 
 	// 2. Application Loop (or TUI render loop like Bubbletea)
 	fmt.Println("Game Running... Press Ctrl+C to stop.")
