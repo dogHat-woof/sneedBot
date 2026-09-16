@@ -91,20 +91,16 @@ func main() {
 		Ring:   logger.NewRingBuffer(100),
 	}
 
-	// 1. Spin up background tasks
 	mgr.StartAutoCombat(ctx, "goblin_scout")
 	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
 
-	// 2. Application Loop (or TUI render loop like Bubbletea)
 	fmt.Println("Game Running... Press Ctrl+C to stop.")
 	// start log viewer
 	mgr.StartLogViewer(ctx, 1*time.Second)
 
-	// Wait for shutdown signal
 	<-ctx.Done()
 	fmt.Println("\nShutdown signal received. Waiting for background routines to exit...")
 
-	// 3. Wait for all background goroutines to cleanly defer m.wg.Done()
 	mgr.Wait()
 	fmt.Println("All systems stopped cleanly. Player autosaved.")
 }
