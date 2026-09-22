@@ -85,18 +85,15 @@ func main() {
 	nf, cleanupLog := startGame(*debugFlag)
 	defer cleanupLog()
 	nf.test()
-	mgr := &game.Manager{
-		Player: nf.Player,
-		Data:   nf.Cache,
-		Ring:   logger.NewRingBuffer(100),
-	}
+
+	mgr := game.NewManager(nf.Player, nf.Cache)
 
 	mgr.StartAutoCombat(ctx, "goblin_scout")
 	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
 
 	fmt.Println("Game Running... Press Ctrl+C to stop.")
 	// start log viewer
-	mgr.StartLogViewer(ctx, 1*time.Second)
+	mgr.StartLogViewer(ctx)
 
 	<-ctx.Done()
 	fmt.Println("\nShutdown signal received. Waiting for background routines to exit...")

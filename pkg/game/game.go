@@ -8,101 +8,121 @@ import (
 
 	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/combat"
-	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
 )
 
-type Manager struct {
-	wg     sync.WaitGroup
-	Player *player.Player
-	Data   *bootstrap.GameData
-	Ring   *logger.RingBuffer
+type LogType int
+
+const (
+	LogCombat LogType = iota
+	LogSystem
+)
+
+type LogEvent struct {
+	Type        LogType
+	CombatEvent *combat.CombatEvent
+	SystemMsg   string
 }
 
-func NewManager(p *player.Player, data *bootstrap.GameData, ring *logger.RingBuffer) *Manager {
+type Manager struct {
+	wg      sync.WaitGroup
+	Player  *player.Player
+	Data    *bootstrap.GameData
+	LogChan chan LogEvent
+}
+
+func NewManager(p *player.Player, data *bootstrap.GameData) *Manager {
 	return &Manager{
-		Player: p,
-		Data:   data,
-		Ring:   ring,
+		Player:  p,
+		Data:    data,
+		LogChan: make(chan LogEvent, 250),
 	}
 }
 
-func (m *Manager) StartLogViewer(ctx context.Context, refreshInterval time.Duration) {
+func (m *Manager) StartLogViewer(ctx context.Context) {
 	m.wg.Go(func() {
-		ticker := time.NewTicker(refreshInterval)
-		defer ticker.Stop()
-
-		var lastPrintedIndex int
-
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				// Fetch thread-safe copy of entries
-				entries := m.Ring.Entries()
-
-				// Print only new logs added since the last tick
-				if len(entries) > lastPrintedIndex {
-					for _, entry := range entries[lastPrintedIndex:] {
-						fmt.Println(entry)
-					}
-					lastPrintedIndex = len(entries)
+			case evt := <-m.LogChan:
+				// Format directly before display
+				str := formatLogEvent(evt)
+				if str != "" {
+					fmt.Println(str)
 				}
 			}
 		}
 	})
 }
 
-// StartAutoCombat runs a continuous combat loop in the background
+// Keep formatting logic isolated as a helper
+func formatLogEvent(evt LogEvent) string {
+	if evt.Type == LogSystem {
+		return evt.SystemMsg
+	}
+
+	if evt.CombatEvent == nil {
+		return ""
+	}
+
+	ce := evt.CombatEvent
+	switch ce.Type {
+	case combat.EventHit:
+		return fmt.Sprintf("[%s -> %s] Hit %d dmg, %d HP left",
+			ce.HitData.AttackerName,
+			ce.HitData.TargetName,
+			ce.HitData.DamageDealt,
+			ce.HitData.TargetHP,
+		)
+	case combat.EventMiss:
+		return ce.Message
+	case combat.EventVictory:
+		return fmt.Sprintf("VICTORY: %s", ce.Message)
+	case combat.EventDefeat:
+		return fmt.Sprintf("DEFEAT: %s", ce.Message)
+	default:
+		return ""
+	}
+}
+
 func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 	m.wg.Go(func() {
 		for {
 			select {
 			case <-ctx.Done():
-				m.Ring.Append("Auto-combat stopped: system shutdown or user change.")
+				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."}
 				return
 			default:
 			}
 
-			// 1. Fetch enemy template and create instance
 			template := m.Data.Enemies.All()[enemyID]
 			if template == nil {
-				m.Ring.Append("Error: Unknown enemy ID " + enemyID)
+				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Error: Unknown enemy ID " + enemyID}
 				return
 			}
 			enemyInst := template.NewInstance()
 
-			// 2. Setup event channel & session
 			events := make(chan combat.CombatEvent, 100)
 			session := combat.NewSession(m.Player, enemyInst, events)
-
-			// 3. Start background combat session
 			session.RunBackground(ctx)
 
-			// 4. Process event stream for current battle
+			// Forward combat events directly to central LogChan
 			for event := range events {
-				switch event.Type {
-				case combat.EventHit:
-					m.Ring.Append(fmt.Sprintf("[%s -> %s] Hit %d dmg, %d HP left", event.HitData.AttackerName, event.HitData.TargetName, event.HitData.DamageDealt, event.HitData.TargetHP))
-				case combat.EventMiss:
-					m.Ring.Append(event.Message)
-				case combat.EventVictory:
-					m.Ring.Append(fmt.Sprintf("VICTORY: Defeated %s! Respawning...", enemyInst.Name))
-				case combat.EventDefeat:
-					m.Ring.Append(fmt.Sprintf("DEFEAT: You were slain by %s! Recovering...", enemyInst.Name))
+				// Keep the raw event struct intact! Don't format here.
+				m.LogChan <- LogEvent{
+					Type:        LogCombat,
+					CombatEvent: &event,
 				}
 			}
 
-			// 5. Post-combat recovery handling (Passive Healer / Respawn Delay)
+			// Post-combat logic...
 			pSnap := m.Player.Snapshot()
 			if pSnap.HP <= 0 {
-				// Heal player back to full before next battle
 				m.Player.ModifyHP(pSnap.MaxHP)
-				m.Ring.Append("Passive Healer restored player to full HP.")
+				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Passive Healer restored player to full HP."}
 			}
 
-			// Brief pause before auto-starting next encounter
 			time.Sleep(500 * time.Millisecond)
 		}
 	})
@@ -122,7 +142,7 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Dura
 				snap := m.Player.Snapshot()
 				if snap.HP < snap.MaxHP && snap.HP > 0 {
 					regenAmount := int64(float64(snap.MaxHP) * regenPct)
-					m.Ring.Append(fmt.Sprintf("%s healed for %d", snap.Name, regenAmount))
+					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d", snap.Name, regenAmount)}
 					m.Player.ModifyHP(regenAmount)
 				}
 			}

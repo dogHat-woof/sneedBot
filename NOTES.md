@@ -14,6 +14,7 @@
 
 ## completed
 
+- [x] moved to channel method this is the truth
 - [x] included hp in combat logs
 - [x] added log append for healer
 - [x] method for testing log print added
