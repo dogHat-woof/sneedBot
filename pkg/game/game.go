@@ -123,14 +123,20 @@ func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Passive Healer restored player to full HP."}
 			}
 
-			time.Sleep(500 * time.Millisecond)
+			// Brief pause before next encounter that responds instantly to cancellation
+			select {
+			case <-ctx.Done():
+				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."}
+				return
+			case <-time.After(500 * time.Millisecond):
+				// Respawn delay complete, proceed to next loop iteration
+			}
 		}
 	})
 }
 
 func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Duration, regenPct float64) {
 	m.wg.Go(func() {
-		defer m.wg.Done()
 		ticker := time.NewTicker(regenInterval)
 		defer ticker.Stop()
 

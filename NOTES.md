@@ -14,6 +14,8 @@
 
 ## completed
 
+- [x] fixed panic due to extra defer in passive healer
+- [x] modified autocombat to include selectable timer
 - [x] moved to channel method this is the truth
 - [x] included hp in combat logs
 - [x] added log append for healer
