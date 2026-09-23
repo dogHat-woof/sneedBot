@@ -84,7 +84,8 @@ func main() {
 
 	nf, cleanupLog := startGame(*debugFlag)
 	defer cleanupLog()
-	nf.test()
+	nf.gameCacheTest()
+	nf.playerCacheTest()
 
 	mgr := game.NewManager(nf.Player, nf.Cache)
 
