@@ -2,7 +2,6 @@
 
 ## in progress
 
-- [ ] implement renderer
 - [ ] save/load persistence
 - [ ] base menu
 - [ ] make loop infinite with auto-heal/wait/sleep
@@ -14,6 +13,8 @@
 
 ## completed
 
+- [x] theme copied over from sneedBot
+- [x] implement renderer
 - [x] fixed panic due to extra defer in passive healer
 - [x] modified autocombat to include selectable timer
 - [x] moved to channel method this is the truth

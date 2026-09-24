@@ -15,6 +15,8 @@ import (
 	"sneeder/pkg/game"
 	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
+	"sneeder/pkg/ui"
 )
 
 // place holder
@@ -24,6 +26,12 @@ type Sneed struct {
 	Logger *slog.Logger
 	Cache  *bootstrap.GameData
 	Player *player.Player
+
+	// System / IO
+	Renderer *renderer.TerminalRenderer
+	Theme    *ui.Theme
+	// input channel, might need to push down to ui package
+	InputChan chan string
 }
 
 func (nf *Sneed) createPlayer(name string) {
@@ -56,6 +64,11 @@ func startGame(debugMode bool) (*Sneed, func()) {
 	}
 	nf.Cache = cache
 
+	// Init Renderer
+	nf.Renderer = renderer.NewTerminalRenderer()
+	// Init Theme
+	nf.Theme = ui.NewTheme("pastel")
+
 	// Load Player
 	nf.createPlayer("四川简州猫")
 
@@ -87,6 +100,25 @@ func main() {
 	nf.gameCacheTest()
 	nf.playerCacheTest()
 
+	// Enter TUI mode
+	cleanupTUI := nf.Renderer.EnterTUIMode()
+	defer cleanupTUI()
+
+	// Game context for input worker
+	appCtx, cancelApp := context.WithCancel(context.Background())
+	defer cancelApp()
+	nf.startInputWorker(appCtx)
+
+	for {
+		nf.Renderer.ClearScreen()
+		nf.Renderer.ShowCursor()
+
+		// Character Select
+		quitWholeGame := nf.renderCharacterSelectionMenu()
+		if quitWholeGame {
+			break
+		}
+	}
 	mgr := game.NewManager(nf.Player, nf.Cache)
 
 	mgr.StartAutoCombat(ctx, "goblin_scout")
