@@ -2,8 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
+
+	"sneeder/pkg/game"
 )
 
 // =====================================================================
@@ -142,7 +148,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 func (nf *Sneed) renderGameHome() {
 	var statusMsg string
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		frame := nf.Theme.FormatCharacterSelectionMenu(Version, termWidth, statusMsg)
+		frame := nf.Theme.FormatGameHomeMenu(Version, termWidth, statusMsg)
 		nf.Renderer.RenderFrame(frame)
 		statusMsg = ""
 
@@ -155,9 +161,32 @@ func (nf *Sneed) renderGameHome() {
 			return true
 		}
 		if strings.EqualFold(choice, "s") {
-			statusMsg = "placeholder"
+			nf.renderLogViewer()
 			return false
 		}
 		return false
 	})
+}
+
+// =====================================================================
+// GAME LOG VIEWER
+// =====================================================================
+
+func (nf *Sneed) renderLogViewer() {
+	nf.Renderer.ClearScreen()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	mgr := game.NewManager(nf.Player, nf.Cache)
+
+	mgr.StartAutoCombat(ctx, "goblin_scout")
+	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
+
+	fmt.Println("Game Running... Press Ctrl+C to stop.")
+	// start log viewer
+	mgr.StartLogViewer(ctx)
+
+	<-ctx.Done()
+	fmt.Println("\nShutdown signal received. Waiting for background routines to exit...")
+
+	mgr.Wait()
 }

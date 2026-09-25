@@ -7,12 +7,9 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"sneeder/pkg/bootstrap"
-	"sneeder/pkg/game"
 	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
@@ -92,8 +89,6 @@ func main() {
 
 	fmt.Println("nfSNEED initializing...")
 	// Start Game
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	nf, cleanupLog := startGame(*debugFlag)
 	defer cleanupLog()
@@ -119,18 +114,5 @@ func main() {
 			break
 		}
 	}
-	mgr := game.NewManager(nf.Player, nf.Cache)
-
-	mgr.StartAutoCombat(ctx, "goblin_scout")
-	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
-
-	fmt.Println("Game Running... Press Ctrl+C to stop.")
-	// start log viewer
-	mgr.StartLogViewer(ctx)
-
-	<-ctx.Done()
-	fmt.Println("\nShutdown signal received. Waiting for background routines to exit...")
-
-	mgr.Wait()
 	fmt.Println("All systems stopped cleanly. Player autosaved.")
 }
