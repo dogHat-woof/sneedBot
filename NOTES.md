@@ -4,10 +4,13 @@
 
 - [ ] save/load persistence
 - [ ] base menu
-- [ ] make loop infinite with auto-heal/wait/sleep
+- [ ] make loop infinite with auto-heal/wait/sleep, always-on?
+- [ ] currency/skill points
+- [ ] tickets
 
 ## ideas
 
+- [ ] gamba
 - [ ] log stream mode
 - [ ] stat block mode
 
