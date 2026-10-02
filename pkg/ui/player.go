@@ -30,7 +30,12 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		var line string
 		if slot.Exists {
 			slotLabel := t.OpenBracket + t.ID.Sprint(slot.Slot) + t.CloseBracket
-			slotNameLabel := t.TextBold.Sprintf("%-24s (Lvl %d)", slot.Name, slot.Level)
+
+			// 1. Pad name visually to 16 columns (CJK characters count as 2 columns each)
+			paddedName := padRight(slot.Name, 16)
+
+			// 2. Format name label
+			slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
 			timeLabel := t.Hint.Sprint(slot.TimePlayed.Round(time.Second).String())
 
 			line = slotLabel + " " + slotNameLabel + " " + timeLabel

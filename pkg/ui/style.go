@@ -2,11 +2,11 @@ package ui
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"sneeder/pkg/renderer"
 
 	"github.com/fatih/color"
+	"github.com/mattn/go-runewidth"
 )
 
 // sneedBotTitle returns the main header used to display the logo
@@ -63,7 +63,7 @@ func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
 
 	maxArtWidth := 0
 	for _, line := range cleanLines {
-		currentLen := utf8.RuneCountInString(line)
+		currentLen := runewidth.StringWidth(line)
 		if currentLen > maxArtWidth {
 			maxArtWidth = currentLen
 		}
@@ -113,7 +113,7 @@ func (t *Theme) formatRainbowHeader(header string, length int) string {
 	}
 
 	maxHeaderLen := length - fixedWidth
-	headerLen := utf8.RuneCountInString(header)
+	headerLen := runewidth.StringWidth(header)
 
 	if headerLen > maxHeaderLen {
 		runes := []rune(header)
@@ -164,4 +164,13 @@ func (t *Theme) menuFormatter(key, label string) string {
 	formatLabel := t.TextBold.Sprint(label)
 	k := t.PinkBold.Sprint(key)
 	return formatLabel + " " + t.OpenBracket + k + t.CloseBracket
+}
+
+// padRight pads a string with spaces until its visual terminal width reaches targetWidth.
+func padRight(s string, targetWidth int) string {
+	visLen := runewidth.StringWidth(s)
+	if visLen >= targetWidth {
+		return s
+	}
+	return s + strings.Repeat(" ", targetWidth-visLen)
 }

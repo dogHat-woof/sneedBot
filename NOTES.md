@@ -14,6 +14,8 @@
 
 ## completed
 
+- [x] switched to mattn/go-runewidth for proper CJK formatting
+- [x] timeplayed added back, moved to manager
 - [x] save/load/create all functional
 - [x] started work on saving and proper log viewing
 - [x] game manager now starts on play and runs in long running context

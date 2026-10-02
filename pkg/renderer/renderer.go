@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
+	"github.com/mattn/go-runewidth"
 	"golang.org/x/term"
 )
 
@@ -42,10 +42,11 @@ func NewTerminalRenderer() *TerminalRenderer {
 
 var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
-// VisibleLen calculates the true visual column width of a string, ignoring ANSI codes
+// VisibleLen calculates the true visual column width of a string in terminal cells,
+// correctly handling both ANSI escape codes and double-width CJK characters.
 func VisibleLen(s string) int {
 	clean := ansiPattern.ReplaceAllString(s, "")
-	return utf8.RuneCountInString(clean)
+	return runewidth.StringWidth(clean)
 }
 
 // Lock-free internal helper (MUST be called while tr.mu is already held)

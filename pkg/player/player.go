@@ -28,11 +28,17 @@ type Resources struct {
 	Ticket int64 `json:"ticket"`
 }
 
+type Metadata struct {
+	CreatedAt  time.Time     `json:"createdAt"`
+	TimePlayed time.Duration `json:"timePlayed"`
+}
+
 // SaveData is the serialized format saved to disk
 type SaveData struct {
 	Base      BaseStats   `json:"base"`
 	Stats     CombatStats `json:"stats"`
 	Resources Resources   `json:"resources"`
+	Metadata  Metadata    `json:"metadata"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -49,6 +55,7 @@ type Player struct {
 	base      BaseStats
 	stats     CombatStats
 	resources Resources
+	metadata  Metadata
 }
 
 func NewPlayer(name string) *Player {
@@ -70,6 +77,10 @@ func NewPlayer(name string) *Player {
 			Silver: 0,
 			Ticket: 0,
 		},
+		metadata: Metadata{
+			CreatedAt:  time.Now(),
+			TimePlayed: 0,
+		},
 	}
 }
 
@@ -78,10 +89,18 @@ func NewPlayerFromSave(data SaveData) *Player {
 		base:      data.Base,
 		stats:     data.Stats,
 		resources: data.Resources,
+		metadata:  data.Metadata,
 	}
 }
 
 // --- Thread-Safe Methods ---
+
+// AddPlayTime safely increments the total time played
+func (p *Player) AddPlayTime(delta time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.metadata.TimePlayed += delta
+}
 
 // Snapshot grabs an atomic point-in-time copy of the player's full state
 func (p *Player) Snapshot() Snapshot {
@@ -102,6 +121,7 @@ func (p *Player) SaveData() SaveData {
 		Base:      p.base,
 		Stats:     p.stats,
 		Resources: p.resources,
+		Metadata:  p.metadata,
 	}
 }
 

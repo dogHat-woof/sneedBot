@@ -166,23 +166,35 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Dura
 	})
 }
 
-// StartAutoSave periodically saves the player state to disk in the background.
+// StartAutoSave periodically saves the player state to disk in the background and tracks time played.
 func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 	m.wg.Go(func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 
+		lastCheck := time.Now()
+
 		for {
 			select {
 			case <-ctx.Done():
-				// Save state on shutdown
+				// 1. Calculate final play time delta on shutdown
+				now := time.Now()
+				m.Player.AddPlayTime(now.Sub(lastCheck))
+
+				// 2. Perform final atomic save
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
 					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Shutdown autosave error: %v", err)}
 				} else {
 					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Game saved on shutdown."}
 				}
 				return
-			case <-ticker.C:
+
+			case now := <-ticker.C:
+				// 1. Accumulate elapsed duration since last save tick
+				m.Player.AddPlayTime(now.Sub(lastCheck))
+				lastCheck = now
+
+				// 2. Perform atomic save
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
 					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Autosave error: %v", err)}
 				} else {
