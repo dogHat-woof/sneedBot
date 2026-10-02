@@ -22,18 +22,33 @@ type CombatStats struct {
 	Interval time.Duration `json:"interval"`
 }
 
+// Resources holds dynamic currencies owned by the player
+type Resources struct {
+	Silver int64 `json:"silver"`
+	Ticket int64 `json:"ticket"`
+}
+
+// SaveData is the serialized format saved to disk
+type SaveData struct {
+	Base      BaseStats   `json:"base"`
+	Stats     CombatStats `json:"stats"`
+	Resources Resources   `json:"resources"`
+}
+
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
 type Snapshot struct {
 	BaseStats
 	CombatStats
+	Resources
 }
 
 // Player is the dynamic, thread-safe actor in memory
 type Player struct {
 	mu sync.RWMutex
 
-	base  BaseStats
-	stats CombatStats
+	base      BaseStats
+	stats     CombatStats
+	resources Resources
 }
 
 func NewPlayer(name string) *Player {
@@ -49,8 +64,20 @@ func NewPlayer(name string) *Player {
 			HP:       100000,
 			Hit:      50,
 			Chance:   0.75,
-			Interval: 4 * time.Second, // manually declared need to create stat helper
+			Interval: 4 * time.Second,
 		},
+		resources: Resources{
+			Silver: 0,
+			Ticket: 0,
+		},
+	}
+}
+
+func NewPlayerFromSave(data SaveData) *Player {
+	return &Player{
+		base:      data.Base,
+		stats:     data.Stats,
+		resources: data.Resources,
 	}
 }
 
@@ -63,6 +90,18 @@ func (p *Player) Snapshot() Snapshot {
 	return Snapshot{
 		BaseStats:   p.base,
 		CombatStats: p.stats,
+		Resources:   p.resources,
+	}
+}
+
+// SaveData grabs an atomic serializable export of player state
+func (p *Player) SaveData() SaveData {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return SaveData{
+		Base:      p.base,
+		Stats:     p.stats,
+		Resources: p.resources,
 	}
 }
 
@@ -87,17 +126,17 @@ func (p *Player) AddXP(xp float64) {
 	p.stats.XP += xp
 }
 
-// UpgradeMaxHP allows spending XP on permanent stats
+// BuyMaxHPUpgrade allows spending XP on permanent stats
 func (p *Player) BuyMaxHPUpgrade(cost float64, hpBonus int64) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	if p.stats.XP < cost {
-		return false // Insufficient funds
+		return false
 	}
 
 	p.stats.XP -= cost
 	p.stats.MaxHP += hpBonus
-	p.stats.HP += hpBonus // Instantly gain max health boost
+	p.stats.HP += hpBonus
 	return true
 }

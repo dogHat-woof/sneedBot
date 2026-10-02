@@ -4,7 +4,6 @@
 
 - [ ] save/load persistence
 - [ ] base menu
-- [ ] make loop infinite with auto-heal/wait/sleep, always-on?
 - [ ] currency/skill points
 - [ ] tickets
 
@@ -16,6 +15,8 @@
 
 ## completed
 
+- [x] started work on saving and proper log viewing
+- [x] game manager now starts on play and runs in long running context
 - [x] theme copied over from sneedBot
 - [x] implement renderer
 - [x] fixed panic due to extra defer in passive healer

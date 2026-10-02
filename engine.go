@@ -7,12 +7,15 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"sneeder/pkg/bootstrap"
+	"sneeder/pkg/game"
 	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/save"
 	"sneeder/pkg/ui"
 )
 
@@ -27,8 +30,22 @@ type Sneed struct {
 	// System / IO
 	Renderer *renderer.TerminalRenderer
 	Theme    *ui.Theme
-	// input channel, might need to push down to ui package
+	Manager  *game.Manager
+	Save     *save.Manager
+
 	InputChan chan string
+
+	// Long-lived context for background routines (combat, regen, autosave)
+	gameCtx    context.Context
+	gameCancel context.CancelFunc
+}
+
+func (nf *Sneed) stopGame() {
+	if nf.gameCancel != nil {
+		nf.gameCancel()
+		nf.Manager.Wait() // Wait for routines to finish saving and exiting
+		nf.gameCancel = nil
+	}
 }
 
 func (nf *Sneed) createPlayer(name string) {
@@ -41,7 +58,9 @@ func startGame(debugMode bool) (*Sneed, func()) {
 	if basePath == "" {
 		basePath = "./"
 	}
-	//	_ = os.MkdirAll(filepath.Join(basePath, "saves"), 0o755)
+	// Save Directory
+	_ = os.MkdirAll(filepath.Join(basePath, "saves"), 0o755)
+
 	// Setup Logger Package
 	logRes, err := logger.Setup(logger.Config{
 		DebugMode: debugMode,
@@ -65,6 +84,8 @@ func startGame(debugMode bool) (*Sneed, func()) {
 	nf.Renderer = renderer.NewTerminalRenderer()
 	// Init Theme
 	nf.Theme = ui.NewTheme("pastel")
+	// Init Save Manager
+	nf.Save = save.NewManager(filepath.Join(basePath, "saves"))
 
 	// Load Player
 	nf.createPlayer("四川简州猫")
@@ -114,5 +135,6 @@ func main() {
 			break
 		}
 	}
+	defer nf.stopGame()
 	fmt.Println("All systems stopped cleanly. Player autosaved.")
 }

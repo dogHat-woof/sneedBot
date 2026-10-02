@@ -9,6 +9,7 @@ import (
 	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/combat"
 	"sneeder/pkg/player"
+	"sneeder/pkg/save"
 )
 
 type LogType int
@@ -25,17 +26,21 @@ type LogEvent struct {
 }
 
 type Manager struct {
-	wg      sync.WaitGroup
-	Player  *player.Player
-	Data    *bootstrap.GameData
-	LogChan chan LogEvent
+	wg          sync.WaitGroup
+	Player      *player.Player
+	Data        *bootstrap.GameData
+	SaveManager *save.Manager
+	ActiveSlot  int
+	LogChan     chan LogEvent
 }
 
-func NewManager(p *player.Player, data *bootstrap.GameData) *Manager {
+func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manager, slot int) *Manager {
 	return &Manager{
-		Player:  p,
-		Data:    data,
-		LogChan: make(chan LogEvent, 250),
+		Player:      p,
+		Data:        data,
+		SaveManager: saveMgr,
+		ActiveSlot:  slot,
+		LogChan:     make(chan LogEvent, 250),
 	}
 }
 
@@ -84,6 +89,11 @@ func formatLogEvent(evt LogEvent) string {
 	default:
 		return ""
 	}
+}
+
+// FormatLogEvent exposes event formatting to the UI
+func FormatLogEvent(evt LogEvent) string {
+	return formatLogEvent(evt)
 }
 
 func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
@@ -150,6 +160,33 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Dura
 					regenAmount := int64(float64(snap.MaxHP) * regenPct)
 					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d", snap.Name, regenAmount)}
 					m.Player.ModifyHP(regenAmount)
+				}
+			}
+		}
+	})
+}
+
+// StartAutoSave periodically saves the player state to disk in the background.
+func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
+	m.wg.Go(func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				// Save state on shutdown
+				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
+					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Shutdown autosave error: %v", err)}
+				} else {
+					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Game saved on shutdown."}
+				}
+				return
+			case <-ticker.C:
+				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
+					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Autosave error: %v", err)}
+				} else {
+					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Autosaved successfully."}
 				}
 			}
 		}

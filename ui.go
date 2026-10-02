@@ -2,11 +2,8 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"sneeder/pkg/game"
@@ -55,8 +52,8 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 // Return true to exit/close the menu, or false to keep running the menu loop.
 type MenuHandler func(termWidth, termHeight int, input string) (shouldExit bool)
 
-// runMenuLoop encapsulates rendering, resize-triggered redrawing, and input handling for static menus.
-func (nf *Sneed) runMenuLoop(handler MenuHandler) {
+// runMenuLoop encapsulates rendering, resize-triggered redrawing, input handling, and optional ticker updates.
+func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -70,23 +67,32 @@ func (nf *Sneed) runMenuLoop(handler MenuHandler) {
 		}
 	})
 
+	var tickChan <-chan time.Time
+	if tickInterval > 0 {
+		ticker := time.NewTicker(tickInterval)
+		defer ticker.Stop()
+		tickChan = ticker.C
+	}
+
 	for {
 		// 1. Get real-time terminal dimensions
 		w, h := nf.Renderer.UpdateSize()
 
-		// 2. Render pass with empty input (handles initial boot + resize-triggered redraws)
+		// 2. Render pass with empty input (handles initial boot + resize + tick redraws)
 		if exit := handler(w, h, ""); exit {
 			return
 		}
 
-		// 3. Block until either a user keypress OR a screen resize occurs
+		// 3. Block until user keypress, screen resize, OR tick timeout occurs
 		select {
 		case <-resizeChan:
-			// Terminal resized! Loop restarts, handler re-evaluates itemsPerPage/layout with new dimensions.
+			continue
+
+		case <-tickChan:
+			// Tick interval reached! Re-evaluate handler to drain new logs & redraw.
 			continue
 
 		case rawInput := <-nf.InputChan:
-			// User pressed a key! Process action through handler.
 			w, h = nf.Renderer.Bounds()
 			if exit := handler(w, h, rawInput); exit {
 				return
@@ -133,11 +139,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			return true
 		}
 		if choice == "p" {
+			nf.gameManagerStart()
 			nf.renderGameHome()
 			return false
 		}
 		return false
-	})
+	}, 0)
 	return quitWholeGame
 }
 
@@ -165,7 +172,26 @@ func (nf *Sneed) renderGameHome() {
 			return false
 		}
 		return false
-	})
+	}, 0)
+}
+
+// =====================================================================
+// GAME START
+// =====================================================================
+
+func (nf *Sneed) gameManagerStart() {
+	// Stop existing background processes if any were running
+	nf.stopGame()
+
+	// Create persistent context for game session routines
+	nf.gameCtx, nf.gameCancel = context.WithCancel(context.Background())
+
+	nf.Manager = game.NewManager(nf.Player, nf.Cache, nf.Save, 1)
+
+	// Start background routines bound to gameCtx
+	nf.Manager.StartAutoCombat(nf.gameCtx, "goblin_scout")
+	nf.Manager.StartPassiveRegen(nf.gameCtx, 10*time.Second, 0.02)
+	nf.Manager.StartAutoSave(nf.gameCtx, 5*time.Second)
 }
 
 // =====================================================================
@@ -173,20 +199,55 @@ func (nf *Sneed) renderGameHome() {
 // =====================================================================
 
 func (nf *Sneed) renderLogViewer() {
-	nf.Renderer.ClearScreen()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	mgr := game.NewManager(nf.Player, nf.Cache)
+	var logs []string
 
-	mgr.StartAutoCombat(ctx, "goblin_scout")
-	mgr.StartPassiveRegen(ctx, 10*time.Second, 0.02) // Regens 2% HP every second
+	// Height taken up by static UI elements in FormatLogViewerMenu:
+	// - Logo block (~5 lines depending on ascii art)
+	// - Version header (2 lines)
+	// - Top/Bottom Delimiters & Menu options (4 lines)
+	// - Input prompt at the bottom (1 line)
+	// - Safe margins/padding (~2 lines)
+	const staticUIHeight = 14
 
-	fmt.Println("Game Running... Press Ctrl+C to stop.")
-	// start log viewer
-	mgr.StartLogViewer(ctx)
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		// 1. Calculate how many log lines fit in the remaining terminal space
+		maxLogs := termHeight - staticUIHeight
+		maxLogs = max(3, maxLogs)
 
-	<-ctx.Done()
-	fmt.Println("\nShutdown signal received. Waiting for background routines to exit...")
+		// 2. Non-blockingly drain pending combat logs
+		drained := false
+		for {
+			select {
+			case evt := <-nf.Manager.LogChan:
+				msg := game.FormatLogEvent(evt)
+				if msg != "" {
+					logs = append(logs, msg)
+					drained = true
+				}
+			default:
+				goto Drained
+			}
+		}
+	Drained:
 
-	mgr.Wait()
+		// Trim old logs so the slice never exceeds the current screen capacity
+		if drained && len(logs) > maxLogs {
+			logs = logs[len(logs)-maxLogs:]
+		}
+
+		// 3. Render frame with maxLogs passed down for consistent padding
+		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, logs, maxLogs)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || choice == "b" {
+			return true
+		}
+
+		return false
+	}, 100*time.Millisecond)
 }
