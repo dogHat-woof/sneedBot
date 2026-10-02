@@ -2,7 +2,6 @@
 
 ## in progress
 
-- [ ] save/load persistence
 - [ ] base menu
 - [ ] currency/skill points
 - [ ] tickets
@@ -15,6 +14,7 @@
 
 ## completed
 
+- [x] save/load/create all functional
 - [x] started work on saving and proper log viewing
 - [x] game manager now starts on play and runs in long running context
 - [x] theme copied over from sneedBot

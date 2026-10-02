@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,14 +119,27 @@ func (nf *Sneed) processInputString(raw string) (cleaned string, isQuit bool) {
 // CHARACTER SELECT
 // =====================================================================
 
+type menuState int
+
+const (
+	stateSelect menuState = iota
+	stateCreate
+	stateDeletePromptSlot
+	stateDeleteConfirm
+)
+
 // renderCharacterSelectionMenu displays slots 1-3 and handles routing of selection, creation and deleting characters
 func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
-	var statusMsg string
+	var (
+		statusMsg    string
+		currentState = stateSelect
+		pendingSlot  int
+	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		// Scan slots using our save manager (or cached if preferred
+		slots := nf.Save.ScanSaveSlots()
 
-		frame := nf.Theme.FormatCharacterSelectionMenu(Version, termWidth, statusMsg)
+		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg)
 		nf.Renderer.RenderFrame(frame)
 		statusMsg = ""
 
@@ -138,13 +152,122 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			quitWholeGame = true
 			return true
 		}
-		if choice == "p" {
-			nf.gameManagerStart()
+
+		switch currentState {
+
+		// MODE 0: Main Slot Selection
+		case stateSelect:
+			if strings.EqualFold(choice, "d") {
+				currentState = stateDeletePromptSlot
+				statusMsg = nf.Theme.Hint.Sprint("Which save slot do you want to delete? (1-3, or 'c' to cancel):")
+				return false
+			}
+
+			idInput, err := strconv.Atoi(choice)
+			if err != nil || idInput < 1 || idInput > 3 {
+				statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, or [Q]uit.")
+				return false
+			}
+
+			targetSlot := slots[idInput-1]
+			if targetSlot.Exists {
+				// LOAD EXISTING CHARACTER
+				loadedPlayer, err := nf.Save.LoadFromFile(idInput)
+				if err != nil {
+					statusMsg = nf.Theme.Error.Sprintf("Failed to load character: %v", err)
+					return false
+				}
+
+				nf.Player = loadedPlayer
+				nf.gameManagerStart(idInput)
+				nf.renderGameHome()
+				return false // Keep menu loop available after exiting game home
+			} else {
+				// START CHARACTER CREATION FOR THIS SLOT
+				pendingSlot = idInput
+				currentState = stateCreate
+				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput)
+				return false
+			}
+
+		// MODE 1: Character Creation (Name Prompt)
+		case stateCreate:
+			if strings.EqualFold(choice, "c") {
+				currentState = stateSelect
+				pendingSlot = 0
+				statusMsg = nf.Theme.Hint.Sprint("Character creation cancelled.")
+				return false
+			}
+
+			name := strings.TrimSpace(choice)
+			if name == "" {
+				statusMsg = nf.Theme.Error.Sprint("Name cannot be blank! Enter name (or 'c' to cancel):")
+				return false
+			}
+
+			// 1. Create player in-memory
+			nf.createPlayer(name)
+
+			// 2. Perform initial save to the chosen pendingSlot
+			if err := nf.Save.SaveAtomic(pendingSlot, nf.Player); err != nil {
+				statusMsg = nf.Theme.Error.Sprintf("Failed to create save file: %v", err)
+				return false
+			}
+
+			// 3. Start game routines with target pendingSlot
+			nf.gameManagerStart(pendingSlot)
+
+			// Reset state
+			currentState = stateSelect
+			//			slotToStart := pendingSlot
+			pendingSlot = 0
+
+			// 4. Launch Game Home
 			nf.renderGameHome()
 			return false
+
+		// MODE 2: Delete - Select Target Slot
+		case stateDeletePromptSlot:
+			if strings.EqualFold(choice, "c") {
+				currentState = stateSelect
+				statusMsg = nf.Theme.Hint.Sprint("Deletion cancelled.")
+				return false
+			}
+
+			idInput, err := strconv.Atoi(choice)
+			if err != nil || idInput < 1 || idInput > 3 {
+				statusMsg = nf.Theme.Error.Sprint("Invalid slot. Select 1-3 (or 'c' to cancel):")
+				return false
+			}
+
+			targetSlot := slots[idInput-1]
+			if !targetSlot.Exists {
+				statusMsg = nf.Theme.Error.Sprint("That slot is already empty! Select 1-3 (or 'c' to cancel):")
+				return false
+			}
+
+			pendingSlot = idInput
+			currentState = stateDeleteConfirm
+			statusMsg = nf.Theme.Error.Sprintf("⚠️️ WARNING: Permanently delete %s (Slot %d)? [y/N]:", targetSlot.Name, idInput)
+
+		// MODE 3: Delete - Confirm Action
+		case stateDeleteConfirm:
+			if strings.EqualFold(choice, "y") {
+				if err := nf.Save.DeleteSave(pendingSlot); err != nil {
+					statusMsg = nf.Theme.Error.Sprintf("Failed to delete save: %v", err)
+				} else {
+					statusMsg = nf.Theme.Notify.Sprintf("Slot %d was wiped successfully.", pendingSlot)
+				}
+			} else {
+				statusMsg = nf.Theme.Hint.Sprint("Deletion cancelled.")
+			}
+			currentState = stateSelect
+			pendingSlot = 0
 		}
+
 		return false
 	}, 0)
+
 	return quitWholeGame
 }
 
@@ -165,7 +288,9 @@ func (nf *Sneed) renderGameHome() {
 
 		choice, quit := nf.processInputString(rawInput)
 		if quit {
-			return true
+			// Stop background game routines (triggers final atomic save)
+			nf.stopGame()
+			return true // Return to Character Select Menu
 		}
 		if strings.EqualFold(choice, "s") {
 			nf.renderLogViewer()
@@ -179,14 +304,14 @@ func (nf *Sneed) renderGameHome() {
 // GAME START
 // =====================================================================
 
-func (nf *Sneed) gameManagerStart() {
+func (nf *Sneed) gameManagerStart(slot int) {
 	// Stop existing background processes if any were running
 	nf.stopGame()
 
 	// Create persistent context for game session routines
 	nf.gameCtx, nf.gameCancel = context.WithCancel(context.Background())
 
-	nf.Manager = game.NewManager(nf.Player, nf.Cache, nf.Save, 1)
+	nf.Manager = game.NewManager(nf.Player, nf.Cache, nf.Save, slot)
 
 	// Start background routines bound to gameCtx
 	nf.Manager.StartAutoCombat(nf.gameCtx, "goblin_scout")
