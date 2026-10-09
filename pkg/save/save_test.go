@@ -3,6 +3,7 @@ package save
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,3 +129,144 @@ func TestDeleteSave(t *testing.T) {
 		t.Errorf("Backup file still exists after DeleteSave")
 	}
 }
+
+func TestTamperedSaveFile(t *testing.T) {
+	tempDir := t.TempDir()
+	mgr := NewManager(tempDir)
+
+	p := player.NewPlayer("LegitHero")
+	p.AddSilver(500)
+
+	// Save to slot 1
+	if err := mgr.SaveAtomic(1, p); err != nil {
+		t.Fatalf("SaveAtomic failed: %v", err)
+	}
+
+	savePath := mgr.GetSavePath(1)
+	origBytes, err := os.ReadFile(savePath)
+	if err != nil {
+		t.Fatalf("Failed to read save file: %v", err)
+	}
+
+	// Subtest 1: Altering resources (silver)
+	t.Run("TamperSilver", func(t *testing.T) {
+		tampered := strings.Replace(string(origBytes), `"silver": 500`, `"silver": 999999`, 1)
+		if tampered == string(origBytes) {
+			t.Fatalf("Failed to tamper silver in test string")
+		}
+		if err := os.WriteFile(savePath, []byte(tampered), 0o644); err != nil {
+			t.Fatalf("Failed to write tampered file: %v", err)
+		}
+
+		slots := mgr.ScanSaveSlots()
+		if !slots[0].Exists || !slots[0].IsCorrupt {
+			t.Errorf("Expected ScanSaveSlots to flag slot 1 as corrupt after silver tampering")
+		}
+
+		_, err = mgr.LoadFromFile(1)
+		if err == nil {
+			t.Errorf("Expected LoadFromFile to fail on tampered silver, got nil")
+		}
+	})
+
+	// Subtest 2: Altering level
+	t.Run("TamperLevel", func(t *testing.T) {
+		tampered := strings.Replace(string(origBytes), `"level": 1`, `"level": 99`, 1)
+		if tampered == string(origBytes) {
+			t.Fatalf("Failed to tamper level in test string")
+		}
+		if err := os.WriteFile(savePath, []byte(tampered), 0o644); err != nil {
+			t.Fatalf("Failed to write tampered file: %v", err)
+		}
+
+		slots := mgr.ScanSaveSlots()
+		if !slots[0].Exists || !slots[0].IsCorrupt {
+			t.Errorf("Expected ScanSaveSlots to flag slot 1 as corrupt after level tampering")
+		}
+
+		_, err = mgr.LoadFromFile(1)
+		if err == nil {
+			t.Errorf("Expected LoadFromFile to fail on tampered level, got nil")
+		}
+	})
+
+	// Subtest 3: Altering checksum
+	t.Run("TamperChecksum", func(t *testing.T) {
+		tampered := strings.Replace(string(origBytes), `"checksum": "`, `"checksum": "badc0de`, 1)
+		if tampered == string(origBytes) {
+			t.Fatalf("Failed to tamper checksum in test string")
+		}
+		if err := os.WriteFile(savePath, []byte(tampered), 0o644); err != nil {
+			t.Fatalf("Failed to write tampered file: %v", err)
+		}
+
+		slots := mgr.ScanSaveSlots()
+		if !slots[0].Exists || !slots[0].IsCorrupt {
+			t.Errorf("Expected ScanSaveSlots to flag slot 1 as corrupt after checksum tampering")
+		}
+
+		_, err = mgr.LoadFromFile(1)
+		if err == nil {
+			t.Errorf("Expected LoadFromFile to fail on tampered checksum, got nil")
+		}
+	})
+
+	// Subtest 4: Missing checksum
+	t.Run("MissingChecksum", func(t *testing.T) {
+		// Restore valid original, then remove checksum line
+		lines := strings.Split(string(origBytes), "\n")
+		var noChecksumLines []string
+		for _, l := range lines {
+			if !strings.Contains(l, `"checksum"`) {
+				noChecksumLines = append(noChecksumLines, l)
+			}
+		}
+		noChecksum := strings.Join(noChecksumLines, "\n")
+		// remove possible trailing comma before closing brace
+		noChecksum = strings.Replace(noChecksum, ",\n}", "\n}", 1)
+
+		if err := os.WriteFile(savePath, []byte(noChecksum), 0o644); err != nil {
+			t.Fatalf("Failed to write no-checksum file: %v", err)
+		}
+
+		slots := mgr.ScanSaveSlots()
+		if !slots[0].Exists || !slots[0].IsCorrupt {
+			t.Errorf("Expected ScanSaveSlots to flag slot 1 as corrupt when checksum is missing")
+		}
+
+		_, err = mgr.LoadFromFile(1)
+		if err == nil {
+			t.Errorf("Expected LoadFromFile to fail when checksum is missing, got nil")
+		}
+	})
+}
+
+func TestCustomSaltMismatch(t *testing.T) {
+	tempDir := t.TempDir()
+	mgr1 := NewManager(tempDir)
+	mgr1.Salt = "salt-alpha"
+
+	mgr2 := NewManager(tempDir)
+	mgr2.Salt = "salt-beta"
+
+	p := player.NewPlayer("SaltHero")
+	if err := mgr1.SaveAtomic(1, p); err != nil {
+		t.Fatalf("SaveAtomic with salt-alpha failed: %v", err)
+	}
+
+	// mgr1 should load it fine
+	if _, err := mgr1.LoadFromFile(1); err != nil {
+		t.Fatalf("mgr1 failed to load its own save: %v", err)
+	}
+
+	// mgr2 with different salt should flag it as corrupt and fail to load
+	slots := mgr2.ScanSaveSlots()
+	if !slots[0].Exists || !slots[0].IsCorrupt {
+		t.Errorf("Expected mgr2 to treat salt-alpha save as corrupt")
+	}
+
+	if _, err := mgr2.LoadFromFile(1); err == nil {
+		t.Errorf("Expected mgr2 LoadFromFile to fail due to salt mismatch, got nil")
+	}
+}
+

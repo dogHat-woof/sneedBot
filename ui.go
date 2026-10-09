@@ -180,6 +180,11 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			targetSlot := slots[idInput-1]
 			if targetSlot.Exists {
+				if targetSlot.IsCorrupt {
+					statusMsg = nf.Theme.Error.Sprintf("Slot %d is corrupt or tampered with! Use [D] to delete and reset it.", idInput)
+					return false
+				}
+
 				// LOAD EXISTING CHARACTER
 				loadedPlayer, err := nf.Save.LoadFromFile(idInput)
 				if err != nil {

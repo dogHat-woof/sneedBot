@@ -76,9 +76,10 @@ Costs scale organically across 5 idle progression tiers:
 - **Themed Color Palettes**: Handcrafted Pastel and Neon palettes powered by `fatih/color` and `mattn/go-runewidth` for robust wide/CJK character support.
 - **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
 
-### 💾 Safe Atomic Persistence
+### 💾 Safe Atomic Persistence & Tamper Protection
 - **3 Independent Save Slots**: Character creation, slot previews, and character deletion.
 - **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
+- **Tamper-Evident HMAC Checksums**: Protects save files against manual text edits (altering gold, silver, levels, or stats) using salted HMAC-SHA256 verification on load and scan.
 - **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds.
 
 ---
