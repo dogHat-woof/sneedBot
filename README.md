@@ -39,7 +39,7 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
 ### 📜 Lifetime Statistics & Monster Bestiary
-Enter the dedicated **Statistics & Bestiary Menu** (`[T]`) from the main menu to inspect persistent records:
+Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the main menu to inspect persistent records:
 - **Monster Bestiary (Tab 1)**:
   - Displays unlocked zones and all enemies residing within them along with defeat counts and monster combat profiles (HP, Hit, Interval, Lifesteal, Spawn Weight).
   - Undiscovered monsters in unlocked zones display as `???` until slain at least once, providing a rewarding completionist challenge.
@@ -83,7 +83,7 @@ Costs scale organically across 5 idle progression tiers:
 - **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
 
 ### 🖥️ Custom Terminal UI & Renderer
-- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`6` for upgrades, `S` for logs, `U` for upgrades, `Q`/`B` to navigate back, `Esc`).
+- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`8` for upgrades, `L` for logs, `S` for stats, `U` for upgrades, `Z` for zones, `Q`/`B` to navigate back, `Esc`).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
   - Dynamically packs character stats and resource badges into balanced rows.
@@ -173,10 +173,10 @@ make build-all
 | **Character Select** | `1` - `3` | Select or create character slot |
 | | `D` | Delete a save slot |
 | | `Q` | Quit game |
-| **Game Home** | `S` | Open Live Combat Log Viewer |
+| **Game Home** | `L` | Open Live Combat Log Viewer |
 | | `U` | Open Permanent Upgrades Menu |
 | | `Z` | Open World Zones Menu |
-| | `T` | Open Statistics & Bestiary Menu |
+| | `S` | Open Statistics & Bestiary Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
 | **Upgrades Menu** | `1` - `8` | Purchase corresponding stat upgrade |
 | | `B` / `Q` / `Esc` | Return to Game Home |

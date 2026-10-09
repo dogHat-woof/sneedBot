@@ -67,7 +67,7 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
-	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Quit") {
+	if !strings.Contains(homeMenu, "Logs") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Stats") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
 	}
 	if !strings.Contains(homeMenu, "Whispering Grasslands") {

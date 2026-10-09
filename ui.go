@@ -354,7 +354,7 @@ func (nf *Sneed) renderGameHome() {
 			nf.stopGame()
 			return true // Return to Character Select Menu
 		}
-		if strings.EqualFold(choice, "s") {
+		if strings.EqualFold(choice, "l") {
 			nf.renderLogViewer()
 			return false
 		}
@@ -366,7 +366,7 @@ func (nf *Sneed) renderGameHome() {
 			nf.renderZoneMenu()
 			return false
 		}
-		if strings.EqualFold(choice, "t") {
+		if strings.EqualFold(choice, "s") {
 			nf.renderStatsMenu()
 			return false
 		}
