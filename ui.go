@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"sneeder/pkg/game"
+	"sneeder/pkg/player"
 )
 
 // =====================================================================
@@ -346,8 +347,62 @@ func (nf *Sneed) renderGameHome() {
 			nf.renderLogViewer()
 			return false
 		}
+		if strings.EqualFold(choice, "u") {
+			nf.renderUpgradesMenu()
+			return false
+		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
+}
+
+// =====================================================================
+// UPGRADES MENU
+// =====================================================================
+
+func (nf *Sneed) renderUpgradesMenu() {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
+			return true // Return to Game Home
+		}
+
+		var upgradeType player.UpgradeType
+		switch choice {
+		case "1":
+			upgradeType = player.UpgradeMaxHP
+		case "2":
+			upgradeType = player.UpgradeHit
+		case "3":
+			upgradeType = player.UpgradeHitChance
+		case "4":
+			upgradeType = player.UpgradeSpeed
+		case "5":
+			upgradeType = player.UpgradeCritChance
+		case "6":
+			upgradeType = player.UpgradeCritDamage
+		default:
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-6 or [B]ack.")
+			return false
+		}
+
+		ok, msg := nf.Player.BuyUpgrade(upgradeType)
+		if ok {
+			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+		} else {
+			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+		}
+		return false
+	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
 }
 
 // =====================================================================
@@ -394,8 +449,15 @@ func (nf *Sneed) renderLogViewer() {
 	}
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
+		summaryLineCount := strings.Count(summaryBlock, "\n")
+		if summaryLineCount > 0 {
+			summaryLineCount++ // For spacing newline
+		}
+
 		// 1. Calculate how many log lines fit in the remaining terminal space
-		maxLogs := termHeight - staticUIHeight
+		maxLogs := termHeight - (staticUIHeight + summaryLineCount)
 		maxLogs = max(3, maxLogs)
 
 		// 2. Non-blockingly drain pending combat logs
@@ -418,7 +480,7 @@ func (nf *Sneed) renderLogViewer() {
 		}
 
 		// 3. Render frame with maxLogs passed down for consistent padding
-		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, logs, maxLogs)
+		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, logs, maxLogs, snap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {

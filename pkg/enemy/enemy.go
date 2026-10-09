@@ -15,13 +15,17 @@ type Identity struct {
 
 // BaseStats holds static combat properties from template
 type BaseStats struct {
-	Level    int64         `json:"level"`
-	XP       float64       `json:"xp"`
-	Silver   int64         `json:"silver,omitempty"`
-	MaxHP    int64         `json:"max_hp"`
-	Hit      int64         `json:"hit"`
-	Chance   float64       `json:"chance"`
-	Interval time.Duration `json:"interval"`
+	Level      int64         `json:"level"`
+	XP         float64       `json:"xp"`
+	Iron       int64         `json:"iron,omitempty"`
+	Silver     int64         `json:"silver,omitempty"`
+	Gold       int64         `json:"gold,omitempty"`
+	MaxHP      int64         `json:"max_hp"`
+	Hit        int64         `json:"hit"`
+	Chance     float64       `json:"chance"`
+	CritChance float64       `json:"crit_chance,omitempty"`
+	CritDamage float64       `json:"crit_damage,omitempty"`
+	Interval   time.Duration `json:"interval"`
 }
 
 // Enemy is the immutable cached template (never mutated during combat)
@@ -46,27 +50,35 @@ func (e *Enemy) NewInstance() *Instance {
 
 // Snapshot converts active Instance state into a flat read-only struct for combat processing
 type Snapshot struct {
-	ID        string
-	Name      string
-	CurrentHP int64
-	MaxHP     int64
-	Hit       int64
-	Chance    float64
-	Interval  time.Duration
-	XP        float64
-	Silver    int64
+	ID         string
+	Name       string
+	CurrentHP  int64
+	MaxHP      int64
+	Hit        int64
+	Chance     float64
+	CritChance float64
+	CritDamage float64
+	Interval   time.Duration
+	XP         float64
+	Iron       int64
+	Silver     int64
+	Gold       int64
 }
 
 func (ei *Instance) Snapshot() Snapshot {
 	return Snapshot{
-		ID:        ei.ID,
-		Name:      ei.Name,
-		CurrentHP: ei.CurrentHP,
-		MaxHP:     ei.MaxHP,
-		Hit:       ei.Hit,
-		Chance:    ei.Chance,
-		Interval:  ei.Interval,
-		XP:        ei.XP,
-		Silver:    ei.Silver,
+		ID:         ei.ID,
+		Name:       ei.Name,
+		CurrentHP:  ei.CurrentHP,
+		MaxHP:      ei.MaxHP,
+		Hit:        ei.Hit,
+		Chance:     ei.Chance,
+		CritChance: ei.CritChance,
+		CritDamage: ei.CritDamage,
+		Interval:   ei.Interval,
+		XP:         ei.XP,
+		Iron:       ei.Iron,
+		Silver:     ei.Silver,
+		Gold:       ei.Gold,
 	}
 }

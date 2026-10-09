@@ -1,0 +1,161 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
+)
+
+type UpgradeDisplayItem struct {
+	Key         string
+	Name        string
+	Level       int
+	MaxLevel    int
+	CurrentStat string
+	Cost        player.UpgradeCost
+}
+
+// FormatCost formats an UpgradeCost struct into a themed visual string
+func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) string {
+	if currentLvl >= maxLvl {
+		return t.Success.Sprint("★ MAX")
+	}
+
+	var parts []string
+	if cost.Iron > 0 {
+		parts = append(parts, t.GreyBold.Sprintf("⛏️ %d Iron", cost.Iron))
+	}
+	if cost.Silver > 0 {
+		parts = append(parts, t.SilverBold.Sprintf("🪙 %d Silver", cost.Silver))
+	}
+	if cost.Gold > 0 {
+		parts = append(parts, t.GoldBold.Sprintf("👑 %d Gold", cost.Gold))
+	}
+	if cost.Ticket > 0 {
+		parts = append(parts, t.LootBold.Sprintf("🎟️ %d Ticket", cost.Ticket))
+	}
+
+	if len(parts) == 0 {
+		return t.Hint.Sprint("Free")
+	}
+	return strings.Join(parts, "  ")
+}
+
+// FormatUpgradesMenu returns a formatted string block of the upgrades menu
+func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
+	labels := []string{"Buy Upgrade", "Back"}
+	keys := []string{"1-6", "B"}
+
+	var sb LineBuilder
+
+	// Header
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+
+	// Player Status Bar
+	if pSnap.Name != "" {
+		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
+		sb.WriteByte('\n')
+	}
+
+	// Upgrades Section Header
+	sb.WriteLine(t.formatRainbowHeader("Permanent Upgrades", termWidth))
+
+	items := []UpgradeDisplayItem{
+		{
+			Key:         "1",
+			Name:        "Max Health",
+			Level:       pSnap.Upgrades.MaxHP,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%d HP", pSnap.MaxHP),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.MaxHP),
+		},
+		{
+			Key:         "2",
+			Name:        "Hit Damage",
+			Level:       pSnap.Upgrades.Hit,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%d Atk", pSnap.Hit),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.Hit),
+		},
+		{
+			Key:         "3",
+			Name:        "Hit Chance",
+			Level:       pSnap.Upgrades.HitChance,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.Chance*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.HitChance),
+		},
+		{
+			Key:         "4",
+			Name:        "Attack Speed",
+			Level:       pSnap.Upgrades.Speed,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%v", pSnap.Interval),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.Speed),
+		},
+		{
+			Key:         "5",
+			Name:        "Crit Chance",
+			Level:       pSnap.Upgrades.CritChance,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.CritChance*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.CritChance),
+		},
+		{
+			Key:         "6",
+			Name:        "Crit Damage",
+			Level:       pSnap.Upgrades.CritDamage,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("+%.0f%%", pSnap.CritDamage*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.CritDamage),
+		},
+	}
+
+	// Prepare rows and calculate padding for center alignment
+	type formattedRow struct {
+		left string
+		cost string
+	}
+	var rows []formattedRow
+	maxWidth := 0
+
+	for _, it := range items {
+		keyBadge := t.OpenBracket + t.ID.Sprint(it.Key) + t.CloseBracket
+		nameBadge := padRight(it.Name, 13)
+		lvlBadge := t.Hint.Sprintf("Lvl %2d/%d", it.Level, it.MaxLevel)
+		statBadge := t.TextBold.Sprintf("%-10s", it.CurrentStat)
+		costBadge := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
+
+		leftSide := fmt.Sprintf("%s %s %s %s %s ", keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
+		rowWidth := renderer.VisibleLen(leftSide) + renderer.VisibleLen(costBadge)
+		if rowWidth > maxWidth {
+			maxWidth = rowWidth
+		}
+		rows = append(rows, formattedRow{left: leftSide, cost: costBadge})
+	}
+
+	leftPaddingLen := max(0, (termWidth-maxWidth)/2)
+	leftIndent := strings.Repeat(" ", leftPaddingLen)
+
+	for _, r := range rows {
+		sb.WriteLine(leftIndent + r.left + r.cost)
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-6 to purchase an upgrade"), termWidth))
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return strings.TrimRight(sb.String(), "\r\n")
+}

@@ -5,6 +5,7 @@ import (
 
 	"sneeder/pkg/combat"
 	"sneeder/pkg/game"
+	"sneeder/pkg/player"
 )
 
 // FormatCombatEvent formats a combat event into a themed visual string
@@ -28,7 +29,11 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
 		sb.WriteString(t.CloseBracket)
 		sb.WriteString(" ")
-		sb.WriteString(t.Hit.Sprint("Hit"))
+		if hd.IsCrit {
+			sb.WriteString(t.CritHit.Sprint("⚡ CRIT!"))
+		} else {
+			sb.WriteString(t.Hit.Sprint("Hit"))
+		}
 		sb.WriteString(" ")
 		sb.WriteString(t.MinHitBold.Sprintf("%d dmg", hd.DamageDealt))
 
@@ -113,7 +118,7 @@ func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWid
 }
 
 // FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
-func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int) string {
+func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
 	labels := []string{"Back / Quit"}
 	keys := []string{"Q"}
 
@@ -124,6 +129,12 @@ func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
+
+	// Player Status Bar (if player initialized)
+	if pSnap.Name != "" {
+		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
+		sb.WriteByte('\n')
+	}
 
 	// Logs Section
 	displayCount := len(logs)

@@ -97,3 +97,39 @@ func TestLifestealHandler(t *testing.T) {
 		t.Errorf("Expected 20 lifesteal for 100 damage at 20%%, got %d", hitCtx.Lifesteal)
 	}
 }
+
+func TestBasicAttackHandlerCrit(t *testing.T) {
+	handler := BasicAttackHandler(1.0) // 100% floor so base damage is deterministic (equal to BaseHit)
+
+	// Test 1: Guaranteed crit (chance 1.0, crit chance 1.0, 50% crit damage)
+	critCtx := &HitContext{
+		BaseHit:    100,
+		Chance:     1.0,
+		CritChance: 1.0,
+		CritDamage: 0.50,
+	}
+	handler(critCtx)
+
+	if !critCtx.IsCrit {
+		t.Errorf("Expected IsCrit to be true when CritChance is 1.0")
+	}
+	if critCtx.DamageDealt != 150 { // 100 + 50% = 150
+		t.Errorf("Expected DamageDealt 150 with 50%% crit damage, got %d", critCtx.DamageDealt)
+	}
+
+	// Test 2: Zero crit chance (chance 1.0, crit chance 0.0)
+	noCritCtx := &HitContext{
+		BaseHit:    100,
+		Chance:     1.0,
+		CritChance: 0.0,
+		CritDamage: 0.50,
+	}
+	handler(noCritCtx)
+
+	if noCritCtx.IsCrit {
+		t.Errorf("Expected IsCrit to be false when CritChance is 0.0")
+	}
+	if noCritCtx.DamageDealt != 100 {
+		t.Errorf("Expected DamageDealt 100 with no crit, got %d", noCritCtx.DamageDealt)
+	}
+}

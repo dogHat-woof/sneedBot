@@ -5,19 +5,88 @@ import (
 
 	"sneeder/pkg/combat"
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
 )
 
-// FormatPlayerSummaryBar formats a compact status bar with level, HP, silver, tickets
+// wrapBadgesToLines packs badges into lines where each line's visual width does not exceed maxLineWidth
+func wrapBadgesToLines(badges []string, maxLineWidth int) []string {
+	var lines []string
+	var current []string
+	currentLen := 0
+
+	for _, b := range badges {
+		w := renderer.VisibleLen(b)
+		if len(current) == 0 {
+			current = append(current, b)
+			currentLen = w
+		} else if currentLen+2+w <= maxLineWidth {
+			current = append(current, b)
+			currentLen += 2 + w
+		} else {
+			lines = append(lines, strings.Join(current, "  "))
+			current = []string{b}
+			currentLen = w
+		}
+	}
+	if len(current) > 0 {
+		lines = append(lines, strings.Join(current, "  "))
+	}
+	return lines
+}
+
+// FormatPlayerSummaryBlock formats a multi-line, auto-wrapping, centered player status & resources block
+func (t *Theme) FormatPlayerSummaryBlock(pSnap player.Snapshot, termWidth int) string {
+	if pSnap.Name == "" {
+		return ""
+	}
+
+	statBadges := []string{
+		t.OpenBracket + t.TextBold.Sprintf("Lvl %d", pSnap.Level) + t.CloseBracket,
+		t.OpenBracket + t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP) + t.CloseBracket,
+	}
+
+	resBadges := []string{
+		t.OpenBracket + t.GreyBold.Sprintf("⛏️ %d Iron", pSnap.Iron) + t.CloseBracket,
+		t.OpenBracket + t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver) + t.CloseBracket,
+		t.OpenBracket + t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold) + t.CloseBracket,
+		t.OpenBracket + t.LootBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket) + t.CloseBracket,
+	}
+
+	allBadges := append(statBadges, resBadges...)
+	allSingleLine := strings.Join(allBadges, "  ")
+
+	maxLineWidth := max(20, termWidth-4)
+
+	var lines []string
+	if renderer.VisibleLen(allSingleLine) <= maxLineWidth {
+		lines = []string{allSingleLine}
+	} else {
+		lines = append(lines, wrapBadgesToLines(statBadges, maxLineWidth)...)
+		lines = append(lines, wrapBadgesToLines(resBadges, maxLineWidth)...)
+	}
+
+	var sb LineBuilder
+	for _, l := range lines {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
+	return sb.String()
+}
+
+// FormatPlayerSummaryBar formats a compact status bar with level, HP, iron, silver, gold, tickets
 func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 	lvl := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
 	hp := t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP)
+	iron := t.GreyBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
 	silver := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
+	gold := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
 	tickets := t.LootBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket)
 
 	parts := []string{
 		t.OpenBracket + lvl + t.CloseBracket,
 		t.OpenBracket + hp + t.CloseBracket,
+		t.OpenBracket + iron + t.CloseBracket,
 		t.OpenBracket + silver + t.CloseBracket,
+		t.OpenBracket + gold + t.CloseBracket,
 		t.OpenBracket + tickets + t.CloseBracket,
 	}
 	return strings.Join(parts, "  ")
@@ -25,8 +94,8 @@ func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 
 // FormatGameHomeMenu returns a formatted string block of the game home menu including recent battle outcome
 func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg string, outcome *combat.CombatEvent, pSnap player.Snapshot) string {
-	labels := []string{"Start / Logs", "Quit"}
-	keys := []string{"S", "Q"}
+	labels := []string{"Start / Logs", "Upgrades", "Quit"}
+	keys := []string{"S", "U", "Q"}
 
 	var sb LineBuilder
 
@@ -38,7 +107,7 @@ func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg stri
 
 	// Player Status Bar (if player initialized)
 	if pSnap.Name != "" {
-		sb.WriteLine(t.formatTextCenter(t.FormatPlayerSummaryBar(pSnap), termWidth))
+		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
 		sb.WriteByte('\n')
 	}
 

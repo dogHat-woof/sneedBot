@@ -86,9 +86,14 @@ func formatLogEvent(evt LogEvent) string {
 		if targetHP < 0 {
 			targetHP = 0
 		}
-		return fmt.Sprintf("[%s -> %s] Hit %d dmg, %d HP left",
+		critLabel := ""
+		if ce.HitData.IsCrit {
+			critLabel = " [CRIT]"
+		}
+		return fmt.Sprintf("[%s -> %s] Hit%s %d dmg, %d HP left",
 			ce.HitData.AttackerName,
 			ce.HitData.TargetName,
+			critLabel,
 			ce.HitData.DamageDealt,
 			targetHP,
 		)

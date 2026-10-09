@@ -5,10 +5,14 @@
     "zones": ["grasslands"],
     "level": 1,
     "xp": 10.0,
+    "iron": 3,
     "silver": 5,
+    "gold": 0,
     "max_hp": 80,
     "hit": 12,
     "chance": 0.7,
+    "crit_chance": 0.05,
+    "crit_damage": 0.50,
     "interval": 5000000000
   },
   {
@@ -17,10 +21,14 @@
     "zones": ["arena"],
     "level": 5,
     "xp": 50.0,
+    "iron": 12,
     "silver": 25,
+    "gold": 1,
     "max_hp": 300,
     "hit": 45,
     "chance": 0.85,
+    "crit_chance": 0.05,
+    "crit_damage": 0.50,
     "interval": 6000000000
   }
 ]

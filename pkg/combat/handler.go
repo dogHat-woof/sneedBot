@@ -12,7 +12,10 @@ type HitContext struct {
 	TargetHP     int64
 	BaseHit      int64
 	Chance       float64
+	CritChance   float64
+	CritDamage   float64
 	IsMiss       bool
+	IsCrit       bool
 
 	// Modifiers/Effects populated by handlers
 	DamageDealt int64
@@ -50,7 +53,17 @@ func BasicAttackHandler(floorPct float64) ActionHandler {
 			ctx.IsMiss = true
 			return
 		}
-		ctx.DamageDealt = CalcDamage(ctx.BaseHit, floorPct)
+		baseDmg := CalcDamage(ctx.BaseHit, floorPct)
+		if ctx.CritChance > 0 && rand.Float64() < ctx.CritChance {
+			ctx.IsCrit = true
+			bonus := int64(math.Round(float64(baseDmg) * ctx.CritDamage))
+			if bonus < 1 && ctx.CritDamage > 0 && baseDmg > 0 {
+				bonus = 1
+			}
+			ctx.DamageDealt = baseDmg + bonus
+		} else {
+			ctx.DamageDealt = baseDmg
+		}
 	}
 }
 

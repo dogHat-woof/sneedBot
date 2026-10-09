@@ -28,6 +28,15 @@ func TestLoadFromFS(t *testing.T) {
 	if goblin.Silver <= 0 {
 		t.Errorf("Expected goblin to have silver reward, got %d", goblin.Silver)
 	}
+	if goblin.Iron != 3 {
+		t.Errorf("Expected goblin to have 3 iron, got %d", goblin.Iron)
+	}
+	if goblin.CritChance != 0.05 {
+		t.Errorf("Expected goblin crit_chance 0.05, got %f", goblin.CritChance)
+	}
+	if goblin.CritDamage != 0.50 {
+		t.Errorf("Expected goblin crit_damage 0.50, got %f", goblin.CritDamage)
+	}
 
 	gladiator, ok := cache.Get("arena_gladiator")
 	if !ok || gladiator == nil {
@@ -35,6 +44,15 @@ func TestLoadFromFS(t *testing.T) {
 	}
 	if gladiator.Name != "Gladiator" {
 		t.Errorf("Expected Gladiator, got %s", gladiator.Name)
+	}
+	if gladiator.Gold != 1 {
+		t.Errorf("Expected gladiator to have 1 gold, got %d", gladiator.Gold)
+	}
+	if gladiator.CritChance != 0.05 {
+		t.Errorf("Expected gladiator crit_chance 0.05, got %f", gladiator.CritChance)
+	}
+	if gladiator.CritDamage != 0.50 {
+		t.Errorf("Expected gladiator crit_damage 0.50, got %f", gladiator.CritDamage)
 	}
 
 	// Non-existent enemy

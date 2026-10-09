@@ -1,6 +1,7 @@
 package player
 
 import (
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,16 @@ func TestNewPlayer(t *testing.T) {
 	}
 	if snap.HP != snap.MaxHP || snap.HP <= 0 {
 		t.Errorf("Expected HP == MaxHP > 0, got HP=%d, MaxHP=%d", snap.HP, snap.MaxHP)
+	}
+	if snap.CritChance != 0.0 {
+		t.Errorf("Expected initial CritChance 0.0, got %f", snap.CritChance)
+	}
+	if snap.CritDamage != 0.20 {
+		t.Errorf("Expected initial CritDamage 0.20, got %f", snap.CritDamage)
+	}
+	if snap.Iron != 0 || snap.Silver != 0 || snap.Gold != 0 || snap.Ticket != 0 {
+		t.Errorf("Expected initial currencies to be 0, got Iron=%d, Silver=%d, Gold=%d, Ticket=%d",
+			snap.Iron, snap.Silver, snap.Gold, snap.Ticket)
 	}
 }
 
@@ -173,5 +184,139 @@ func TestConcurrentPlayer(t *testing.T) {
 	snap := p.Snapshot()
 	if snap.Silver != 250 {
 		t.Errorf("Expected 250 silver from 50x5 goroutines, got %d", snap.Silver)
+	}
+}
+
+func TestCurrencies(t *testing.T) {
+	p := NewPlayer("Miner")
+	p.AddIron(50)
+	p.AddGold(10)
+
+	snap := p.Snapshot()
+	if snap.Iron != 50 {
+		t.Errorf("Expected 50 Iron, got %d", snap.Iron)
+	}
+	if snap.Gold != 10 {
+		t.Errorf("Expected 10 Gold, got %d", snap.Gold)
+	}
+}
+
+func TestCalculateUpgradeCost(t *testing.T) {
+	// Tier 1 (Level 0): Iron only (5)
+	c0 := CalculateUpgradeCost(0)
+	if c0.Iron != 5 || c0.Silver != 0 || c0.Gold != 0 || c0.Ticket != 0 {
+		t.Errorf("Lvl 0 cost mismatch: %+v", c0)
+	}
+
+	// Tier 1 (Level 9): 5 + 27 + 162 = 194 Iron
+	c9 := CalculateUpgradeCost(9)
+	if c9.Iron != 194 || c9.Silver != 0 {
+		t.Errorf("Lvl 9 cost mismatch: %+v", c9)
+	}
+
+	// Tier 2 (Level 10): offset = 1 -> Iron = 200 + 35 + 3 = 238, Silver = 3 + 2 = 5
+	c10 := CalculateUpgradeCost(10)
+	if c10.Iron != 238 || c10.Silver != 5 || c10.Gold != 0 {
+		t.Errorf("Lvl 10 cost mismatch: %+v", c10)
+	}
+
+	// Tier 3 (Level 25): offset = 1 -> Iron = 1500 + 60 + 5 = 1565, Silver = 40 + 8 + 2 = 50
+	c25 := CalculateUpgradeCost(25)
+	if c25.Iron != 1565 || c25.Silver != 50 || c25.Gold != 0 {
+		t.Errorf("Lvl 25 cost mismatch: %+v", c25)
+	}
+
+	// Tier 4 (Level 50): offset = 1 -> Iron = 7000 + 100 = 7100, Silver = 1600 + 50 + 4 = 1654, Gold = 1
+	c50 := CalculateUpgradeCost(50)
+	if c50.Iron != 7100 || c50.Silver != 1654 || c50.Gold != 1 {
+		t.Errorf("Lvl 50 cost mismatch: %+v", c50)
+	}
+
+	// Tier 5 (Level 75): offset = 1 -> Iron = 10000 + 150 = 10150, Silver = 6000 + 150 + 10 = 6160, Gold = 10, Ticket = 1
+	c75 := CalculateUpgradeCost(75)
+	if c75.Iron != 10150 || c75.Silver != 6160 || c75.Gold != 10 || c75.Ticket != 1 {
+		t.Errorf("Lvl 75 cost mismatch: %+v", c75)
+	}
+
+	// Cap (Level 99): Should return empty/zero cost
+	c99 := CalculateUpgradeCost(99)
+	if c99 != (UpgradeCost{}) {
+		t.Errorf("Lvl 99 cost should be empty, got %+v", c99)
+	}
+}
+
+func TestBuyUpgrade(t *testing.T) {
+	p := NewPlayer("Upgrader")
+
+	// 1. Cannot afford Level 1 MaxHP without iron
+	ok, msg := p.BuyUpgrade(UpgradeMaxHP)
+	if ok || msg != "Insufficient resources!" {
+		t.Errorf("Expected failure with insufficient resources, got ok=%v, msg=%s", ok, msg)
+	}
+
+	// 2. Buy MaxHP Level 1 (costs 5 Iron)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeMaxHP)
+	if !ok {
+		t.Fatalf("Expected BuyUpgrade(MaxHP) to succeed: %s", msg)
+	}
+	snap := p.Snapshot()
+	if snap.Upgrades.MaxHP != 1 {
+		t.Errorf("Expected Upgrades.MaxHP == 1, got %d", snap.Upgrades.MaxHP)
+	}
+	if snap.MaxHP != 100025 { // Base was 100,000 + 25 = 100,025
+		t.Errorf("Expected MaxHP to be 100025, got %d", snap.MaxHP)
+	}
+	if snap.Iron != 0 {
+		t.Errorf("Expected 0 iron left, got %d", snap.Iron)
+	}
+
+	// 3. Buy Hit (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeHit)
+	if !ok || p.Snapshot().Hit != 53 { // Base 50 + 3 = 53
+		t.Errorf("BuyUpgrade(Hit) failed: ok=%v, hit=%d", ok, p.Snapshot().Hit)
+	}
+
+	// 4. Buy HitChance (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeHitChance)
+	if !ok || math.Abs(p.Snapshot().Chance-0.7525) > 1e-4 { // Base 0.75 + 0.0025 = 0.7525
+		t.Errorf("BuyUpgrade(HitChance) failed: ok=%v, chance=%f", ok, p.Snapshot().Chance)
+	}
+
+	// 5. Buy Speed (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeSpeed)
+	if !ok || p.Snapshot().Interval != 4*time.Second-35*time.Millisecond {
+		t.Errorf("BuyUpgrade(Speed) failed: ok=%v, interval=%v", ok, p.Snapshot().Interval)
+	}
+
+	// 6. Buy CritChance (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeCritChance)
+	if !ok || math.Abs(p.Snapshot().CritChance-0.005) > 1e-4 { // Base 0.0 + 0.005 = 0.005 (0.5%)
+		t.Errorf("BuyUpgrade(CritChance) failed: ok=%v, crit_chance=%f", ok, p.Snapshot().CritChance)
+	}
+
+	// 7. Buy CritDamage (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeCritDamage)
+	if !ok || math.Abs(p.Snapshot().CritDamage-0.21) > 1e-4 { // Base 0.20 + 0.01 = 0.21 (21%)
+		t.Errorf("BuyUpgrade(CritDamage) failed: ok=%v, crit_damage=%f", ok, p.Snapshot().CritDamage)
+	}
+
+	// 8. Max level cap test
+	saveData := p.SaveData()
+	saveData.Upgrades.CritChance = 99
+	maxedPlayer := NewPlayerFromSave(saveData)
+	maxedPlayer.AddIron(100000)
+	maxedPlayer.AddSilver(100000)
+	maxedPlayer.AddGold(1000)
+	maxedPlayer.AddTicket(100)
+
+	ok, msg = maxedPlayer.BuyUpgrade(UpgradeCritChance)
+	if ok || msg != "Upgrade is already at maximum level (99)!" {
+		t.Errorf("Expected max level rejection, got ok=%v, msg=%s", ok, msg)
 	}
 }

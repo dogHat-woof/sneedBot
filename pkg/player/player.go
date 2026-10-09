@@ -1,6 +1,8 @@
 package player
 
 import (
+	"fmt"
+	"math"
 	"sync"
 	"time"
 )
@@ -13,18 +15,22 @@ type BaseStats struct {
 
 // CombatStats holds dynamic combat attributes
 type CombatStats struct {
-	Level    int64         `json:"level"`
-	XP       float64       `json:"xp"`
-	MaxHP    int64         `json:"max_hp"`
-	HP       int64         `json:"hp"`
-	Hit      int64         `json:"hit"`
-	Chance   float64       `json:"chance"`
-	Interval time.Duration `json:"interval"`
+	Level      int64         `json:"level"`
+	XP         float64       `json:"xp"`
+	MaxHP      int64         `json:"max_hp"`
+	HP         int64         `json:"hp"`
+	Hit        int64         `json:"hit"`
+	Chance     float64       `json:"chance"`
+	CritChance float64       `json:"crit_chance"`
+	CritDamage float64       `json:"crit_damage"`
+	Interval   time.Duration `json:"interval"`
 }
 
 // Resources holds dynamic currencies owned by the player
 type Resources struct {
+	Iron   int64 `json:"iron"`
 	Silver int64 `json:"silver"`
+	Gold   int64 `json:"gold"`
 	Ticket int64 `json:"ticket"`
 }
 
@@ -33,12 +39,111 @@ type Metadata struct {
 	TimePlayed time.Duration `json:"timePlayed"`
 }
 
+type UpgradeType int
+
+const (
+	UpgradeMaxHP UpgradeType = iota + 1
+	UpgradeHit
+	UpgradeHitChance
+	UpgradeSpeed
+	UpgradeCritChance
+	UpgradeCritDamage
+)
+
+const MaxUpgradeLevel = 99
+
+type UpgradeLevels struct {
+	MaxHP      int `json:"max_hp"`
+	Hit        int `json:"hit"`
+	HitChance  int `json:"hit_chance"`
+	Speed      int `json:"speed"`
+	CritChance int `json:"crit_chance"`
+	CritDamage int `json:"crit_damage"`
+}
+
+func (u UpgradeLevels) Get(t UpgradeType) int {
+	switch t {
+	case UpgradeMaxHP:
+		return u.MaxHP
+	case UpgradeHit:
+		return u.Hit
+	case UpgradeHitChance:
+		return u.HitChance
+	case UpgradeSpeed:
+		return u.Speed
+	case UpgradeCritChance:
+		return u.CritChance
+	case UpgradeCritDamage:
+		return u.CritDamage
+	default:
+		return 0
+	}
+}
+
+type UpgradeCost struct {
+	Iron   int64 `json:"iron"`
+	Silver int64 `json:"silver"`
+	Gold   int64 `json:"gold"`
+	Ticket int64 `json:"ticket"`
+}
+
+// CalculateUpgradeCost determines the tiered resource cost for purchasing the next level (0-98).
+func CalculateUpgradeCost(level int) UpgradeCost {
+	if level < 0 {
+		level = 0
+	}
+	if level >= MaxUpgradeLevel {
+		return UpgradeCost{}
+	}
+
+	L := int64(level)
+
+	if level < 10 {
+		// Tier 1: Iron only
+		return UpgradeCost{
+			Iron: 5 + L*3 + L*L*2,
+		}
+	} else if level < 25 {
+		// Tier 2: Higher Iron + modest Silver
+		offset := L - 9
+		return UpgradeCost{
+			Iron:   200 + offset*35 + offset*offset*3,
+			Silver: 3 + offset*2,
+		}
+	} else if level < 50 {
+		// Tier 3: Heavy Iron + Medium Silver
+		offset := L - 24
+		return UpgradeCost{
+			Iron:   1500 + offset*60 + offset*offset*5,
+			Silver: 40 + offset*8 + offset*offset*2,
+		}
+	} else if level < 75 {
+		// Tier 4: Silver dominant + Gold starts
+		offset := L - 49
+		return UpgradeCost{
+			Iron:   7000 + offset*100,
+			Silver: 1600 + offset*50 + offset*offset*4,
+			Gold:   1 + offset/5,
+		}
+	} else {
+		// Tier 5: Endgame Prestige (High Silver + Gold + Tickets)
+		offset := L - 74
+		return UpgradeCost{
+			Iron:   10000 + offset*150,
+			Silver: 6000 + offset*150 + offset*offset*10,
+			Gold:   8 + offset*2,
+			Ticket: 1 + offset/6,
+		}
+	}
+}
+
 // SaveData is the serialized format saved to disk
 type SaveData struct {
-	Base      BaseStats   `json:"base"`
-	Stats     CombatStats `json:"stats"`
-	Resources Resources   `json:"resources"`
-	Metadata  Metadata    `json:"metadata"`
+	Base      BaseStats     `json:"base"`
+	Stats     CombatStats   `json:"stats"`
+	Resources Resources     `json:"resources"`
+	Upgrades  UpgradeLevels `json:"upgrades"`
+	Metadata  Metadata      `json:"metadata"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -46,6 +151,7 @@ type Snapshot struct {
 	BaseStats
 	CombatStats
 	Resources
+	Upgrades UpgradeLevels
 }
 
 // Player is the dynamic, thread-safe actor in memory
@@ -55,6 +161,7 @@ type Player struct {
 	base      BaseStats
 	stats     CombatStats
 	resources Resources
+	upgrades  UpgradeLevels
 	metadata  Metadata
 }
 
@@ -65,18 +172,23 @@ func NewPlayer(name string) *Player {
 			BaseInterval: 250 * time.Millisecond,
 		},
 		stats: CombatStats{
-			Level:    1,
-			XP:       0.0,
-			MaxHP:    100000,
-			HP:       100000,
-			Hit:      50,
-			Chance:   0.75,
-			Interval: 4 * time.Second,
+			Level:      1,
+			XP:         0.0,
+			MaxHP:      100000,
+			HP:         100000,
+			Hit:        50,
+			Chance:     0.75,
+			CritChance: 0.0,
+			CritDamage: 0.20,
+			Interval:   4 * time.Second,
 		},
 		resources: Resources{
+			Iron:   0,
 			Silver: 0,
+			Gold:   0,
 			Ticket: 0,
 		},
+		upgrades: UpgradeLevels{},
 		metadata: Metadata{
 			CreatedAt:  time.Now(),
 			TimePlayed: 0,
@@ -85,10 +197,15 @@ func NewPlayer(name string) *Player {
 }
 
 func NewPlayerFromSave(data SaveData) *Player {
+	stats := data.Stats
+	if stats.CritDamage <= 0 {
+		stats.CritDamage = 0.20
+	}
 	return &Player{
 		base:      data.Base,
-		stats:     data.Stats,
+		stats:     stats,
 		resources: data.Resources,
+		upgrades:  data.Upgrades,
 		metadata:  data.Metadata,
 	}
 }
@@ -117,6 +234,7 @@ func (p *Player) Snapshot() Snapshot {
 		BaseStats:   p.base,
 		CombatStats: stats,
 		Resources:   p.resources,
+		Upgrades:    p.upgrades,
 	}
 }
 
@@ -128,6 +246,7 @@ func (p *Player) SaveData() SaveData {
 		Base:      p.base,
 		Stats:     p.stats,
 		Resources: p.resources,
+		Upgrades:  p.upgrades,
 		Metadata:  p.metadata,
 	}
 }
@@ -146,11 +265,25 @@ func (p *Player) ModifyHP(delta int64) int64 {
 	return p.stats.HP
 }
 
+// AddIron safely increments iron currency
+func (p *Player) AddIron(amount int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources.Iron += amount
+}
+
 // AddSilver safely increments silver currency
 func (p *Player) AddSilver(amount int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.resources.Silver += amount
+}
+
+// AddGold safely increments gold currency
+func (p *Player) AddGold(amount int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources.Gold += amount
 }
 
 // AddTicket safely increments ticket currency
@@ -259,4 +392,78 @@ func (p *Player) BuyMaxHPUpgradeSilver(silverCost int64, hpBonus int64) bool {
 	p.stats.MaxHP += hpBonus
 	p.stats.HP += hpBonus
 	return true
+}
+
+// BuyUpgrade attempts to purchase the next level of the specified upgrade in a thread-safe manner.
+func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	currentLvl := p.upgrades.Get(u)
+	if currentLvl >= MaxUpgradeLevel {
+		return false, "Upgrade is already at maximum level (99)!"
+	}
+
+	cost := CalculateUpgradeCost(currentLvl)
+
+	if p.resources.Iron < cost.Iron ||
+		p.resources.Silver < cost.Silver ||
+		p.resources.Gold < cost.Gold ||
+		p.resources.Ticket < cost.Ticket {
+		return false, "Insufficient resources!"
+	}
+
+	p.resources.Iron -= cost.Iron
+	p.resources.Silver -= cost.Silver
+	p.resources.Gold -= cost.Gold
+	p.resources.Ticket -= cost.Ticket
+
+	switch u {
+	case UpgradeMaxHP:
+		p.upgrades.MaxHP++
+		p.stats.MaxHP += 25
+		p.stats.HP += 25
+		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+25 HP)", p.upgrades.MaxHP)
+
+	case UpgradeHit:
+		p.upgrades.Hit++
+		p.stats.Hit += 3
+		return true, fmt.Sprintf("Hit upgraded to Level %d! (+3 Atk)", p.upgrades.Hit)
+
+	case UpgradeHitChance:
+		p.upgrades.HitChance++
+		p.stats.Chance += 0.0025
+		if p.stats.Chance > 0.9975 {
+			p.stats.Chance = 0.9975
+		}
+		p.stats.Chance = math.Round(p.stats.Chance*10000) / 10000
+		return true, fmt.Sprintf("Hit Chance upgraded to Level %d! (%.1f%%)", p.upgrades.HitChance, p.stats.Chance*100)
+
+	case UpgradeSpeed:
+		p.upgrades.Speed++
+		const minInterval = 50 * time.Millisecond
+		p.stats.Interval -= 35 * time.Millisecond
+		if p.stats.Interval < minInterval {
+			p.stats.Interval = minInterval
+		}
+		return true, fmt.Sprintf("Attack Speed upgraded to Level %d! (%v interval)", p.upgrades.Speed, p.stats.Interval)
+
+	case UpgradeCritChance:
+		p.upgrades.CritChance++
+		p.stats.CritChance += 0.005
+		if p.stats.CritChance > 1.0 {
+			p.stats.CritChance = 1.0
+		}
+		p.stats.CritChance = math.Round(p.stats.CritChance*10000) / 10000
+		return true, fmt.Sprintf("Crit Chance upgraded to Level %d! (%.1f%%)", p.upgrades.CritChance, p.stats.CritChance*100)
+
+	case UpgradeCritDamage:
+		p.upgrades.CritDamage++
+		p.stats.CritDamage += 0.01
+		p.stats.CritDamage = math.Round(p.stats.CritDamage*10000) / 10000
+		return true, fmt.Sprintf("Crit Damage upgraded to Level %d! (+%.0f%%)", p.upgrades.CritDamage, p.stats.CritDamage*100)
+
+	default:
+		return false, "Unknown upgrade type"
+	}
 }

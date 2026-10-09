@@ -58,9 +58,10 @@ func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
 
 		// Updated structure to match nested base/stats/resources layout
 		var peek struct {
-			Base      player.BaseStats   `json:"base"`
-			Stats     player.CombatStats `json:"stats"`
-			Resources player.Resources   `json:"resources"`
+			Base      player.BaseStats     `json:"base"`
+			Stats     player.CombatStats   `json:"stats"`
+			Resources player.Resources     `json:"resources"`
+			Upgrades  player.UpgradeLevels `json:"upgrades"`
 			Metadata  struct {
 				TimePlayed time.Duration `json:"timePlayed"`
 			} `json:"metadata"`

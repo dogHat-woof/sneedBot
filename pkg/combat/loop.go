@@ -79,6 +79,8 @@ func (s *Session) RunBackground(ctx context.Context) {
 					TargetName:   eSnap.Name,
 					BaseHit:      pSnap.Hit,
 					Chance:       pSnap.Chance,
+					CritChance:   pSnap.CritChance,
+					CritDamage:   pSnap.CritDamage,
 				}
 
 				// Execute player attack pipeline
@@ -108,8 +110,14 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// Check Win Condition
 				if s.Enemy.CurrentHP <= 0 {
 					s.Player.AddXP(eSnap.XP)
+					if eSnap.Iron > 0 {
+						s.Player.AddIron(eSnap.Iron)
+					}
 					if eSnap.Silver > 0 {
 						s.Player.AddSilver(eSnap.Silver)
+					}
+					if eSnap.Gold > 0 {
+						s.Player.AddGold(eSnap.Gold)
 					}
 					select {
 					case <-ctx.Done():
@@ -128,6 +136,8 @@ func (s *Session) RunBackground(ctx context.Context) {
 					TargetName:   pSnap.Name,
 					BaseHit:      eSnap.Hit,
 					Chance:       eSnap.Chance,
+					CritChance:   eSnap.CritChance,
+					CritDamage:   eSnap.CritDamage,
 				}
 
 				// Execute enemy attack pipeline

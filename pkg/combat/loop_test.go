@@ -26,7 +26,9 @@ func TestSessionVictory(t *testing.T) {
 		BaseStats: enemy.BaseStats{
 			Level:    1,
 			XP:       25.0,
+			Iron:     7,
 			Silver:   10,
+			Gold:     2,
 			MaxHP:    10,
 			Hit:      1,
 			Chance:   1.0,
@@ -72,8 +74,14 @@ func TestSessionVictory(t *testing.T) {
 	if snap.XP < 25.0 {
 		t.Errorf("Expected player to gain at least 25 XP, got %f", snap.XP)
 	}
+	if snap.Iron != 7 {
+		t.Errorf("Expected player to receive 7 iron, got %d", snap.Iron)
+	}
 	if snap.Silver != 10 {
 		t.Errorf("Expected player to receive 10 silver, got %d", snap.Silver)
+	}
+	if snap.Gold != 2 {
+		t.Errorf("Expected player to receive 2 gold, got %d", snap.Gold)
 	}
 }
 

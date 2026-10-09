@@ -64,7 +64,7 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
-	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Quit") {
+	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
 	}
 	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
@@ -87,9 +87,27 @@ func TestFormatMenus(t *testing.T) {
 
 	// 3. Log Viewer Menu
 	logs := []string{"Combat started", "Hit goblin for 15 dmg"}
-	logViewer := thm.FormatLogViewerMenu("v1.0.0", 80, logs, 10)
+	logViewer := thm.FormatLogViewerMenu("v1.0.0", 80, logs, 10, snap)
 	if !strings.Contains(logViewer, "Combat started") || !strings.Contains(logViewer, "Hit goblin") {
 		t.Errorf("LogViewerMenu missing log contents")
+	}
+	if !strings.Contains(logViewer, "75 Silver") {
+		t.Errorf("LogViewerMenu missing player summary")
+	}
+
+	// 4. Upgrades Menu
+	p.AddIron(100)
+	p.AddGold(5)
+	upgradesMenu := thm.FormatUpgradesMenu("v1.0.0", 80, "Upgrade available", p.Snapshot())
+	if !strings.Contains(upgradesMenu, "Permanent Upgrades") ||
+		!strings.Contains(upgradesMenu, "Max Health") ||
+		!strings.Contains(upgradesMenu, "Hit Damage") ||
+		!strings.Contains(upgradesMenu, "Crit Chance") ||
+		!strings.Contains(upgradesMenu, "Crit Damage") {
+		t.Errorf("FormatUpgradesMenu missing upgrade options")
+	}
+	if !strings.Contains(upgradesMenu, "100 Iron") || !strings.Contains(upgradesMenu, "5 Gold") {
+		t.Errorf("FormatUpgradesMenu missing player currencies")
 	}
 }
 
@@ -110,6 +128,22 @@ func TestThemedEventFormatters(t *testing.T) {
 	hitStr := thm.FormatCombatEvent(hitEvt)
 	if !strings.Contains(hitStr, "Hero") || !strings.Contains(hitStr, "Goblin") || !strings.Contains(hitStr, "42 dmg") {
 		t.Errorf("FormatCombatEvent(Hit) missing elements, got: %s", hitStr)
+	}
+
+	// 1b. Crit Hit Event
+	critEvt := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Goblin",
+			DamageDealt:  85,
+			TargetHP:     10,
+			IsCrit:       true,
+		},
+	}
+	critStr := thm.FormatCombatEvent(critEvt)
+	if !strings.Contains(critStr, "CRIT") || !strings.Contains(critStr, "85 dmg") {
+		t.Errorf("FormatCombatEvent(Crit) missing elements, got: %s", critStr)
 	}
 
 	// 2. Miss Event
@@ -177,5 +211,73 @@ func TestOutcomeBlocks(t *testing.T) {
 	recentBlock := thm.FormatRecentOutcomesBlock(events, 80)
 	if !strings.Contains(recentBlock, "Recent Encounters") || !strings.Contains(recentBlock, "Gladiator Defeated!") {
 		t.Errorf("FormatRecentOutcomesBlock mismatch, got: %s", recentBlock)
+	}
+}
+
+func TestFormatCost(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Max level
+	maxCost := thm.FormatCost(player.UpgradeCost{}, 99, 99)
+	if !strings.Contains(maxCost, "MAX") {
+		t.Errorf("Expected MAX for max level, got: %s", maxCost)
+	}
+
+	// Multi-resource cost
+	c := player.UpgradeCost{
+		Iron:   238,
+		Silver: 5,
+		Gold:   1,
+		Ticket: 2,
+	}
+	costStr := thm.FormatCost(c, 10, 99)
+	if !strings.Contains(costStr, "238 Iron") ||
+		!strings.Contains(costStr, "5 Silver") ||
+		!strings.Contains(costStr, "1 Gold") ||
+		!strings.Contains(costStr, "2 Ticket") {
+		t.Errorf("FormatCost missing cost components: %s", costStr)
+	}
+}
+
+func TestFormatPlayerSummaryBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	p := player.NewPlayer("Hero")
+	p.AddIron(6)
+	p.AddSilver(80)
+	p.AddGold(1)
+	p.AddTicket(2)
+	snap := p.Snapshot()
+
+	// 1. Wide terminal (100 cols): Fits on 1 line
+	wideBlock := thm.FormatPlayerSummaryBlock(snap, 100)
+	wideLines := strings.Split(strings.TrimSpace(wideBlock), "\n")
+	if len(wideLines) != 1 {
+		t.Errorf("Expected 1 line for 100 columns, got %d lines: %v", len(wideLines), wideLines)
+	}
+
+	// 2. Standard 80-column terminal: Wraps into 2 lines cleanly without breaking badges
+	stdBlock := thm.FormatPlayerSummaryBlock(snap, 80)
+	stdLines := strings.Split(strings.TrimSpace(stdBlock), "\n")
+	if len(stdLines) != 2 {
+		t.Errorf("Expected 2 lines for 80 columns, got %d lines: %v", len(stdLines), stdLines)
+	}
+	// Verify each line does not exceed 80 columns
+	for i, l := range stdLines {
+		if renderer.VisibleLen(l) > 80 {
+			t.Errorf("Line %d exceeds 80 columns: %d", i, renderer.VisibleLen(l))
+		}
+	}
+
+	// 3. Narrow terminal (50 cols): Wraps into multiple lines cleanly
+	narrowBlock := thm.FormatPlayerSummaryBlock(snap, 50)
+	narrowLines := strings.Split(strings.TrimSpace(narrowBlock), "\n")
+	if len(narrowLines) < 2 {
+		t.Errorf("Expected at least 2 lines for 50 columns, got %d", len(narrowLines))
+	}
+	for i, l := range narrowLines {
+		if renderer.VisibleLen(l) > 50 {
+			t.Errorf("Line %d exceeds 50 columns: %d", i, renderer.VisibleLen(l))
+		}
 	}
 }
