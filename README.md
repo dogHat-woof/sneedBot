@@ -1,4 +1,150 @@
 # Need for SNEED [nfSNEED]
 
-Need for Sneed is a terminal incremental game.
-In this game you will curb your desire to **SNEED**.
+[![Go Tests](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat&logo=go)](https://golang.org)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+**Need for SNEED** is an asynchronous terminal idle and incremental companion game written natively in Go. Designed to run smoothly in a terminal split pane or background window, the game simulates fast-paced combat, resource accumulation, and permanent statistical progression with zero external runtime bloat.
+
+```
+                         _______       _   
+                        | | ___ \     | |  
+ ___ _ __   ___  ___  __| | |_/ / ___ | |_ 
+/ __| '_ \ / _ \/ _ \/ _  | ___ \/ _ \| __|
+\__ \ | | |  __/  __/ (_| | |_/ / (_) | |_ 
+|___/_| |_|\___|\___|\__,_\____/ \___/ \__|
+```
+
+---
+
+## Features
+
+### ⚔️ Asynchronous Combat Engine
+- **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running even while you browse menus or idle.
+- **Critical Strike System**: Roll critical hits based on `CritChance` and deal amplified damage scaled by `CritDamage`. Visualized in logs with themed `⚡ CRIT!` highlights.
+- **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, and lifesteal.
+- **Passive Regeneration**: Background health regeneration recovers HP between encounters, with automatic full recovery on defeat.
+- **Data-Driven Seeds**: Monster templates (health, hit, interval, accuracy, crit stats, and loot drops) are embedded directly into the binary via JSON seeds.
+
+### 💰 Multi-Tiered Resource Economy
+Defeating enemies and progressing levels awards four distinct currencies:
+- ⛏️ **Iron**: Essential raw material gathered from early monsters for baseline upgrades.
+- 🪙 **Silver**: Primary battle currency earned consistently across combat encounters.
+- 👑 **Gold**: Valuable rare currency obtained from challenging elite foes (e.g. Gladiators).
+- 🎟️ **Tickets**: Prestige tokens awarded upon player character level ups.
+
+### 📈 Permanent Upgrades (Level 1–99)
+Enter the dedicated **Upgrades Menu** (`[U]`) from the main menu to spend resources on permanent character enhancements:
+
+| # | Upgrade | Base Stat | Scaling per Level | Cap |
+|---|---------|-----------|-------------------|-----|
+| **1** | **Max Health** | `100,000 HP` | `+25 HP` (instantly heals on purchase) | Lvl 99 |
+| **2** | **Hit Damage** | `50 Atk` | `+3 Attack Power` | Lvl 99 |
+| **3** | **Hit Chance** | `75.0%` | `+0.25%` Accuracy | Lvl 99 |
+| **4** | **Attack Speed** | `4.00s` | `-35ms` Attack Interval (min `50ms`) | Lvl 99 |
+| **5** | **Crit Chance** | `0.0%` | `+0.5%` Critical Chance | Lvl 99 |
+| **6** | **Crit Damage** | `+20%` | `+1.0%` Critical Bonus Damage | Lvl 99 |
+
+#### Tiered Companion Cost Curve
+Costs scale organically across 5 idle progression tiers:
+- **Tier 1 (Lvl 0–9)**: Pure Iron curve (`5` to `194` Iron).
+- **Tier 2 (Lvl 10–24)**: High Iron + initial Silver (`238` Iron, `5` Silver $\to$ `1,400` Iron, `33` Silver).
+- **Tier 3 (Lvl 25–49)**: Heavy Iron + scaling Silver (`1,565` Iron, `50` Silver $\to$ `6,125` Iron, `1,490` Silver).
+- **Tier 4 (Lvl 50–74)**: Silver-dominant + Gold required (`7,100` Iron, `1,654` Silver, `1` Gold $\dots$).
+- **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
+
+### 🖥️ Custom Terminal UI & Renderer
+- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`6` for upgrades, `S` for logs, `U` for upgrades, `Q`/`B` to navigate back, `Esc`).
+- **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
+- **Responsive Status & Currency Bar**:
+  - Dynamically packs character stats and resource badges into balanced rows.
+  - Automatically wraps badges onto additional centered lines in narrow terminals (e.g. 80-column or split panes) without cutting off text.
+  - Reusable across **Game Home**, **Upgrades Menu**, and the **Log Viewer**.
+- **Themed Color Palettes**: Handcrafted Pastel and Neon palettes powered by `fatih/color` and `mattn/go-runewidth` for robust wide/CJK character support.
+- **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
+
+### 💾 Safe Atomic Persistence
+- **3 Independent Save Slots**: Character creation, slot previews, and character deletion.
+- **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
+- **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds.
+
+---
+
+## Project Structure
+
+```
+nfSNEED/
+├── engine.go               # App initialization and lifecycle orchestration
+├── ui.go                   # TUI state machine, menu loops, and input worker
+├── main_test.go            # Root package test suite
+├── Makefile                # Build, test, and cross-compilation targets
+├── resources/
+│   ├── resources.go        # Embedded filesystem for static seeds
+│   ├── resources_test.go   # Embedded FS verification tests
+│   └── seeds/
+│       └── enemy.json      # Monster definitions, loot drops, and stats
+└── pkg/
+    ├── bootstrap/          # Seed caching and registry initialization
+    ├── combat/             # Combat session, action pipeline, and damage math
+    ├── enemy/              # Immutable enemy templates and runtime instances
+    ├── game/               # Background managers (auto-combat, auto-save, regen, logs)
+    ├── logger/             # Lightweight slog wrapper
+    ├── player/             # Thread-safe Player actor, upgrades, and progression curves
+    ├── renderer/           # Double-buffered differential terminal rendering
+    ├── save/               # Atomic slot persistence, backup, and peek scanning
+    ├── ui/                 # Menus, responsive badge wrapping, and theme formatting
+    └── zone/               # Game world zones and identifiers
+```
+
+---
+
+## Building & Running
+
+### Requirements
+- **Go 1.24+** (utilizes standard library `math/rand/v2`)
+- A terminal supporting ANSI escape sequences (macOS Terminal / iTerm2, Linux Terminal, Windows Terminal)
+
+### Build Commands
+
+```bash
+# Build binary for current operating system (output: bin/nfSNEED)
+make build
+
+# Run the game
+./bin/nfSNEED
+
+# Run with debug logging enabled
+./bin/nfSNEED -debug
+```
+
+### Running Tests
+The codebase is 100% covered with thread-safety and race condition checks:
+
+```bash
+# Run all unit tests
+make test
+
+# Run all unit tests with Go race detection
+make test-race
+```
+
+### Cross-Compilation
+```bash
+# Compile binaries for Linux, Windows, and macOS simultaneously
+make build-all
+```
+
+---
+
+## Keyboard Controls
+
+| Screen | Key | Action |
+|--------|-----|--------|
+| **Character Select** | `1` - `3` | Select or create character slot |
+| | `D` | Delete a save slot |
+| | `Q` | Quit game |
+| **Game Home** | `S` | Open Live Combat Log Viewer |
+| | `U` | Open Permanent Upgrades Menu |
+| | `Q` / `Esc` | Save and return to Character Select |
+| **Upgrades Menu** | `1` - `6` | Purchase corresponding stat upgrade |
+| | `B` / `Q` / `Esc` | Return to Game Home |
+| **Log Viewer** | `Q` / `B` / `Esc` | Return to Game Home |
