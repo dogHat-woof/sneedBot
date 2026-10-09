@@ -1,3 +1,5 @@
+// Package ui provides ANSI color theming, styled layout building, responsive badge packing,
+// and menu formatters for the sneedBot terminal user interface.
 package ui
 
 import (

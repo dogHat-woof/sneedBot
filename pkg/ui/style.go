@@ -1,3 +1,6 @@
+// style.go provides ASCII art banners, rainbow color gradients,
+// text centering, and padding alignment primitives for the TUI.
+
 package ui
 
 import (

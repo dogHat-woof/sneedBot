@@ -1,3 +1,6 @@
+// builder.go provides a specialized string builder wrapper for line-oriented
+// terminal frame composition.
+
 package ui
 
 import "strings"

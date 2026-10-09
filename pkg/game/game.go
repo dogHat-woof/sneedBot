@@ -1,3 +1,5 @@
+// Package game orchestrates background runtime routines including auto-combat orchestration,
+// periodic autosave persistence, passive health regeneration, and log event streaming.
 package game
 
 import (
@@ -16,6 +18,7 @@ import (
 	"sneeder/pkg/zone"
 )
 
+// LogType distinguishes combat event stream records from general system notifications.
 type LogType int
 
 const (

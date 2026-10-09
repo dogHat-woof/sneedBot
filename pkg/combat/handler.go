@@ -1,3 +1,6 @@
+// handler.go implements the action pipeline middleware for damage calculation,
+// hit accuracy, critical hit amplification, and lifesteal siphon mechanics.
+
 package combat
 
 import (

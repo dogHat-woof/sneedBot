@@ -1,3 +1,6 @@
+// zone.go formats the world zones travel menu, presenting level requirements,
+// unlocked locations, and current zone status indicators.
+
 package ui
 
 import (

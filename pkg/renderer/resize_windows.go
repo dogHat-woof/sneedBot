@@ -1,5 +1,8 @@
 //go:build windows
 
+// resize_windows.go implements terminal dimension polling fallback
+// for Windows consoles lacking native POSIX signal notifications.
+
 package renderer
 
 import (

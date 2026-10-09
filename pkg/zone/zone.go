@@ -1,3 +1,5 @@
+// Package zone defines game world regions, zone identifiers, level requirements,
+// and JSON serialization mappings.
 package zone
 
 import (
@@ -5,6 +7,7 @@ import (
 	"strings"
 )
 
+// ID represents a unique identifier for a game world region.
 type ID int
 
 const (

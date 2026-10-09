@@ -1,5 +1,8 @@
 //go:build !windows
 
+// resize_unix.go implements asynchronous terminal window resize detection
+// via POSIX SIGWINCH signal notifications on Unix-based operating systems.
+
 package renderer
 
 import (

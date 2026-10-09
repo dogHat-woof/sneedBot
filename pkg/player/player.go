@@ -1,3 +1,5 @@
+// Package player implements the thread-safe Player actor, combat statistics,
+// multi-tiered resource economies, permanent upgrade progression trees, and serialization formats.
 package player
 
 import (

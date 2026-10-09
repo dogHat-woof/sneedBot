@@ -1,3 +1,6 @@
+// player.go formats the character selection and save slot management screens,
+// displaying slot summaries, character levels, playtime, and corruption alerts.
+
 package ui
 
 import (

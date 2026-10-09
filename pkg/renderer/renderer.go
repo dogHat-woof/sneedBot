@@ -1,3 +1,5 @@
+// Package renderer provides double-buffered, differential terminal screen rendering,
+// raw mode lifecycle management, ANSI escape sequence optimizations, and cross-platform resize handling.
 package renderer
 
 import (

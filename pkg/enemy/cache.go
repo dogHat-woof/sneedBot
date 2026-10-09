@@ -1,3 +1,6 @@
+// cache.go provides a thread-safe registry and indexing cache for enemy templates,
+// enabling fast lookups by enemy ID and dynamic pooling by world zone.
+
 package enemy
 
 import (
@@ -11,6 +14,7 @@ import (
 	"sneeder/pkg/zone"
 )
 
+// Cache holds in-memory maps of enemies indexed by unique ID and world zones.
 type Cache struct {
 	mu          sync.RWMutex
 	all         map[string]*Enemy

@@ -1,3 +1,5 @@
+// Package combat implements the real-time asynchronous combat simulation,
+// action pipelines, attack roll mechanics, critical strikes, and encounter lifecycle loops.
 package combat
 
 import (
@@ -8,6 +10,7 @@ import (
 	"sneeder/pkg/player"
 )
 
+// EventType identifies the classification of an outcome generated during combat ticks.
 type EventType int
 
 const (

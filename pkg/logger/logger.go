@@ -1,3 +1,4 @@
+// Package logger provides structured application and debug logging utilizing Go's log/slog package.
 package logger
 
 import (

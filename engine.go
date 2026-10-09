@@ -1,3 +1,6 @@
+// engine.go is the application entrypoint for sneedBot, handling CLI flags,
+// runtime service bootstrapping, logging setup, and root lifecycle orchestration.
+
 package main
 
 import (

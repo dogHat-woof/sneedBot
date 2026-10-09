@@ -1,3 +1,6 @@
+// upgrades.go formats the permanent stat upgrades menu, displaying tiered costs,
+// current levels, stat progression deltas, and purchase statuses.
+
 package ui
 
 import (

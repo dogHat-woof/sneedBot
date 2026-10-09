@@ -1,3 +1,6 @@
+// ui.go implements the interactive terminal user interface state machine,
+// raw mode input worker, menu routing loops, and modal views.
+
 package main
 
 import (

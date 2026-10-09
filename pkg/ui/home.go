@@ -1,3 +1,6 @@
+// home.go formats the main Game Home dashboard, recent encounter outcomes,
+// and responsive multi-row status/currency badges.
+
 package ui
 
 import (

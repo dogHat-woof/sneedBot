@@ -1,3 +1,5 @@
+// Package save provides atomic save slot persistence, automated backup handling,
+// save slot metadata previewing, and salted HMAC-SHA256 checksum verification for anti-tamper security.
 package save
 
 import (

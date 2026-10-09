@@ -1,3 +1,6 @@
+// logs.go formats themed combat events, victory/defeat summary cards,
+// and the scrollable live Log Viewer menu.
+
 package ui
 
 import (

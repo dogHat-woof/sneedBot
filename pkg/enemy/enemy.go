@@ -1,3 +1,5 @@
+// Package enemy provides monster entity definitions, template hydration,
+// loot drop specifications, and dynamic runtime enemy instances.
 package enemy
 
 import (
