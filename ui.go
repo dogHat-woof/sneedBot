@@ -326,7 +326,9 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 func (nf *Sneed) renderGameHome() {
 	var statusMsg string
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		frame := nf.Theme.FormatGameHomeMenu(Version, termWidth, statusMsg)
+		outcome := nf.Manager.LastOutcome()
+		snap := nf.Player.Snapshot()
+		frame := nf.Theme.FormatGameHomeMenu(Version, termWidth, statusMsg, outcome, snap)
 		nf.Renderer.RenderFrame(frame)
 		statusMsg = ""
 
@@ -345,7 +347,7 @@ func (nf *Sneed) renderGameHome() {
 			return false
 		}
 		return false
-	}, 0)
+	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
 }
 
 // =====================================================================
@@ -382,20 +384,27 @@ func (nf *Sneed) renderLogViewer() {
 	// - Safe margins/padding (~2 lines)
 	const staticUIHeight = 14
 
+	// Pre-populate with recent logs from history so viewer is never empty upon opening!
+	initialLogs := nf.Manager.RecentLogs(25)
+	for _, evt := range initialLogs {
+		msg := nf.Theme.FormatLogEvent(evt)
+		if msg != "" {
+			logs = append(logs, msg)
+		}
+	}
+
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		// 1. Calculate how many log lines fit in the remaining terminal space
 		maxLogs := termHeight - staticUIHeight
 		maxLogs = max(3, maxLogs)
 
 		// 2. Non-blockingly drain pending combat logs
-		drained := false
 		for {
 			select {
 			case evt := <-nf.Manager.LogChan:
-				msg := game.FormatLogEvent(evt)
+				msg := nf.Theme.FormatLogEvent(evt)
 				if msg != "" {
 					logs = append(logs, msg)
-					drained = true
 				}
 			default:
 				goto Drained
@@ -404,7 +413,7 @@ func (nf *Sneed) renderLogViewer() {
 	Drained:
 
 		// Trim old logs so the slice never exceeds the current screen capacity
-		if drained && len(logs) > maxLogs {
+		if len(logs) > maxLogs {
 			logs = logs[len(logs)-maxLogs:]
 		}
 

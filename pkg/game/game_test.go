@@ -46,6 +46,51 @@ Drained:
 	}
 }
 
+func TestPushLogAndHistory(t *testing.T) {
+	mgr := NewManager(nil, nil, nil, 1)
+
+	// Push events
+	mgr.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Combat initialized."})
+	mgr.PushLog(LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventVictory,
+			Message: "Goblin Defeated!",
+		},
+	})
+
+	// Check LastOutcome
+	outcome := mgr.LastOutcome()
+	if outcome == nil || outcome.Type != combat.EventVictory || outcome.Message != "Goblin Defeated!" {
+		t.Fatalf("LastOutcome mismatch: %+v", outcome)
+	}
+
+	// Push defeat
+	mgr.PushLog(LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventDefeat,
+			Message: "Hero fell in battle!",
+		},
+	})
+	outcome2 := mgr.LastOutcome()
+	if outcome2 == nil || outcome2.Type != combat.EventDefeat {
+		t.Fatalf("Expected latest outcome to be EventDefeat, got: %+v", outcome2)
+	}
+
+	// Check RecentOutcomes
+	outcomes := mgr.RecentOutcomes(5)
+	if len(outcomes) != 2 {
+		t.Fatalf("Expected 2 recent outcomes, got %d", len(outcomes))
+	}
+
+	// Check RecentLogs
+	recent := mgr.RecentLogs(2)
+	if len(recent) != 2 {
+		t.Fatalf("Expected 2 recent logs, got %d", len(recent))
+	}
+}
+
 func TestFormatLogEvent(t *testing.T) {
 	// 1. System Log
 	sysEvt := LogEvent{

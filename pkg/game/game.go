@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,12 +27,17 @@ type LogEvent struct {
 }
 
 type Manager struct {
+	mu          sync.RWMutex
 	wg          sync.WaitGroup
 	Player      *player.Player
 	Data        *bootstrap.GameData
 	SaveManager *save.Manager
 	ActiveSlot  int
 	LogChan     chan LogEvent
+
+	history     []LogEvent
+	historyCap  int
+	lastOutcome *combat.CombatEvent
 }
 
 func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manager, slot int) *Manager {
@@ -41,6 +47,8 @@ func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manage
 		SaveManager: saveMgr,
 		ActiveSlot:  slot,
 		LogChan:     make(chan LogEvent, 250),
+		history:     make([]LogEvent, 0, 200),
+		historyCap:  200,
 	}
 }
 
@@ -101,13 +109,23 @@ func FormatLogEvent(evt LogEvent) string {
 }
 
 // PushLog safely enqueues a log event without ever blocking the simulation.
-// If the log buffer is full (e.g. UI viewer is closed or loops run at extreme speed),
-// it drops the oldest event to guarantee the freshest window of combat activity.
+// It records events in the in-memory history ring buffer and tracks significant outcomes.
+// If the channel buffer is full, it drops the oldest event to guarantee the freshest window.
 func (m *Manager) PushLog(evt LogEvent) {
+	m.mu.Lock()
+	m.history = append(m.history, evt)
+	if len(m.history) > m.historyCap {
+		m.history = m.history[len(m.history)-m.historyCap:]
+	}
+	if evt.CombatEvent != nil && (evt.CombatEvent.Type == combat.EventVictory || evt.CombatEvent.Type == combat.EventDefeat) {
+		m.lastOutcome = evt.CombatEvent
+	}
+	m.mu.Unlock()
+
 	select {
 	case m.LogChan <- evt:
 	default:
-		// Evict oldest log to make room for newest
+		// Evict oldest log from channel to make room for newest
 		select {
 		case <-m.LogChan:
 		default:
@@ -117,6 +135,50 @@ func (m *Manager) PushLog(evt LogEvent) {
 		default:
 		}
 	}
+}
+
+// RecentLogs returns a copy of up to n recent log events from history (Thread-Safe)
+func (m *Manager) RecentLogs(n int) []LogEvent {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	if n <= 0 || len(m.history) == 0 {
+		return nil
+	}
+	if n > len(m.history) {
+		n = len(m.history)
+	}
+
+	start := len(m.history) - n
+	res := make([]LogEvent, n)
+	copy(res, m.history[start:])
+	return res
+}
+
+// LastOutcome returns the most recent significant combat outcome (Victory or Defeat) (Thread-Safe)
+func (m *Manager) LastOutcome() *combat.CombatEvent {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.lastOutcome
+}
+
+// RecentOutcomes returns up to n most recent victory/defeat events from history (Thread-Safe)
+func (m *Manager) RecentOutcomes(n int) []combat.CombatEvent {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var outcomes []combat.CombatEvent
+	for i := len(m.history) - 1; i >= 0; i-- {
+		evt := m.history[i]
+		if evt.CombatEvent != nil && (evt.CombatEvent.Type == combat.EventVictory || evt.CombatEvent.Type == combat.EventDefeat) {
+			outcomes = append(outcomes, *evt.CombatEvent)
+			if len(outcomes) >= n {
+				break
+			}
+		}
+	}
+	slices.Reverse(outcomes)
+	return outcomes
 }
 
 func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {

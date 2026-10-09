@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"sneeder/pkg/combat"
+	"sneeder/pkg/game"
+	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
 )
@@ -49,10 +52,26 @@ func TestPadRight(t *testing.T) {
 func TestFormatMenus(t *testing.T) {
 	thm := NewTheme("pastel")
 
-	// 1. Game Home Menu
-	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready")
+	// 1. Game Home Menu with outcome and snapshot
+	p := player.NewPlayer("Hero")
+	p.AddSilver(75)
+	p.AddTicket(3)
+	snap := p.Snapshot()
+
+	vicOutcome := &combat.CombatEvent{
+		Type:    combat.EventVictory,
+		Message: "Goblin Scout Defeated!",
+	}
+
+	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
 	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
+	}
+	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
+		t.Errorf("GameHomeMenu missing recent encounter outcome")
+	}
+	if !strings.Contains(homeMenu, "75 Silver") {
+		t.Errorf("GameHomeMenu missing player silver")
 	}
 
 	// 2. Character Selection Menu
@@ -71,5 +90,92 @@ func TestFormatMenus(t *testing.T) {
 	logViewer := thm.FormatLogViewerMenu("v1.0.0", 80, logs, 10)
 	if !strings.Contains(logViewer, "Combat started") || !strings.Contains(logViewer, "Hit goblin") {
 		t.Errorf("LogViewerMenu missing log contents")
+	}
+}
+
+func TestThemedEventFormatters(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. Hit Event
+	hitEvt := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Goblin",
+			DamageDealt:  42,
+			TargetHP:     18,
+			Lifesteal:    6,
+		},
+	}
+	hitStr := thm.FormatCombatEvent(hitEvt)
+	if !strings.Contains(hitStr, "Hero") || !strings.Contains(hitStr, "Goblin") || !strings.Contains(hitStr, "42 dmg") {
+		t.Errorf("FormatCombatEvent(Hit) missing elements, got: %s", hitStr)
+	}
+
+	// 2. Miss Event
+	missEvt := &combat.CombatEvent{
+		Type:    combat.EventMiss,
+		Message: "Goblin missed!",
+	}
+	missStr := thm.FormatCombatEvent(missEvt)
+	if !strings.Contains(missStr, "Goblin missed!") {
+		t.Errorf("FormatCombatEvent(Miss) mismatch, got: %s", missStr)
+	}
+
+	// 3. Victory Event
+	vicEvt := &combat.CombatEvent{
+		Type:    combat.EventVictory,
+		Message: "Boss Defeated!",
+	}
+	vicStr := thm.FormatCombatEvent(vicEvt)
+	if !strings.Contains(vicStr, "VICTORY") || !strings.Contains(vicStr, "Boss Defeated!") {
+		t.Errorf("FormatCombatEvent(Victory) mismatch, got: %s", vicStr)
+	}
+
+	// 4. Defeat Event
+	defEvt := &combat.CombatEvent{
+		Type:    combat.EventDefeat,
+		Message: "Hero was defeated!",
+	}
+	defStr := thm.FormatCombatEvent(defEvt)
+	if !strings.Contains(defStr, "DEFEAT") || !strings.Contains(defStr, "Hero was defeated!") {
+		t.Errorf("FormatCombatEvent(Defeat) mismatch, got: %s", defStr)
+	}
+
+	// 5. System Logs (Heal, Save, General)
+	healLog := game.LogEvent{Type: game.LogSystem, SystemMsg: "Passive Healer restored player to full HP."}
+	healStr := thm.FormatLogEvent(healLog)
+	if !strings.Contains(healStr, "restored player") {
+		t.Errorf("FormatLogEvent(Heal) mismatch, got: %s", healStr)
+	}
+
+	saveLog := game.LogEvent{Type: game.LogSystem, SystemMsg: "Game saved on shutdown."}
+	saveStr := thm.FormatLogEvent(saveLog)
+	if !strings.Contains(saveStr, "Game saved") {
+		t.Errorf("FormatLogEvent(Save) mismatch, got: %s", saveStr)
+	}
+}
+
+func TestOutcomeBlocks(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Nil outcome
+	nilBlock := thm.FormatOutcomeBlock(nil, 80)
+	if !strings.Contains(nilBlock, "Recent Encounter") || !strings.Contains(nilBlock, "awaiting first encounter") {
+		t.Errorf("FormatOutcomeBlock(nil) mismatch, got: %s", nilBlock)
+	}
+
+	// Victory outcome
+	vic := &combat.CombatEvent{Type: combat.EventVictory, Message: "Gladiator Defeated!"}
+	vicBlock := thm.FormatOutcomeBlock(vic, 80)
+	if !strings.Contains(vicBlock, "Gladiator Defeated!") {
+		t.Errorf("FormatOutcomeBlock(vic) mismatch, got: %s", vicBlock)
+	}
+
+	// Recent outcomes block
+	events := []combat.CombatEvent{*vic}
+	recentBlock := thm.FormatRecentOutcomesBlock(events, 80)
+	if !strings.Contains(recentBlock, "Recent Encounters") || !strings.Contains(recentBlock, "Gladiator Defeated!") {
+		t.Errorf("FormatRecentOutcomesBlock mismatch, got: %s", recentBlock)
 	}
 }
