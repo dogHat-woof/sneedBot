@@ -395,8 +395,12 @@ func (nf *Sneed) renderUpgradesMenu() {
 			upgradeType = player.UpgradeCritChance
 		case "6":
 			upgradeType = player.UpgradeCritDamage
+		case "7":
+			upgradeType = player.UpgradeAutoHealer
+		case "8":
+			upgradeType = player.UpgradeLifesteal
 		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-6 or [B]ack.")
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-8 or [B]ack.")
 			return false
 		}
 
@@ -464,7 +468,7 @@ func (nf *Sneed) gameManagerStart(slot int) {
 
 	// Start background routines bound to gameCtx
 	nf.Manager.StartAutoCombat(nf.gameCtx)
-	nf.Manager.StartPassiveRegen(nf.gameCtx, 10*time.Second, 0.02)
+	nf.Manager.StartPassiveRegen(nf.gameCtx, 60*time.Second)
 	nf.Manager.StartAutoSave(nf.gameCtx, 5*time.Second)
 }
 

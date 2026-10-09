@@ -266,8 +266,8 @@ func TestBuyUpgrade(t *testing.T) {
 	if snap.Upgrades.MaxHP != 1 {
 		t.Errorf("Expected Upgrades.MaxHP == 1, got %d", snap.Upgrades.MaxHP)
 	}
-	if snap.MaxHP != 100025 { // Base was 100,000 + 25 = 100,025
-		t.Errorf("Expected MaxHP to be 100025, got %d", snap.MaxHP)
+	if snap.MaxHP != 115 { // Base was 100 + 15 = 115
+		t.Errorf("Expected MaxHP to be 115, got %d", snap.MaxHP)
 	}
 	if snap.Iron != 0 {
 		t.Errorf("Expected 0 iron left, got %d", snap.Iron)
@@ -276,7 +276,7 @@ func TestBuyUpgrade(t *testing.T) {
 	// 3. Buy Hit (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
 	ok, msg = p.BuyUpgrade(UpgradeHit)
-	if !ok || p.Snapshot().Hit != 53 { // Base 50 + 3 = 53
+	if !ok || p.Snapshot().Hit != 17 { // Base 15 + 2 = 17
 		t.Errorf("BuyUpgrade(Hit) failed: ok=%v, hit=%d", ok, p.Snapshot().Hit)
 	}
 
@@ -290,7 +290,7 @@ func TestBuyUpgrade(t *testing.T) {
 	// 5. Buy Speed (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
 	ok, msg = p.BuyUpgrade(UpgradeSpeed)
-	if !ok || p.Snapshot().Interval != 4*time.Second-35*time.Millisecond {
+	if !ok || p.Snapshot().Interval != 5*time.Second-50*time.Millisecond {
 		t.Errorf("BuyUpgrade(Speed) failed: ok=%v, interval=%v", ok, p.Snapshot().Interval)
 	}
 
@@ -308,7 +308,24 @@ func TestBuyUpgrade(t *testing.T) {
 		t.Errorf("BuyUpgrade(CritDamage) failed: ok=%v, crit_damage=%f", ok, p.Snapshot().CritDamage)
 	}
 
-	// 8. Max level cap test
+	// 8. Buy AutoHealer (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeAutoHealer)
+	if !ok || p.Snapshot().ReviveDelay != 60*time.Second-500*time.Millisecond {
+		t.Errorf("BuyUpgrade(AutoHealer) failed: ok=%v, revive_delay=%v", ok, p.Snapshot().ReviveDelay)
+	}
+	if math.Abs(p.Snapshot().RegenRate-0.011) > 1e-4 {
+		t.Errorf("BuyUpgrade(AutoHealer) failed: regen_rate=%f", p.Snapshot().RegenRate)
+	}
+
+	// 9. Buy Lifesteal (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, msg = p.BuyUpgrade(UpgradeLifesteal)
+	if !ok || math.Abs(p.Snapshot().Lifesteal-0.01) > 1e-4 { // Base 0.0 + 0.01 = 0.01 (1%)
+		t.Errorf("BuyUpgrade(Lifesteal) failed: ok=%v, lifesteal=%f", ok, p.Snapshot().Lifesteal)
+	}
+
+	// 10. Max level cap test
 	saveData := p.SaveData()
 	saveData.Upgrades.CritChance = 99
 	maxedPlayer := NewPlayerFromSave(saveData)

@@ -107,11 +107,33 @@ func TestFormatMenus(t *testing.T) {
 		!strings.Contains(upgradesMenu, "Max Health") ||
 		!strings.Contains(upgradesMenu, "Hit Damage") ||
 		!strings.Contains(upgradesMenu, "Crit Chance") ||
-		!strings.Contains(upgradesMenu, "Crit Damage") {
+		!strings.Contains(upgradesMenu, "Crit Damage") ||
+		!strings.Contains(upgradesMenu, "Auto-Healer") ||
+		!strings.Contains(upgradesMenu, "Lifesteal") ||
+		!strings.Contains(upgradesMenu, "1-8") {
 		t.Errorf("FormatUpgradesMenu missing upgrade options")
 	}
 	if !strings.Contains(upgradesMenu, "100 Iron") || !strings.Contains(upgradesMenu, "5 Gold") {
 		t.Errorf("FormatUpgradesMenu missing player currencies")
+	}
+	if !strings.Contains(upgradesMenu, "60s / 1.0%") {
+		t.Errorf("FormatUpgradesMenu missing seconds-formatted auto-healer stat: %s", upgradesMenu)
+	}
+
+	// Verify pipe alignment across all 8 upgrade rows
+	var pipeCol int = -1
+	for _, line := range strings.Split(upgradesMenu, "\n") {
+		idx := strings.Index(line, "|")
+		// Check rows that contain an upgrade key like [1] .. [8]
+		if idx != -1 && strings.Contains(line, "[") && strings.Contains(line, "Lvl") {
+			// Calculate visible column index of pipe
+			pipePos := renderer.VisibleLen(line[:idx])
+			if pipeCol == -1 {
+				pipeCol = pipePos
+			} else if pipePos != pipeCol {
+				t.Errorf("Pipe misalignment in line %q: expected col %d, got %d", line, pipeCol, pipePos)
+			}
+		}
 	}
 
 	// 5. Zone Menu

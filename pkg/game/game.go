@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -243,8 +244,24 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			// Post-combat logic...
 			pSnap := m.Player.Snapshot()
 			if pSnap.HP <= 0 {
+				reviveDelay := pSnap.ReviveDelay
+				if reviveDelay <= 0 {
+					reviveDelay = 60 * time.Second
+				}
+				m.PushLog(LogEvent{
+					Type:      LogSystem,
+					SystemMsg: fmt.Sprintf("%s was defeated! Awaiting Auto-Healer (%v)...", pSnap.Name, reviveDelay.Round(100*time.Millisecond)),
+				})
+
+				select {
+				case <-ctx.Done():
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
+					return
+				case <-time.After(reviveDelay):
+				}
+
 				m.Player.ModifyHP(pSnap.MaxHP)
-				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Passive Healer restored player to full HP."})
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Auto-Healer restored %s to full HP.", pSnap.Name)})
 			}
 
 			// Brief pause before next encounter that responds instantly to cancellation
@@ -259,22 +276,39 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 	})
 }
 
-func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Duration, regenPct float64) {
+func (m *Manager) StartPassiveRegen(ctx context.Context, defaultInterval time.Duration, defaultRegenPct ...float64) {
 	m.wg.Go(func() {
-		ticker := time.NewTicker(regenInterval)
-		defer ticker.Stop()
-
 		for {
+			snap := m.Player.Snapshot()
+			interval := snap.RegenInterval
+			if defaultInterval > 0 && (interval <= 0 || defaultInterval < interval) {
+				interval = defaultInterval
+			}
+			if interval <= 0 {
+				interval = 60 * time.Second
+			}
+
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				snap := m.Player.Snapshot()
-				if snap.HP < snap.MaxHP && snap.HP > 0 {
-					regenAmount := int64(float64(snap.MaxHP) * regenPct)
-					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d", snap.Name, regenAmount)})
-					m.Player.ModifyHP(regenAmount)
+			case <-time.After(interval):
+			}
+
+			snap = m.Player.Snapshot()
+			if snap.HP < snap.MaxHP && snap.HP > 0 {
+				rate := snap.RegenRate
+				if len(defaultRegenPct) > 0 && defaultRegenPct[0] > rate {
+					rate = defaultRegenPct[0]
 				}
+				if rate <= 0 {
+					rate = 0.01
+				}
+				regenAmount := int64(math.Round(float64(snap.MaxHP) * rate))
+				if regenAmount < 1 {
+					regenAmount = 1
+				}
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d HP", snap.Name, regenAmount)})
+				m.Player.ModifyHP(regenAmount)
 			}
 		}
 	})

@@ -20,11 +20,13 @@
 
 ### ⚔️ Asynchronous Combat Engine
 - **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running even while you browse menus or idle.
+- **Realistic Pacing & Early-Game Tension**: Characters start with a realistic 100 HP, 15 Hit, and a methodical 5.00s attack interval, allowing combat logs to trickle in at a deliberate, readable pace.
 - **Dynamic Zone Monster Pooling**: Monsters are dynamically selected each encounter from the enemy pool of the player's active zone, supporting monsters belonging to multiple zones.
+- **Lifesteal Abilities (Player & Monsters)**: Dynamic lifesteal enables both the player and specific monsters (e.g. Shadow Bat 25%, Sprout Treant 10%, Arena Champion 15%) to siphon health on landed attacks.
+- **Auto-Healer Recovery & Passive Regen**: On defeat, combat pauses while awaiting the Auto-Healer to revive the character before starting the next encounter. The Auto-Healer also passively restores health during combat.
 - **Critical Strike System**: Roll critical hits based on `CritChance` and deal amplified damage scaled by `CritDamage`. Visualized in logs with themed `⚡ CRIT!` highlights.
 - **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, and lifesteal.
-- **Passive Regeneration**: Background health regeneration recovers HP between encounters, with automatic full recovery on defeat.
-- **Data-Driven Seeds**: Monster templates (health, hit, interval, accuracy, crit stats, and loot drops) are embedded directly into the binary via JSON seeds.
+- **Data-Driven Seeds**: Monster templates (health, hit, interval, accuracy, crit stats, lifesteal, and loot drops) are embedded directly into the binary via JSON seeds.
 
 ### 🗺️ World Zones & Exploration
 Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between unlocked regions:
@@ -47,12 +49,14 @@ Enter the dedicated **Upgrades Menu** (`[U]`) from the main menu to spend resour
 
 | # | Upgrade | Base Stat | Scaling per Level | Cap |
 |---|---------|-----------|-------------------|-----|
-| **1** | **Max Health** | `100,000 HP` | `+25 HP` (instantly heals on purchase) | Lvl 99 |
-| **2** | **Hit Damage** | `50 Atk` | `+3 Attack Power` | Lvl 99 |
+| **1** | **Max Health** | `100 HP` | `+15 HP` (instantly heals on purchase) | Lvl 99 |
+| **2** | **Hit Damage** | `15 Atk` | `+2 Attack Power` | Lvl 99 |
 | **3** | **Hit Chance** | `75.0%` | `+0.25%` Accuracy | Lvl 99 |
-| **4** | **Attack Speed** | `4.00s` | `-35ms` Attack Interval (min `50ms`) | Lvl 99 |
+| **4** | **Attack Speed** | `5.00s` | `-50ms` Attack Interval (min `50ms`) | Lvl 99 |
 | **5** | **Crit Chance** | `0.0%` | `+0.5%` Critical Chance | Lvl 99 |
 | **6** | **Crit Damage** | `+20%` | `+1.0%` Critical Bonus Damage | Lvl 99 |
+| **7** | **Auto-Healer** | `60s int / 1.0% heal` | `-500ms` Interval, `+0.1%` Heal | Lvl 99 |
+| **8** | **Lifesteal** | `0.0%` | `+1.0%` Lifesteal Rate | Lvl 99 |
 
 #### Tiered Companion Cost Curve
 Costs scale organically across 5 idle progression tiers:
@@ -156,7 +160,7 @@ make build-all
 | | `U` | Open Permanent Upgrades Menu |
 | | `Z` | Open World Zones Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
-| **Upgrades Menu** | `1` - `6` | Purchase corresponding stat upgrade |
+| **Upgrades Menu** | `1` - `8` | Purchase corresponding stat upgrade |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Zones Menu** | `1` - `N` | Travel to unlocked zone |
 | | `B` / `Q` / `Esc` | Return to Game Home |

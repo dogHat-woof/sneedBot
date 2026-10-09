@@ -18,15 +18,19 @@ type BaseStats struct {
 
 // CombatStats holds dynamic combat attributes
 type CombatStats struct {
-	Level      int64         `json:"level"`
-	XP         float64       `json:"xp"`
-	MaxHP      int64         `json:"max_hp"`
-	HP         int64         `json:"hp"`
-	Hit        int64         `json:"hit"`
-	Chance     float64       `json:"chance"`
-	CritChance float64       `json:"crit_chance"`
-	CritDamage float64       `json:"crit_damage"`
-	Interval   time.Duration `json:"interval"`
+	Level       int64         `json:"level"`
+	XP          float64       `json:"xp"`
+	MaxHP       int64         `json:"max_hp"`
+	HP          int64         `json:"hp"`
+	Hit         int64         `json:"hit"`
+	Chance      float64       `json:"chance"`
+	CritChance  float64       `json:"crit_chance"`
+	CritDamage  float64       `json:"crit_damage"`
+	Lifesteal     float64       `json:"lifesteal"`
+	ReviveDelay   time.Duration `json:"revive_delay"`
+	RegenInterval time.Duration `json:"regen_interval"`
+	RegenRate     float64       `json:"regen_rate"`
+	Interval      time.Duration `json:"interval"`
 }
 
 // Resources holds dynamic currencies owned by the player
@@ -51,6 +55,8 @@ const (
 	UpgradeSpeed
 	UpgradeCritChance
 	UpgradeCritDamage
+	UpgradeAutoHealer
+	UpgradeLifesteal
 )
 
 const MaxUpgradeLevel = 99
@@ -62,6 +68,8 @@ type UpgradeLevels struct {
 	Speed      int `json:"speed"`
 	CritChance int `json:"crit_chance"`
 	CritDamage int `json:"crit_damage"`
+	AutoHealer int `json:"auto_healer"`
+	Lifesteal  int `json:"lifesteal"`
 }
 
 func (u UpgradeLevels) Get(t UpgradeType) int {
@@ -78,6 +86,10 @@ func (u UpgradeLevels) Get(t UpgradeType) int {
 		return u.CritChance
 	case UpgradeCritDamage:
 		return u.CritDamage
+	case UpgradeAutoHealer:
+		return u.AutoHealer
+	case UpgradeLifesteal:
+		return u.Lifesteal
 	default:
 		return 0
 	}
@@ -172,19 +184,23 @@ func NewPlayer(name string) *Player {
 	return &Player{
 		base: BaseStats{
 			Name:         name,
-			BaseInterval: 250 * time.Millisecond,
+			BaseInterval: 5 * time.Second,
 			CurrentZone:  zone.Grasslands,
 		},
 		stats: CombatStats{
-			Level:      1,
-			XP:         0.0,
-			MaxHP:      100000,
-			HP:         100000,
-			Hit:        50,
-			Chance:     0.75,
-			CritChance: 0.0,
-			CritDamage: 0.20,
-			Interval:   4 * time.Second,
+			Level:       1,
+			XP:          0.0,
+			MaxHP:       100,
+			HP:          100,
+			Hit:         15,
+			Chance:      0.75,
+			CritChance:  0.0,
+			CritDamage:  0.20,
+			Lifesteal:     0.0,
+			ReviveDelay:   60 * time.Second,
+			RegenInterval: 60 * time.Second,
+			RegenRate:     0.01,
+			Interval:      5 * time.Second,
 		},
 		resources: Resources{
 			Iron:   0,
@@ -202,12 +218,37 @@ func NewPlayer(name string) *Player {
 
 func NewPlayerFromSave(data SaveData) *Player {
 	stats := data.Stats
+	if stats.MaxHP <= 0 || (stats.MaxHP == 100000 && data.Upgrades.MaxHP == 0) {
+		stats.MaxHP = 100
+		stats.HP = 100
+	}
+	if stats.Hit <= 0 || (stats.Hit == 50 && data.Upgrades.Hit == 0) {
+		stats.Hit = 15
+	}
+	if stats.Interval <= 0 || (stats.Interval == 4*time.Second && data.Upgrades.Speed == 0) {
+		stats.Interval = 5 * time.Second
+	}
+	if stats.Chance <= 0 {
+		stats.Chance = 0.75
+	}
 	if stats.CritDamage <= 0 {
 		stats.CritDamage = 0.20
+	}
+	if stats.ReviveDelay <= 0 || (stats.ReviveDelay == 10*time.Second && data.Upgrades.AutoHealer == 0) {
+		stats.ReviveDelay = 60 * time.Second
+	}
+	if stats.RegenInterval <= 0 {
+		stats.RegenInterval = 60 * time.Second
+	}
+	if stats.RegenRate <= 0 || (stats.RegenRate == 0.02 && data.Upgrades.AutoHealer == 0) {
+		stats.RegenRate = 0.01
 	}
 	base := data.Base
 	if base.CurrentZone == zone.Unknown {
 		base.CurrentZone = zone.Grasslands
+	}
+	if base.BaseInterval <= 0 {
+		base.BaseInterval = 5 * time.Second
 	}
 	return &Player{
 		base:      base,
@@ -461,14 +502,14 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 	switch u {
 	case UpgradeMaxHP:
 		p.upgrades.MaxHP++
-		p.stats.MaxHP += 25
-		p.stats.HP += 25
-		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+25 HP)", p.upgrades.MaxHP)
+		p.stats.MaxHP += 15
+		p.stats.HP += 15
+		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+15 HP)", p.upgrades.MaxHP)
 
 	case UpgradeHit:
 		p.upgrades.Hit++
-		p.stats.Hit += 3
-		return true, fmt.Sprintf("Hit upgraded to Level %d! (+3 Atk)", p.upgrades.Hit)
+		p.stats.Hit += 2
+		return true, fmt.Sprintf("Hit upgraded to Level %d! (+2 Atk)", p.upgrades.Hit)
 
 	case UpgradeHitChance:
 		p.upgrades.HitChance++
@@ -482,7 +523,7 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 	case UpgradeSpeed:
 		p.upgrades.Speed++
 		const minInterval = 50 * time.Millisecond
-		p.stats.Interval -= 35 * time.Millisecond
+		p.stats.Interval -= 50 * time.Millisecond
 		if p.stats.Interval < minInterval {
 			p.stats.Interval = minInterval
 		}
@@ -502,6 +543,30 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 		p.stats.CritDamage += 0.01
 		p.stats.CritDamage = math.Round(p.stats.CritDamage*10000) / 10000
 		return true, fmt.Sprintf("Crit Damage upgraded to Level %d! (+%.0f%%)", p.upgrades.CritDamage, p.stats.CritDamage*100)
+
+	case UpgradeAutoHealer:
+		p.upgrades.AutoHealer++
+		const minInterval = 10 * time.Second
+		p.stats.ReviveDelay -= 500 * time.Millisecond
+		if p.stats.ReviveDelay < minInterval {
+			p.stats.ReviveDelay = minInterval
+		}
+		p.stats.RegenInterval -= 500 * time.Millisecond
+		if p.stats.RegenInterval < minInterval {
+			p.stats.RegenInterval = minInterval
+		}
+		p.stats.RegenRate += 0.001
+		p.stats.RegenRate = math.Round(p.stats.RegenRate*10000) / 10000
+		return true, fmt.Sprintf("Auto-Healer upgraded to Level %d! (%v interval, %.1f%% heal)", p.upgrades.AutoHealer, p.stats.ReviveDelay, p.stats.RegenRate*100)
+
+	case UpgradeLifesteal:
+		p.upgrades.Lifesteal++
+		p.stats.Lifesteal += 0.01
+		if p.stats.Lifesteal > 1.0 {
+			p.stats.Lifesteal = 1.0
+		}
+		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
+		return true, fmt.Sprintf("Lifesteal upgraded to Level %d! (%.1f%%)", p.upgrades.Lifesteal, p.stats.Lifesteal*100)
 
 	default:
 		return false, "Unknown upgrade type"

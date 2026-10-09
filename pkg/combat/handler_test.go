@@ -96,6 +96,29 @@ func TestLifestealHandler(t *testing.T) {
 	if hitCtx.Lifesteal != 20 {
 		t.Errorf("Expected 20 lifesteal for 100 damage at 20%%, got %d", hitCtx.Lifesteal)
 	}
+
+	// Dynamic handler reading ctx.LifestealPct
+	dynHandler := LifestealHandler()
+	dynCtx := &HitContext{
+		IsMiss:       false,
+		DamageDealt:  50,
+		LifestealPct: 0.10, // 10% dynamic
+	}
+	dynHandler(dynCtx)
+	if dynCtx.Lifesteal != 5 {
+		t.Errorf("Expected 5 dynamic lifesteal for 50 damage at 10%%, got %d", dynCtx.Lifesteal)
+	}
+
+	// Dynamic handler with 0% lifesteal
+	zeroPctCtx := &HitContext{
+		IsMiss:       false,
+		DamageDealt:  50,
+		LifestealPct: 0.0,
+	}
+	dynHandler(zeroPctCtx)
+	if zeroPctCtx.Lifesteal != 0 {
+		t.Errorf("Expected 0 lifesteal when LifestealPct is 0, got %d", zeroPctCtx.Lifesteal)
+	}
 }
 
 func TestBasicAttackHandlerCrit(t *testing.T) {

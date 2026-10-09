@@ -41,10 +41,11 @@ func NewSession(p *player.Player, e *enemy.Instance, events chan CombatEvent) *S
 		Events: events,
 		PlayerPipeline: []ActionHandler{
 			BasicAttackHandler(0.2),
-			LifestealHandler(0.15), // Example: 15% Lifesteal
+			LifestealHandler(),
 		},
 		EnemyPipeline: []ActionHandler{
 			BasicAttackHandler(0.2),
+			LifestealHandler(),
 		},
 	}
 }
@@ -81,6 +82,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 					Chance:       pSnap.Chance,
 					CritChance:   pSnap.CritChance,
 					CritDamage:   pSnap.CritDamage,
+					LifestealPct: pSnap.Lifesteal,
 				}
 
 				// Execute player attack pipeline
@@ -138,6 +140,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 					Chance:       eSnap.Chance,
 					CritChance:   eSnap.CritChance,
 					CritDamage:   eSnap.CritDamage,
+					LifestealPct: eSnap.Lifesteal,
 				}
 
 				// Execute enemy attack pipeline

@@ -14,6 +14,7 @@ type HitContext struct {
 	Chance       float64
 	CritChance   float64
 	CritDamage   float64
+	LifestealPct float64
 	IsMiss       bool
 	IsCrit       bool
 
@@ -67,12 +68,25 @@ func BasicAttackHandler(floorPct float64) ActionHandler {
 	}
 }
 
-// Lifesteal Handler (Applies after basic damage calculation)
-func LifestealHandler(pct float64) ActionHandler {
+// LifestealHandler applies lifesteal after basic damage calculation.
+// If fixedPct is provided and > 0, it uses that fixed percentage.
+// Otherwise, it dynamically reads ctx.LifestealPct from the attacker.
+func LifestealHandler(fixedPct ...float64) ActionHandler {
 	return func(ctx *HitContext) {
 		if ctx.IsMiss || ctx.DamageDealt <= 0 {
 			return
 		}
-		ctx.Lifesteal = int64(float64(ctx.DamageDealt) * pct)
+		pct := ctx.LifestealPct
+		if len(fixedPct) > 0 && fixedPct[0] > 0 {
+			pct = fixedPct[0]
+		}
+		if pct <= 0 {
+			return
+		}
+		stolen := int64(math.Round(float64(ctx.DamageDealt) * pct))
+		if stolen < 1 && pct > 0 {
+			stolen = 1
+		}
+		ctx.Lifesteal = stolen
 	}
 }

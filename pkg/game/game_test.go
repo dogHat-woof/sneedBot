@@ -167,7 +167,7 @@ func TestFormatLogEvent(t *testing.T) {
 
 func TestPassiveRegen(t *testing.T) {
 	p := player.NewPlayer("RegenHero")
-	p.ModifyHP(-500) // Damage hero
+	p.ModifyHP(-50) // Damage hero (100 -> 50 HP)
 	initialHP := p.Snapshot().HP
 
 	mgr := &Manager{

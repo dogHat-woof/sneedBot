@@ -2,11 +2,21 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 )
+
+func formatDurationSeconds(d time.Duration) string {
+	sec := d.Seconds()
+	if sec == math.Trunc(sec) {
+		return fmt.Sprintf("%.0fs", sec)
+	}
+	return fmt.Sprintf("%.1fs", sec)
+}
 
 type UpgradeDisplayItem struct {
 	Key         string
@@ -46,7 +56,7 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
 	labels := []string{"Buy Upgrade", "Back"}
-	keys := []string{"1-6", "B"}
+	keys := []string{"1-8", "B"}
 
 	var sb LineBuilder
 
@@ -114,6 +124,22 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			CurrentStat: fmt.Sprintf("+%.0f%%", pSnap.CritDamage*100),
 			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.CritDamage),
 		},
+		{
+			Key:         "7",
+			Name:        "Auto-Healer",
+			Level:       pSnap.Upgrades.AutoHealer,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%s / %.1f%%", formatDurationSeconds(pSnap.ReviveDelay), pSnap.RegenRate*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.AutoHealer),
+		},
+		{
+			Key:         "8",
+			Name:        "Lifesteal",
+			Level:       pSnap.Upgrades.Lifesteal,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.Lifesteal*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.Lifesteal),
+		},
 	}
 
 	// Prepare rows and calculate padding for center alignment
@@ -124,11 +150,19 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	var rows []formattedRow
 	maxWidth := 0
 
+	// Dynamically compute the maximum stat column width so pipes always align
+	maxStatLen := 10
+	for _, it := range items {
+		if l := renderer.VisibleLen(it.CurrentStat); l > maxStatLen {
+			maxStatLen = l
+		}
+	}
+
 	for _, it := range items {
 		keyBadge := t.OpenBracket + t.ID.Sprint(it.Key) + t.CloseBracket
 		nameBadge := padRight(it.Name, 13)
 		lvlBadge := t.Hint.Sprintf("Lvl %2d/%d", it.Level, it.MaxLevel)
-		statBadge := t.TextBold.Sprintf("%-10s", it.CurrentStat)
+		statBadge := t.TextBold.Sprint(padRight(it.CurrentStat, maxStatLen))
 		costBadge := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
 
 		leftSide := fmt.Sprintf("%s %s %s %s %s ", keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
@@ -153,7 +187,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-6 to purchase an upgrade"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-8 to purchase an upgrade"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
