@@ -4,6 +4,7 @@ package player
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sync"
 	"time"
@@ -43,26 +44,38 @@ type Resources struct {
 	Ticket int64 `json:"ticket"`
 }
 
+// Metadata holds character creation timestamps and cumulative playtime tracking.
 type Metadata struct {
 	CreatedAt  time.Time     `json:"createdAt"`
 	TimePlayed time.Duration `json:"timePlayed"`
 }
 
+// UpgradeType identifies the specific player stat upgrade being purchased.
 type UpgradeType int
 
 const (
+	// UpgradeMaxHP increases maximum player health and grants an immediate heal.
 	UpgradeMaxHP UpgradeType = iota + 1
+	// UpgradeHit increases base attack power.
 	UpgradeHit
+	// UpgradeHitChance increases attack accuracy percentage.
 	UpgradeHitChance
+	// UpgradeSpeed reduces attack interval.
 	UpgradeSpeed
+	// UpgradeCritChance increases critical hit probability.
 	UpgradeCritChance
+	// UpgradeCritDamage increases critical strike multiplier.
 	UpgradeCritDamage
+	// UpgradeAutoHealer speeds up revival and increases passive health regen.
 	UpgradeAutoHealer
+	// UpgradeLifesteal increases the percentage of damage healed on hit.
 	UpgradeLifesteal
 )
 
+// MaxUpgradeLevel defines the highest level achievable for any upgrade.
 const MaxUpgradeLevel = 99
 
+// UpgradeLevels represents the current upgrade level achieved for each stat.
 type UpgradeLevels struct {
 	MaxHP      int `json:"max_hp"`
 	Hit        int `json:"hit"`
@@ -74,6 +87,7 @@ type UpgradeLevels struct {
 	Lifesteal  int `json:"lifesteal"`
 }
 
+// Get returns the current level of a specified upgrade type.
 func (u UpgradeLevels) Get(t UpgradeType) int {
 	switch t {
 	case UpgradeMaxHP:
@@ -97,6 +111,7 @@ func (u UpgradeLevels) Get(t UpgradeType) int {
 	}
 }
 
+// UpgradeCost encapsulates the required quantities of each currency for an upgrade level.
 type UpgradeCost struct {
 	Iron   int64 `json:"iron"`
 	Silver int64 `json:"silver"`
@@ -115,26 +130,27 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 
 	L := int64(level)
 
-	if level < 10 {
+	switch {
+	case level < 10:
 		// Tier 1: Iron only
 		return UpgradeCost{
 			Iron: 5 + L*3 + L*L*2,
 		}
-	} else if level < 25 {
+	case level < 25:
 		// Tier 2: Higher Iron + modest Silver
 		offset := L - 9
 		return UpgradeCost{
 			Iron:   200 + offset*35 + offset*offset*3,
 			Silver: 3 + offset*2,
 		}
-	} else if level < 50 {
+	case level < 50:
 		// Tier 3: Heavy Iron + Medium Silver
 		offset := L - 24
 		return UpgradeCost{
 			Iron:   1500 + offset*60 + offset*offset*5,
 			Silver: 40 + offset*8 + offset*offset*2,
 		}
-	} else if level < 75 {
+	case level < 75:
 		// Tier 4: Silver dominant + Gold starts
 		offset := L - 49
 		return UpgradeCost{
@@ -142,7 +158,7 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 			Silver: 1600 + offset*50 + offset*offset*4,
 			Gold:   1 + offset/5,
 		}
-	} else {
+	default:
 		// Tier 5: Endgame Prestige (High Silver + Gold + Tickets)
 		offset := L - 74
 		return UpgradeCost{
@@ -203,6 +219,7 @@ type Player struct {
 	meta      MetaStats
 }
 
+// NewPlayer constructs a brand-new player with starting default attributes and empty resources.
 func NewPlayer(name string) *Player {
 	return &Player{
 		base: BaseStats{
@@ -242,6 +259,7 @@ func NewPlayer(name string) *Player {
 	}
 }
 
+// NewPlayerFromSave reconstructs an active Player instance from deserialized save slot data.
 func NewPlayerFromSave(data SaveData) *Player {
 	stats := data.Stats
 	if stats.MaxHP <= 0 || (stats.MaxHP == 100000 && data.Upgrades.MaxHP == 0) {
@@ -306,18 +324,11 @@ func (p *Player) Snapshot() Snapshot {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	stats := p.stats
-	if stats.XP < 0 {
-		stats.XP = 0
-	}
-	if stats.HP < 0 {
-		stats.HP = 0
-	}
+	stats.XP = max(0, stats.XP)
+	stats.HP = max(0, stats.HP)
 
 	metaCopy := p.meta
-	metaCopy.EnemyDefeats = make(map[string]int64, len(p.meta.EnemyDefeats))
-	for k, v := range p.meta.EnemyDefeats {
-		metaCopy.EnemyDefeats[k] = v
-	}
+	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
 
 	return Snapshot{
 		BaseStats:   p.base,
@@ -335,10 +346,7 @@ func (p *Player) SaveData() SaveData {
 	defer p.mu.RUnlock()
 
 	metaCopy := p.meta
-	metaCopy.EnemyDefeats = make(map[string]int64, len(p.meta.EnemyDefeats))
-	for k, v := range p.meta.EnemyDefeats {
-		metaCopy.EnemyDefeats[k] = v
-	}
+	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
 
 	return SaveData{
 		Base:      p.base,
@@ -375,11 +383,11 @@ func (p *Player) SetZone(zID zone.ID) (bool, string) {
 	}
 
 	if p.base.CurrentZone == zID {
-		return false, fmt.Sprintf("You are already in %s", info.Name)
+		return false, "You are already in " + info.Name
 	}
 
 	p.base.CurrentZone = zID
-	return true, fmt.Sprintf("Traveled to %s!", info.Name)
+	return true, "Traveled to " + info.Name + "!"
 }
 
 // ModifyHP safely adjusts health and returns the updated HP

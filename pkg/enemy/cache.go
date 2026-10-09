@@ -8,6 +8,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -21,12 +22,13 @@ type Cache struct {
 	zoneEnemies map[zone.ID][]*Enemy
 }
 
+// LoadFromFS reads and parses enemy definitions from an embedded filesystem path.
 func LoadFromFS(fs embed.FS, path string) (*Cache, error) {
 	file, err := fs.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("unable to read embedded enemy file %s: %w", path, err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var rawEnemies []*Enemy
 	if err := json.NewDecoder(file).Decode(&rawEnemies); err != nil {
@@ -66,13 +68,10 @@ func (c *Cache) Get(id string) (*Enemy, bool) {
 func (c *Cache) All() map[string]*Enemy {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	copied := make(map[string]*Enemy, len(c.all))
-	for k, v := range c.all {
-		copied[k] = v
-	}
-	return copied
+	return maps.Clone(c.all)
 }
 
+// GetByZone returns a slice of enemy templates residing within a specific world zone.
 func (c *Cache) GetByZone(zID zone.ID) []*Enemy {
 	c.mu.RLock()
 	defer c.mu.RUnlock()

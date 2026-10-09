@@ -107,15 +107,14 @@ func TestGetByZone(t *testing.T) {
 
 func TestEnemyInstance(t *testing.T) {
 	tmpl := &Enemy{
-		Identity: Identity{ID: "slime", Name: "Green Slime"},
-		BaseStats: BaseStats{
-			Level:  1,
-			MaxHP:  50,
-			Hit:    5,
-			Chance: 0.8,
-			XP:     15,
-			Silver: 2,
-		},
+		ID:     "slime",
+		Name:   "Green Slime",
+		Level:  1,
+		MaxHP:  50,
+		Hit:    5,
+		Chance: 0.8,
+		XP:     15,
+		Silver: 2,
 	}
 
 	inst := tmpl.NewInstance()

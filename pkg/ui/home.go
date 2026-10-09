@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"sneeder/pkg/combat"
@@ -20,13 +21,14 @@ func wrapBadgesToLines(badges []string, maxLineWidth int) []string {
 
 	for _, b := range badges {
 		w := renderer.VisibleLen(b)
-		if len(current) == 0 {
+		switch {
+		case len(current) == 0:
 			current = append(current, b)
 			currentLen = w
-		} else if currentLen+2+w <= maxLineWidth {
+		case currentLen+2+w <= maxLineWidth:
 			current = append(current, b)
 			currentLen += 2 + w
-		} else {
+		default:
 			lines = append(lines, strings.Join(current, "  "))
 			current = []string{b}
 			currentLen = w
@@ -56,7 +58,7 @@ func (t *Theme) FormatPlayerSummaryBlock(pSnap player.Snapshot, termWidth int) s
 		t.OpenBracket + t.LootBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket) + t.CloseBracket,
 	}
 
-	allBadges := append(statBadges, resBadges...)
+	allBadges := slices.Concat(statBadges, resBadges)
 	allSingleLine := strings.Join(allBadges, "  ")
 
 	maxLineWidth := max(20, termWidth-4)

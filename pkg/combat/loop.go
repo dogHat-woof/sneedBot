@@ -20,12 +20,14 @@ const (
 	EventVictory
 )
 
+// CombatEvent encapsulates the outcome and context of an action round or combat conclusion.
 type CombatEvent struct {
 	Type    EventType
 	Message string
 	HitData *HitContext
 }
 
+// Session coordinates a 1-on-1 battle between a Player and an Enemy instance.
 type Session struct {
 	Player *player.Player
 	Enemy  *enemy.Instance
@@ -37,6 +39,7 @@ type Session struct {
 	Events chan CombatEvent
 }
 
+// NewSession constructs an initialized combat session with action handling pipelines.
 func NewSession(p *player.Player, e *enemy.Instance, events chan CombatEvent) *Session {
 	return &Session{
 		Player: p,

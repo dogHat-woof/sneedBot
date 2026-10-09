@@ -18,22 +18,18 @@ func TestSessionVictory(t *testing.T) {
 	// Modify player stats for deterministic fast victory
 	// Buy upgrades or adjust via combat
 	enemyTmpl := &enemy.Enemy{
-		Identity: enemy.Identity{
-			ID:    "dummy_rat",
-			Name:  "Dummy Rat",
-			Zones: []zone.ID{zone.Grasslands},
-		},
-		BaseStats: enemy.BaseStats{
-			Level:    1,
-			XP:       25.0,
-			Iron:     7,
-			Silver:   10,
-			Gold:     2,
-			MaxHP:    10,
-			Hit:      1,
-			Chance:   1.0,
-			Interval: 100 * time.Millisecond,
-		},
+		ID:       "dummy_rat",
+		Name:     "Dummy Rat",
+		Zones:    []zone.ID{zone.Grasslands},
+		Level:    1,
+		XP:       25.0,
+		Iron:     7,
+		Silver:   10,
+		Gold:     2,
+		MaxHP:    10,
+		Hit:      1,
+		Chance:   1.0,
+		Interval: 100 * time.Millisecond,
 	}
 	inst := enemyTmpl.NewInstance()
 
@@ -94,10 +90,8 @@ func TestSessionDefeat(t *testing.T) {
 	fragilePlayer := player.NewPlayerFromSave(saveData)
 
 	enemyTmpl := &enemy.Enemy{
-		Identity: enemy.Identity{
-			ID:   "dragon",
-			Name: "Dragon",
-		},
+		ID:   "dragon",
+		Name: "Dragon",
 		BaseStats: enemy.BaseStats{
 			Level:    50,
 			MaxHP:    10000,
@@ -131,11 +125,9 @@ func TestSessionDefeat(t *testing.T) {
 func TestSessionCancellation(t *testing.T) {
 	p := player.NewPlayer("Hero")
 	enemyTmpl := &enemy.Enemy{
-		Identity: enemy.Identity{ID: "tank", Name: "Tank"},
-		BaseStats: enemy.BaseStats{
-			MaxHP:    1000000,
-			Interval: 1 * time.Second,
-		},
+		ID: "tank", Name: "Tank",
+		MaxHP:    1000000,
+		Interval: 1 * time.Second,
 	}
 	inst := enemyTmpl.NewInstance()
 
@@ -177,7 +169,7 @@ func TestSessionLifestealPlayerAndEnemy(t *testing.T) {
 	vampPlayer := player.NewPlayerFromSave(saveData)
 
 	enemyTmpl := &enemy.Enemy{
-		Identity: enemy.Identity{ID: "dummy", Name: "Dummy"},
+		ID: "dummy", Name: "Dummy",
 		BaseStats: enemy.BaseStats{
 			MaxHP:    500,
 			Hit:      0,
@@ -217,14 +209,12 @@ func TestSessionLifestealPlayerAndEnemy(t *testing.T) {
 	targetPlayer := player.NewPlayerFromSave(saveData2)
 
 	leechEnemyTmpl := &enemy.Enemy{
-		Identity: enemy.Identity{ID: "leech_bat", Name: "Leech Bat"},
-		BaseStats: enemy.BaseStats{
-			MaxHP:     200,
-			Hit:       40,
-			Chance:    1.0,
-			Lifesteal: 0.50, // 50% Lifesteal
-			Interval:  5 * time.Millisecond,
-		},
+		ID: "leech_bat", Name: "Leech Bat",
+		MaxHP:     200,
+		Hit:       40,
+		Chance:    1.0,
+		Lifesteal: 0.50, // 50% Lifesteal
+		Interval:  5 * time.Millisecond,
 	}
 	leechInst := leechEnemyTmpl.NewInstance()
 	leechInst.CurrentHP = 50 // Wounded enemy

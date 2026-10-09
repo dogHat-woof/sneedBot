@@ -23,16 +23,20 @@ import (
 type LogType int
 
 const (
+	// LogCombat marks an event emitted from combat action rounds.
 	LogCombat LogType = iota
+	// LogSystem marks general system and world status notifications.
 	LogSystem
 )
 
+// LogEvent represents an entry in the game event logging pipeline.
 type LogEvent struct {
 	Type        LogType
 	CombatEvent *combat.CombatEvent
 	SystemMsg   string
 }
 
+// Manager coordinates background game lifecycles including auto-combat, auto-save, and passive health regen.
 type Manager struct {
 	mu          sync.RWMutex
 	wg          sync.WaitGroup
@@ -47,6 +51,7 @@ type Manager struct {
 	lastOutcome *combat.CombatEvent
 }
 
+// NewManager instantiates a background game manager with log buffers and runtime references.
 func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manager, slot int) *Manager {
 	return &Manager{
 		Player:      p,
@@ -59,6 +64,7 @@ func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manage
 	}
 }
 
+// StartLogViewer consumes log events and maintains the rolling history ring buffer.
 func (m *Manager) StartLogViewer(ctx context.Context) {
 	m.wg.Go(func() {
 		for {
@@ -89,10 +95,7 @@ func formatLogEvent(evt LogEvent) string {
 	ce := evt.CombatEvent
 	switch ce.Type {
 	case combat.EventHit:
-		targetHP := ce.HitData.TargetHP
-		if targetHP < 0 {
-			targetHP = 0
-		}
+		targetHP := max(0, ce.HitData.TargetHP)
 		critLabel := ""
 		if ce.HitData.IsCrit {
 			critLabel = " [CRIT]"
@@ -107,9 +110,9 @@ func formatLogEvent(evt LogEvent) string {
 	case combat.EventMiss:
 		return ce.Message
 	case combat.EventVictory:
-		return fmt.Sprintf("VICTORY: %s", ce.Message)
+		return "VICTORY: " + ce.Message
 	case combat.EventDefeat:
-		return fmt.Sprintf("DEFEAT: %s", ce.Message)
+		return "DEFEAT: " + ce.Message
 	default:
 		return ""
 	}
@@ -180,8 +183,7 @@ func (m *Manager) RecentOutcomes(n int) []combat.CombatEvent {
 	defer m.mu.RUnlock()
 
 	var outcomes []combat.CombatEvent
-	for i := len(m.history) - 1; i >= 0; i-- {
-		evt := m.history[i]
+	for _, evt := range slices.Backward(m.history) {
 		if evt.CombatEvent != nil && (evt.CombatEvent.Type == combat.EventVictory || evt.CombatEvent.Type == combat.EventDefeat) {
 			outcomes = append(outcomes, *evt.CombatEvent)
 			if len(outcomes) >= n {
@@ -193,9 +195,10 @@ func (m *Manager) RecentOutcomes(n int) []combat.CombatEvent {
 	return outcomes
 }
 
+// StartAutoCombat launches the continuous background combat loop for the player.
 func (m *Manager) StartAutoCombat(ctx context.Context) {
 	m.wg.Go(func() {
-		var lastZone zone.ID = zone.Unknown
+		lastZone := zone.Unknown
 
 		for {
 			select {
@@ -280,6 +283,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 	})
 }
 
+// StartPassiveRegen runs the auto-healer periodic recovery cycle in the background.
 func (m *Manager) StartPassiveRegen(ctx context.Context, defaultInterval time.Duration, defaultRegenPct ...float64) {
 	m.wg.Go(func() {
 		for {
@@ -307,10 +311,7 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, defaultInterval time.Du
 				if rate <= 0 {
 					rate = 0.01
 				}
-				regenAmount := int64(math.Round(float64(snap.MaxHP) * rate))
-				if regenAmount < 1 {
-					regenAmount = 1
-				}
+				regenAmount := max(1, int64(math.Round(float64(snap.MaxHP)*rate)))
 				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d HP", snap.Name, regenAmount)})
 				m.Player.ModifyHP(regenAmount)
 			}
@@ -357,6 +358,7 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 	})
 }
 
+// Wait blocks until all manager background worker routines terminate.
 func (m *Manager) Wait() {
 	m.wg.Wait()
 }

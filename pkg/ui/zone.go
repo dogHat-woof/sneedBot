@@ -16,11 +16,12 @@ import (
 func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo) string {
 	numZones := len(availableZones)
 	var keys []string
-	if numZones == 1 {
+	switch {
+	case numZones == 1:
 		keys = []string{"1", "B"}
-	} else if numZones > 1 {
+	case numZones > 1:
 		keys = []string{fmt.Sprintf("1-%d", numZones), "B"}
-	} else {
+	default:
 		keys = []string{"B"}
 	}
 	labels := []string{"Travel", "Back"}
@@ -60,16 +61,11 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 		}
 
 		titleLine := fmt.Sprintf("%s %s %s%s", keyBadge, nameBadge, lvlBadge, activeBadge)
-		descLine := fmt.Sprintf("    %s", t.TextItalic.Sprint(z.Description))
+		descLine := "    " + t.TextItalic.Sprint(z.Description)
 
 		visTitle := renderer.VisibleLen(titleLine)
 		visDesc := renderer.VisibleLen(descLine)
-		if visTitle > maxWidth {
-			maxWidth = visTitle
-		}
-		if visDesc > maxWidth {
-			maxWidth = visDesc
-		}
+		maxWidth = max(maxWidth, visTitle, visDesc)
 
 		rows = append(rows, zoneRow{titleLine: titleLine, descLine: descLine})
 	}

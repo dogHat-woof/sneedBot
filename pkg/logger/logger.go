@@ -2,7 +2,6 @@
 package logger
 
 import (
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,7 +13,7 @@ type Config struct {
 	BasePath  string
 }
 
-// Result holds the configured logger and cleanup function
+// LoggerResult holds the configured logger and cleanup function.
 type LoggerResult struct {
 	Logger *slog.Logger
 	Closer func() error
@@ -24,9 +23,8 @@ type LoggerResult struct {
 func Setup(cfg Config) (LoggerResult, error) {
 	// Default: Silent no-op logger if debug mode is disabled
 	if !cfg.DebugMode {
-		handler := slog.NewTextHandler(io.Discard, nil)
 		return LoggerResult{
-			Logger: slog.New(handler),
+			Logger: slog.New(slog.DiscardHandler),
 			Closer: func() error { return nil }, // No-op cleanup
 		}, nil
 	}

@@ -232,22 +232,24 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			isEnter := strings.Contains(rawInput, "\r") || strings.Contains(rawInput, "\n")
 			if !isEnter {
 				// Append printable characters to the typing buffer
-				for _, r := range rawInput {
+				nameInputBuffer += strings.Map(func(r rune) rune {
 					if r >= 32 && r != 127 {
-						nameInputBuffer += string(r)
+						return r
 					}
-				}
+					return -1
+				}, rawInput)
 				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer)
 				return false
 			}
 
 			// Enter pressed: append any trailing printable text before newline
 			trimmed := strings.TrimRight(rawInput, "\r\n")
-			for _, r := range trimmed {
+			nameInputBuffer += strings.Map(func(r rune) rune {
 				if r >= 32 && r != 127 {
-					nameInputBuffer += string(r)
+					return r
 				}
-			}
+				return -1
+			}, trimmed)
 
 			name := strings.TrimSpace(nameInputBuffer)
 			if strings.EqualFold(name, "c") {

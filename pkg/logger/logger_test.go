@@ -12,7 +12,7 @@ func TestLoggerDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Setup failed: %v", err)
 	}
-	defer res.Closer()
+	defer func() { _ = res.Closer() }()
 
 	res.Logger.Info("This should be discarded")
 

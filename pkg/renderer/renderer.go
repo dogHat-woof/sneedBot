@@ -32,6 +32,7 @@ type TerminalRenderer struct {
 	sizeProvider  func() (int, int, error)
 }
 
+// NewTerminalRenderer initializes a default differential terminal renderer attached to os.Stdout.
 func NewTerminalRenderer() *TerminalRenderer {
 	return NewCustomRenderer(os.Stdout, func() (int, int) {
 		w, h, err := term.GetSize(int(os.Stdout.Fd()))
@@ -124,61 +125,61 @@ func (r *TerminalRenderer) Height() int {
 }
 
 // HideCursor disables the terminal cursor immediately (thread-safe)
-func (tr *TerminalRenderer) HideCursor() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) HideCursor() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	tr.cursorHidden = true
-	_, _ = tr.writer.WriteString("\033[?25l")
-	_ = tr.writer.Flush()
+	r.cursorHidden = true
+	_, _ = r.writer.WriteString("\033[?25l")
+	_ = r.writer.Flush()
 }
 
 // ShowCursor enables the terminal cursor immediately (thread-safe)
-func (tr *TerminalRenderer) ShowCursor() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) ShowCursor() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	tr.cursorHidden = false
-	_, _ = tr.writer.WriteString("\033[?25h")
-	_ = tr.writer.Flush()
+	r.cursorHidden = false
+	_, _ = r.writer.WriteString("\033[?25h")
+	_ = r.writer.Flush()
 }
 
 // EnableAltScreen switches to the alternate terminal buffer (thread-safe)
-func (tr *TerminalRenderer) EnableAltScreen() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) EnableAltScreen() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	_, _ = tr.writer.WriteString("\033[?1049h")
-	_ = tr.writer.Flush()
+	_, _ = r.writer.WriteString("\033[?1049h")
+	_ = r.writer.Flush()
 }
 
 // DisableAltScreen exits the alternate terminal buffer (thread-safe)
-func (tr *TerminalRenderer) DisableAltScreen() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) DisableAltScreen() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	_, _ = tr.writer.WriteString("\033[?1049l")
-	_ = tr.writer.Flush()
+	_, _ = r.writer.WriteString("\033[?1049l")
+	_ = r.writer.Flush()
 }
 
 // SnapCursor saves the cursor position (thread-safe)
-func (tr *TerminalRenderer) SnapCursor() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) SnapCursor() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	_, _ = tr.writer.WriteString("\0337")
-	_ = tr.writer.Flush()
+	_, _ = r.writer.WriteString("\0337")
+	_ = r.writer.Flush()
 }
 
 // EnterTUIMode enters the alternate screen, hides the cursor, switches stdin to raw mode (if terminal),
 // and provides a cleanup callback to safely restore the primary terminal screen and input mode.
-func (tr *TerminalRenderer) EnterTUIMode() func() {
-	tr.mu.Lock()
+func (r *TerminalRenderer) EnterTUIMode() func() {
+	r.mu.Lock()
 	// Save prompt location on primary screen before flipping buffers
-	_, _ = tr.writer.WriteString("\0337\033[?1049h\033[?25l")
-	_ = tr.writer.Flush()
-	tr.cursorHidden = true
-	tr.mu.Unlock()
+	_, _ = r.writer.WriteString("\0337\033[?1049h\033[?25l")
+	_ = r.writer.Flush()
+	r.cursorHidden = true
+	r.mu.Unlock()
 
 	var oldState *term.State
 	stdinFd := int(os.Stdin.Fd())
@@ -193,56 +194,56 @@ func (tr *TerminalRenderer) EnterTUIMode() func() {
 			_ = term.Restore(stdinFd, oldState)
 		}
 
-		tr.mu.Lock()
-		defer tr.mu.Unlock()
+		r.mu.Lock()
+		defer r.mu.Unlock()
 
 		// 1. Exit alternate screen buffer
-		_, _ = tr.writer.WriteString("\033[?1049l")
+		_, _ = r.writer.WriteString("\033[?1049l")
 		// 2. Restore saved cursor position back to original shell prompt line
-		_, _ = tr.writer.WriteString("\0338")
+		_, _ = r.writer.WriteString("\0338")
 		// 3. Ensure cursor is visible
-		_, _ = tr.writer.WriteString("\033[?25h")
+		_, _ = r.writer.WriteString("\033[?25h")
 		// 4. Reset graphics formatting
-		_, _ = tr.writer.WriteString("\033[0m")
-		_ = tr.writer.Flush()
-		tr.cursorHidden = false
+		_, _ = r.writer.WriteString("\033[0m")
+		_ = r.writer.Flush()
+		r.cursorHidden = false
 	}
 }
 
 // ClearScreen performs a complete buffer reset and differential cache flush (thread-safe)
-func (tr *TerminalRenderer) ClearScreen() {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) ClearScreen() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	_, _ = tr.writer.WriteString("\033[2J\033[H")
-	_ = tr.writer.Flush()
-	tr.previousLines = nil
+	_, _ = r.writer.WriteString("\033[2J\033[H")
+	_ = r.writer.Flush()
+	r.previousLines = nil
 }
 
 // RenderFrame takes a formatted string input and displays it cleanly to the terminal
-func (tr *TerminalRenderer) RenderFrame(frameContent string) {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
+func (r *TerminalRenderer) RenderFrame(frameContent string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	// 1. Refresh dimensions dynamically using internal lock-free helper!
-	w, h := tr.updateSizeLocked()
+	w, h := r.updateSizeLocked()
 
 	// 2. RESIZE GUARD: If dimensions changed, issue a full screen wipe (\033[2J)
-	if tr.lastHeight != h || tr.lastWidth != w {
-		_, _ = tr.writer.WriteString("\033[2J\033[H")
-		tr.previousLines = nil // Reset cache to force clean redraw
-		tr.lastHeight = h
-		tr.lastWidth = w
+	if r.lastHeight != h || r.lastWidth != w {
+		_, _ = r.writer.WriteString("\033[2J\033[H")
+		r.previousLines = nil // Reset cache to force clean redraw
+		r.lastHeight = h
+		r.lastWidth = w
 	}
 
 	currentLines := strings.Split(frameContent, "\n")
 
-	// SAFETY GUARD: Hard-truncate frame height to tr.height
-	if tr.height > 0 && len(currentLines) > tr.height {
-		currentLines = currentLines[:tr.height]
+	// SAFETY GUARD: Hard-truncate frame height to r.height
+	if r.height > 0 && len(currentLines) > r.height {
+		currentLines = currentLines[:r.height]
 	}
 
-	maxLines := max(len(currentLines), len(tr.previousLines))
+	maxLines := max(len(currentLines), len(r.previousLines))
 	lastLineIdx := len(currentLines)
 
 	for i := range maxLines {
@@ -250,44 +251,44 @@ func (tr *TerminalRenderer) RenderFrame(frameContent string) {
 		if i < len(currentLines) {
 			currentLine = currentLines[i]
 		}
-		if i < len(tr.previousLines) {
-			prevLine = tr.previousLines[i]
+		if i < len(r.previousLines) {
+			prevLine = r.previousLines[i]
 		}
 
 		lineNum := i + 1
 
 		// Force redraw only if line content changed
 		if currentLine != prevLine {
-			_, _ = fmt.Fprintf(tr.writer, "\033[%d;1H", lineNum)
+			_, _ = fmt.Fprintf(r.writer, "\033[%d;1H", lineNum)
 
 			if i < len(currentLines) {
-				_, _ = tr.writer.WriteString(currentLine)
-				_, _ = tr.writer.WriteString("\033[K") // Clear line remainder
+				_, _ = r.writer.WriteString(currentLine)
+				_, _ = r.writer.WriteString("\033[K") // Clear line remainder
 			} else {
-				_, _ = tr.writer.WriteString("\033[2K") // Clear whole row
+				_, _ = r.writer.WriteString("\033[2K") // Clear whole row
 			}
 		}
 	}
 
 	// Wipe leftover lines below active frame height
-	for row := len(currentLines) + 1; row <= len(tr.previousLines); row++ {
-		_, _ = fmt.Fprintf(tr.writer, "\033[%d;1H\033[2K", row)
+	for row := len(currentLines) + 1; row <= len(r.previousLines); row++ {
+		_, _ = fmt.Fprintf(r.writer, "\033[%d;1H\033[2K", row)
 	}
 
 	// Position cursor at prompt line end
 	if lastLineIdx > 0 {
 		lastLineStr := currentLines[lastLineIdx-1]
 		cursorCol := VisibleLen(lastLineStr) + 1
-		_, _ = fmt.Fprintf(tr.writer, "\033[%d;%dH", lastLineIdx, cursorCol)
+		_, _ = fmt.Fprintf(r.writer, "\033[%d;%dH", lastLineIdx, cursorCol)
 	}
 
 	// Cursor visibility toggle
-	if tr.cursorHidden {
-		_, _ = tr.writer.WriteString("\033[?25l")
+	if r.cursorHidden {
+		_, _ = r.writer.WriteString("\033[?25l")
 	} else {
-		_, _ = tr.writer.WriteString("\033[?25h")
+		_, _ = r.writer.WriteString("\033[?25h")
 	}
 
-	_ = tr.writer.Flush()
-	tr.previousLines = currentLines
+	_ = r.writer.Flush()
+	r.previousLines = currentLines
 }

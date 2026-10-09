@@ -123,8 +123,8 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	// Verify pipe alignment across all 8 upgrade rows
-	var pipeCol int = -1
-	for _, line := range strings.Split(upgradesMenu, "\n") {
+	pipeCol := -1
+	for line := range strings.SplitSeq(upgradesMenu, "\n") {
 		idx := strings.Index(line, "|")
 		// Check rows that contain an upgrade key like [1] .. [8]
 		if idx != -1 && strings.Contains(line, "[") && strings.Contains(line, "Lvl") {

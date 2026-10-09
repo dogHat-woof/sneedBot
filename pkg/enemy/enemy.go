@@ -71,6 +71,7 @@ type Snapshot struct {
 	Weight     int
 }
 
+// Snapshot returns an immutable point-in-time copy of the enemy instance state.
 func (ei *Instance) Snapshot() Snapshot {
 	return Snapshot{
 		ID:         ei.ID,

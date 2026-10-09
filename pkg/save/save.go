@@ -15,11 +15,13 @@ import (
 	"sneeder/pkg/player"
 )
 
+// MaxSaveSlots is the maximum number of character save files supported.
 const MaxSaveSlots = 3
 
 // DefaultSaveSalt is the secret salt used for HMAC-SHA256 checksum generation.
 const DefaultSaveSalt = "sneedBot_s00per_s3cr3t_s@lt_v1"
 
+// SaveSlotPreview contains preview summary information for a character slot.
 type SaveSlotPreview struct {
 	Slot       int
 	Exists     bool
@@ -36,11 +38,13 @@ type SaveFile struct {
 	Checksum string `json:"checksum"`
 }
 
+// Manager orchestrates disk persistence, atomic writes, backups, and checksum validation.
 type Manager struct {
 	SaveDir string
 	Salt    string
 }
 
+// NewManager creates a save manager targeting the specified directory.
 func NewManager(saveDir string) *Manager {
 	return &Manager{
 		SaveDir: saveDir,

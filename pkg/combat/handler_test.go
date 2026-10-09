@@ -26,7 +26,7 @@ func TestCalcDamage(t *testing.T) {
 	floorPct := 0.2
 	expectedMin := int64(20)
 
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		dmg := CalcDamage(max, floorPct)
 		if dmg < expectedMin || dmg > max {
 			t.Fatalf("CalcDamage(%d, %f) = %d; out of range [%d, %d]", max, floorPct, dmg, expectedMin, max)

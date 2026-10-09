@@ -155,7 +155,7 @@ func TestConcurrentPlayer(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// Concurrently invoke various methods to test thread safety and race conditions
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		wg.Add(4)
 
 		go func() {
@@ -275,42 +275,42 @@ func TestBuyUpgrade(t *testing.T) {
 
 	// 3. Buy Hit (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeHit)
+	ok, _ = p.BuyUpgrade(UpgradeHit)
 	if !ok || p.Snapshot().Hit != 17 { // Base 15 + 2 = 17
 		t.Errorf("BuyUpgrade(Hit) failed: ok=%v, hit=%d", ok, p.Snapshot().Hit)
 	}
 
 	// 4. Buy HitChance (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeHitChance)
+	ok, _ = p.BuyUpgrade(UpgradeHitChance)
 	if !ok || math.Abs(p.Snapshot().Chance-0.7525) > 1e-4 { // Base 0.75 + 0.0025 = 0.7525
 		t.Errorf("BuyUpgrade(HitChance) failed: ok=%v, chance=%f", ok, p.Snapshot().Chance)
 	}
 
 	// 5. Buy Speed (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeSpeed)
+	ok, _ = p.BuyUpgrade(UpgradeSpeed)
 	if !ok || p.Snapshot().Interval != 5*time.Second-50*time.Millisecond {
 		t.Errorf("BuyUpgrade(Speed) failed: ok=%v, interval=%v", ok, p.Snapshot().Interval)
 	}
 
 	// 6. Buy CritChance (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeCritChance)
+	ok, _ = p.BuyUpgrade(UpgradeCritChance)
 	if !ok || math.Abs(p.Snapshot().CritChance-0.005) > 1e-4 { // Base 0.0 + 0.005 = 0.005 (0.5%)
 		t.Errorf("BuyUpgrade(CritChance) failed: ok=%v, crit_chance=%f", ok, p.Snapshot().CritChance)
 	}
 
 	// 7. Buy CritDamage (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeCritDamage)
+	ok, _ = p.BuyUpgrade(UpgradeCritDamage)
 	if !ok || math.Abs(p.Snapshot().CritDamage-0.21) > 1e-4 { // Base 0.20 + 0.01 = 0.21 (21%)
 		t.Errorf("BuyUpgrade(CritDamage) failed: ok=%v, crit_damage=%f", ok, p.Snapshot().CritDamage)
 	}
 
 	// 8. Buy AutoHealer (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeAutoHealer)
+	ok, _ = p.BuyUpgrade(UpgradeAutoHealer)
 	if !ok || p.Snapshot().ReviveDelay != 60*time.Second-500*time.Millisecond {
 		t.Errorf("BuyUpgrade(AutoHealer) failed: ok=%v, revive_delay=%v", ok, p.Snapshot().ReviveDelay)
 	}
@@ -320,7 +320,7 @@ func TestBuyUpgrade(t *testing.T) {
 
 	// 9. Buy Lifesteal (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
-	ok, msg = p.BuyUpgrade(UpgradeLifesteal)
+	ok, _ = p.BuyUpgrade(UpgradeLifesteal)
 	if !ok || math.Abs(p.Snapshot().Lifesteal-0.01) > 1e-4 { // Base 0.0 + 0.01 = 0.01 (1%)
 		t.Errorf("BuyUpgrade(Lifesteal) failed: ok=%v, lifesteal=%f", ok, p.Snapshot().Lifesteal)
 	}
@@ -349,13 +349,13 @@ func TestPlayerZones(t *testing.T) {
 	}
 
 	// 2. Cannot travel to Arena (Level 10 required, player is Level 1)
-	ok, msg := p.SetZone(zone.Arena)
+	ok, _ := p.SetZone(zone.Arena)
 	if ok {
 		t.Errorf("Expected SetZone(Arena) to fail for level 1 player")
 	}
 
 	// 3. Cannot travel to current zone (already in Grasslands)
-	ok, msg = p.SetZone(zone.Grasslands)
+	ok, msg := p.SetZone(zone.Grasslands)
 	if ok || msg != "You are already in Whispering Grasslands" {
 		t.Errorf("Expected already in zone failure, got ok=%v, msg=%s", ok, msg)
 	}

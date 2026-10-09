@@ -243,20 +243,20 @@ func TestSelectWeightedEnemy(t *testing.T) {
 
 	// 2. Single item pool returns that item
 	single := []*enemy.Enemy{
-		{Identity: enemy.Identity{ID: "only_one"}, BaseStats: enemy.BaseStats{Weight: 50}},
+		{ID: "only_one", Weight: 50},
 	}
 	if got := SelectWeightedEnemy(single); got == nil || got.ID != "only_one" {
 		t.Errorf("Expected only_one, got %v", got)
 	}
 
 	// 3. Weighted selection distribution
-	common := &enemy.Enemy{Identity: enemy.Identity{ID: "common"}, BaseStats: enemy.BaseStats{Weight: 900}}
-	rare := &enemy.Enemy{Identity: enemy.Identity{ID: "rare"}, BaseStats: enemy.BaseStats{Weight: 100}}
+	common := &enemy.Enemy{ID: "common", Weight: 900}
+	rare := &enemy.Enemy{ID: "rare", Weight: 100}
 	pool := []*enemy.Enemy{common, rare}
 
 	counts := make(map[string]int)
 	const trials = 1000
-	for i := 0; i < trials; i++ {
+	for range trials {
 		picked := SelectWeightedEnemy(pool)
 		counts[picked.ID]++
 	}

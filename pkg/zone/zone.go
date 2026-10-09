@@ -11,10 +11,15 @@ import (
 type ID int
 
 const (
+	// Unknown represents an uninitialized or unrecognized zone.
 	Unknown ID = iota
+	// Arena represents the Gladiator Arena combat zone.
 	Arena
+	// Grasslands represents the Whispering Grasslands starting zone.
 	Grasslands
+	// Dungeon represents the Sunken Dungeon subterranean zone.
 	Dungeon
+	// Forest represents the Dark Forest wilderness zone.
 	Forest
 )
 
@@ -39,6 +44,7 @@ func (z ID) MarshalJSON() ([]byte, error) {
 	return []byte(fmt.Sprintf("%q", strings.ToLower(z.String()))), nil
 }
 
+// UnmarshalJSON deserializes a JSON string into a corresponding zone ID.
 func (z *ID) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 
@@ -59,6 +65,7 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// ZoneInfo defines world region metadata, display names, and entry level gates.
 type ZoneInfo struct {
 	ID          ID     `json:"id"`
 	Name        string `json:"name"`
@@ -66,6 +73,7 @@ type ZoneInfo struct {
 	MinLevel    int64  `json:"min_level"`
 }
 
+// AllZones contains the static catalogue of all explorable regions in the game world.
 var AllZones = []ZoneInfo{
 	{
 		ID:          Grasslands,
