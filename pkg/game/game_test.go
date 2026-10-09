@@ -9,6 +9,7 @@ import (
 
 	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/combat"
+	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 )
 
@@ -233,3 +234,36 @@ func TestStartAutoCombatZonePooling(t *testing.T) {
 		t.Errorf("Expected victory outcome, got %v", outcome.Type)
 	}
 }
+
+func TestSelectWeightedEnemy(t *testing.T) {
+	// 1. Empty pool returns nil
+	if got := SelectWeightedEnemy(nil); got != nil {
+		t.Errorf("Expected nil for empty pool, got %v", got)
+	}
+
+	// 2. Single item pool returns that item
+	single := []*enemy.Enemy{
+		{Identity: enemy.Identity{ID: "only_one"}, BaseStats: enemy.BaseStats{Weight: 50}},
+	}
+	if got := SelectWeightedEnemy(single); got == nil || got.ID != "only_one" {
+		t.Errorf("Expected only_one, got %v", got)
+	}
+
+	// 3. Weighted selection distribution
+	common := &enemy.Enemy{Identity: enemy.Identity{ID: "common"}, BaseStats: enemy.BaseStats{Weight: 900}}
+	rare := &enemy.Enemy{Identity: enemy.Identity{ID: "rare"}, BaseStats: enemy.BaseStats{Weight: 100}}
+	pool := []*enemy.Enemy{common, rare}
+
+	counts := make(map[string]int)
+	const trials = 1000
+	for i := 0; i < trials; i++ {
+		picked := SelectWeightedEnemy(pool)
+		counts[picked.ID]++
+	}
+
+	if counts["common"] <= counts["rare"] {
+		t.Errorf("Expected common enemy to appear far more often than rare enemy: common=%d, rare=%d",
+			counts["common"], counts["rare"])
+	}
+}
+

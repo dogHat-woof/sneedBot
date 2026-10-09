@@ -13,7 +13,8 @@
     "chance": 0.7,
     "crit_chance": 0.05,
     "crit_damage": 0.50,
-    "interval": 5000000000
+    "interval": 5000000000,
+    "weight": 100
   },
   {
     "id": "meadow_slime",
@@ -29,7 +30,8 @@
     "chance": 0.80,
     "crit_chance": 0.02,
     "crit_damage": 0.25,
-    "interval": 4000000000
+    "interval": 4000000000,
+    "weight": 120
   },
   {
     "id": "dire_wolf",
@@ -45,7 +47,8 @@
     "chance": 0.75,
     "crit_chance": 0.10,
     "crit_damage": 0.60,
-    "interval": 4200000000
+    "interval": 4200000000,
+    "weight": 60
   },
   {
     "id": "forest_bandit",
@@ -61,7 +64,8 @@
     "chance": 0.78,
     "crit_chance": 0.08,
     "crit_damage": 0.50,
-    "interval": 4000000000
+    "interval": 4000000000,
+    "weight": 50
   },
   {
     "id": "sprout_treant",
@@ -78,7 +82,8 @@
     "crit_chance": 0.05,
     "crit_damage": 0.40,
     "lifesteal": 0.10,
-    "interval": 5500000000
+    "interval": 5500000000,
+    "weight": 35
   },
   {
     "id": "cave_bat",
@@ -95,7 +100,8 @@
     "crit_chance": 0.12,
     "crit_damage": 0.50,
     "lifesteal": 0.25,
-    "interval": 3500000000
+    "interval": 3500000000,
+    "weight": 70
   },
   {
     "id": "stone_golem",
@@ -111,7 +117,8 @@
     "chance": 0.68,
     "crit_chance": 0.05,
     "crit_damage": 0.60,
-    "interval": 6000000000
+    "interval": 6000000000,
+    "weight": 25
   },
   {
     "id": "skeleton_warrior",
@@ -128,7 +135,8 @@
     "crit_chance": 0.08,
     "crit_damage": 0.50,
     "lifesteal": 0.05,
-    "interval": 4800000000
+    "interval": 4800000000,
+    "weight": 50
   },
   {
     "id": "arena_gladiator",
@@ -145,7 +153,8 @@
     "crit_chance": 0.05,
     "crit_damage": 0.50,
     "lifesteal": 0.08,
-    "interval": 6000000000
+    "interval": 6000000000,
+    "weight": 65
   },
   {
     "id": "arena_champion",
@@ -162,6 +171,7 @@
     "crit_chance": 0.15,
     "crit_damage": 0.75,
     "lifesteal": 0.15,
-    "interval": 4500000000
+    "interval": 4500000000,
+    "weight": 15
   }
 ]

@@ -13,6 +13,7 @@ import (
 
 	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/combat"
+	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/save"
 	"sneeder/pkg/zone"
@@ -227,8 +228,8 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 				return
 			}
 
-			// Choose random enemy from zone pool
-			template := pool[rand.N(len(pool))]
+			// Choose weighted random enemy from zone pool respecting spawn chances
+			template := SelectWeightedEnemy(pool)
 			enemyInst := template.NewInstance()
 
 			events := make(chan combat.CombatEvent, 100)
@@ -358,4 +359,35 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 
 func (m *Manager) Wait() {
 	m.wg.Wait()
+}
+
+// SelectWeightedEnemy picks an enemy from the pool respecting their spawn weights.
+func SelectWeightedEnemy(pool []*enemy.Enemy) *enemy.Enemy {
+	if len(pool) == 0 {
+		return nil
+	}
+	totalWeight := 0
+	for _, e := range pool {
+		w := e.Weight
+		if w <= 0 {
+			w = 100
+		}
+		totalWeight += w
+	}
+	if totalWeight <= 0 {
+		return pool[rand.N(len(pool))]
+	}
+	r := rand.N(totalWeight)
+	running := 0
+	for _, e := range pool {
+		w := e.Weight
+		if w <= 0 {
+			w = 100
+		}
+		running += w
+		if r < running {
+			return e
+		}
+	}
+	return pool[len(pool)-1]
 }

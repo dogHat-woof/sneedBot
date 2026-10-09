@@ -364,6 +364,10 @@ func (nf *Sneed) renderGameHome() {
 			nf.renderZoneMenu()
 			return false
 		}
+		if strings.EqualFold(choice, "t") {
+			nf.renderStatsMenu()
+			return false
+		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
 }
@@ -551,3 +555,67 @@ func (nf *Sneed) renderLogViewer() {
 		return false
 	}, 100*time.Millisecond)
 }
+
+// =====================================================================
+// STATISTICS & BESTIARY MENU
+// =====================================================================
+
+func (nf *Sneed) renderStatsMenu() {
+	var (
+		statusMsg  string
+		currentTab = 1 // 1: Bestiary, 2: Player Records
+		page       = 0
+		totalPages = 1
+	)
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+
+		var frame string
+		if currentTab == 1 {
+			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+		} else {
+			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+		}
+		nf.Renderer.RenderFrame(frame)
+		statusMsg = ""
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
+			return true // Return to Game Home
+		}
+
+		switch {
+		case choice == "1":
+			if currentTab != 1 {
+				currentTab = 1
+				page = 0
+			}
+		case choice == "2":
+			if currentTab != 2 {
+				currentTab = 2
+				page = 0
+			}
+		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
+			if page < totalPages-1 {
+				page++
+			} else {
+				statusMsg = nf.Theme.Hint.Sprint("Already on the last page.")
+			}
+		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+			if page > 0 {
+				page--
+			} else {
+				statusMsg = nf.Theme.Hint.Sprint("Already on the first page.")
+			}
+		default:
+			statusMsg = nf.Theme.Hint.Sprint("Press [1/2] to switch tabs, [N/P] to paginate, or [B] to return.")
+		}
+		return false
+	}, 500*time.Millisecond)
+}
+

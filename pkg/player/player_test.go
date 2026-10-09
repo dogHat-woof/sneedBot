@@ -372,3 +372,64 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected SetZone(Forest) to succeed, got ok=%v, msg=%s, zone=%v", ok, msg, p.CurrentZone())
 	}
 }
+
+func TestMetaStats(t *testing.T) {
+	p := NewPlayer("MetaHero")
+
+	// 1. Defeat tracking
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("cave_bat")
+	p.RecordPlayerDefeat()
+
+	snap := p.Snapshot()
+	if snap.Meta.TotalEnemiesDefeated != 3 {
+		t.Errorf("Expected 3 defeated enemies, got %d", snap.Meta.TotalEnemiesDefeated)
+	}
+	if snap.Meta.TotalTimesFallen != 1 {
+		t.Errorf("Expected 1 death, got %d", snap.Meta.TotalTimesFallen)
+	}
+	if snap.Meta.EnemyDefeats["goblin_scout"] != 2 {
+		t.Errorf("Expected 2 goblin scout defeats, got %d", snap.Meta.EnemyDefeats["goblin_scout"])
+	}
+	if snap.Meta.EnemyDefeats["cave_bat"] != 1 {
+		t.Errorf("Expected 1 cave bat defeat, got %d", snap.Meta.EnemyDefeats["cave_bat"])
+	}
+
+	// 2. Resource flow tracking
+	p.AddIron(50)
+	p.AddSilver(100)
+	p.AddGold(10)
+	p.AddTicket(3)
+	p.AddXP(200)
+
+	snap2 := p.Snapshot()
+	if snap2.Meta.IronGained != 50 || snap2.Meta.SilverGained != 100 || snap2.Meta.GoldGained != 10 {
+		t.Errorf("Resource gained tracking mismatch: %+v", snap2.Meta)
+	}
+	if snap2.Meta.TotalXPGained != 200 {
+		t.Errorf("XP gained tracking mismatch: got %f, want 200", snap2.Meta.TotalXPGained)
+	}
+
+	// 3. Upgrade spending tracking
+	// Tier 1 upgrade cost for Lvl 0 is 5 Iron
+	ok, _ := p.BuyUpgrade(UpgradeMaxHP)
+	if !ok {
+		t.Fatalf("BuyUpgrade failed")
+	}
+
+	snap3 := p.Snapshot()
+	if snap3.Meta.TotalUpgradesPurchased != 1 {
+		t.Errorf("Expected 1 upgrade purchased, got %d", snap3.Meta.TotalUpgradesPurchased)
+	}
+	if snap3.Meta.IronSpent != 5 {
+		t.Errorf("Expected 5 iron spent, got %d", snap3.Meta.IronSpent)
+	}
+
+	// 4. Concurrency & Deep Copy Safety: Mutating player doesn't alter past snapshot map
+	p.RecordEnemyDefeat("dire_wolf")
+	if snap3.Meta.EnemyDefeats["dire_wolf"] != 0 {
+		t.Errorf("Snapshot map was mutated by subsequent player recording!")
+	}
+}
+

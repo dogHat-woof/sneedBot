@@ -36,6 +36,22 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
   - **Sunken Dungeon** (Level 5+): Subterranean stone crypts echoing with bats, slimes, and golems.
   - **Gladiator Arena** (Level 10+): Brutal proving grounds where seasoned warriors duel to the death.
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
+- **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
+
+### 📜 Lifetime Statistics & Monster Bestiary
+Enter the dedicated **Statistics & Bestiary Menu** (`[T]`) from the main menu to inspect persistent records:
+- **Monster Bestiary (Tab 1)**:
+  - Displays unlocked zones and all enemies residing within them along with defeat counts and monster combat profiles (HP, Hit, Interval, Lifesteal, Spawn Weight).
+  - Undiscovered monsters in unlocked zones display as `???` until slain at least once, providing a rewarding completionist challenge.
+  - Features real-time Bestiary completion rate tracking (`X / Y discovered (Z.Z%)`).
+- **Player Progression Records (Tab 2)**:
+  - Comprehensive lifetime career dossier displaying Current Level, XP to Next Level, Total XP Gained, Total Enemies Defeated, Total Times Fallen (Deaths), Total Upgrades Purchased, Bestiary Completion, and Total Playtime.
+  - Detailed lifetime resource flow tracking for all four currencies (Total Gained vs. Total Spent for Iron, Silver, Gold, and Tickets).
+- **Dynamic Terminal-Height-Aware Pagination**:
+  - Automatically calculates line height and overhead to resize visible entries per page when the terminal window changes dimensions.
+  - Smooth page navigation (`[N]` Next, `[P]` Previous) with live page indicators.
+- **Permanent Save Persistence**:
+  - Statistics are embedded into the character save structure and protected against tampering via salted HMAC-SHA256 checksums.
 
 ### 💰 Multi-Tiered Resource Economy
 Defeating enemies and progressing levels awards four distinct currencies:
@@ -160,9 +176,13 @@ make build-all
 | **Game Home** | `S` | Open Live Combat Log Viewer |
 | | `U` | Open Permanent Upgrades Menu |
 | | `Z` | Open World Zones Menu |
+| | `T` | Open Statistics & Bestiary Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
 | **Upgrades Menu** | `1` - `8` | Purchase corresponding stat upgrade |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Zones Menu** | `1` - `N` | Travel to unlocked zone |
+| | `B` / `Q` / `Esc` | Return to Game Home |
+| **Statistics & Bestiary** | `1` / `2` | Switch between Bestiary (1) and Player Records (2) |
+| | `N` / `P` | Next / Previous page (also `>` / `<` or arrow keys) |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Log Viewer** | `Q` / `B` / `Esc` | Return to Game Home |

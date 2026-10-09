@@ -1,0 +1,324 @@
+// stats.go formats lifetime meta statistics menus including the Monster Bestiary
+// and player progression records with dynamic terminal-height-aware pagination.
+
+package ui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"sneeder/pkg/enemy"
+	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
+	"sneeder/pkg/zone"
+)
+
+// BestiaryEntry represents a single enemy listing under an unlocked zone.
+type BestiaryEntry struct {
+	ZoneID     zone.ID
+	ZoneName   string
+	EnemyID    string
+	EnemyName  string
+	Level      int64
+	Defeats    int64
+	Discovered bool
+	Weight     int
+	MaxHP      int64
+	Hit        int64
+	Lifesteal  float64
+}
+
+// BuildBestiaryEntries gathers all enemies across currently unlocked zones,
+// tracking discovery status and kill counts.
+func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entries []BestiaryEntry, totalUnique int, discoveredUnique int) {
+	if enemyCache == nil {
+		return nil, 0, 0
+	}
+
+	allEnemies := enemyCache.All()
+	totalUnique = len(allEnemies)
+
+	discoveredMap := make(map[string]bool)
+	for id, count := range pSnap.Meta.EnemyDefeats {
+		if count > 0 {
+			discoveredMap[id] = true
+		}
+	}
+	discoveredUnique = len(discoveredMap)
+
+	unlockedZones := zone.GetAvailableZones(pSnap.Level)
+	for _, z := range unlockedZones {
+		zoneEnemies := enemyCache.GetByZone(z.ID)
+		for _, e := range zoneEnemies {
+			defeats := int64(0)
+			if pSnap.Meta.EnemyDefeats != nil {
+				defeats = pSnap.Meta.EnemyDefeats[e.ID]
+			}
+			discovered := defeats > 0
+
+			w := e.Weight
+			if w <= 0 {
+				w = 100
+			}
+
+			entries = append(entries, BestiaryEntry{
+				ZoneID:     z.ID,
+				ZoneName:   z.Name,
+				EnemyID:    e.ID,
+				EnemyName:  e.Name,
+				Level:      e.Level,
+				Defeats:    defeats,
+				Discovered: discovered,
+				Weight:     w,
+				MaxHP:      e.MaxHP,
+				Hit:        e.Hit,
+				Lifesteal:  e.Lifesteal,
+			})
+		}
+	}
+
+	return entries, totalUnique, discoveredUnique
+}
+
+// FormatBestiaryMenu renders the Bestiary tab with dynamic height awareness and pagination.
+func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
+	entries, totalUnique, discoveredUnique := BuildBestiaryEntries(pSnap, enemyCache)
+
+	completionPct := 0.0
+	if totalUnique > 0 {
+		completionPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
+	}
+
+	// Overhead: Header (logo/banner/title/tabs ~8 lines), Footer (controls/prompts ~4 lines), Margin ~2
+	const overheadLines = 14
+	itemsPerPage := max(2, (termHeight-overheadLines)/2)
+
+	totalPages := 1
+	if len(entries) > 0 {
+		totalPages = (len(entries) + itemsPerPage - 1) / itemsPerPage
+	}
+
+	if page < 0 {
+		page = 0
+	} else if page >= totalPages {
+		page = totalPages - 1
+	}
+
+	startIndex := page * itemsPerPage
+	endIndex := min(len(entries), startIndex+itemsPerPage)
+
+	var sb LineBuilder
+
+	// 1. Header Banner & Title
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+	// 2. Submenu Tab Bar
+	tabBar := t.Highlight.Sprint("[1] Bestiary (Active)") + "    " + t.Hint.Sprint("[2] Player Records")
+	sb.WriteLine(t.formatTextCenter(tabBar, termWidth))
+	sb.WriteByte('\n')
+
+	// 3. Completion Progress Bar
+	progLabel := fmt.Sprintf("Bestiary Completion: %d / %d Foes Discovered (%.1f%%)  •  Page %d of %d",
+		discoveredUnique, totalUnique, completionPct, page+1, totalPages)
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(progLabel), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	// 4. Page Items
+	if len(entries) == 0 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("No zones unlocked yet."), termWidth))
+	} else {
+		for i := startIndex; i < endIndex; i++ {
+			entry := entries[i]
+			zoneTag := t.AltTextBold.Sprintf("[%s]", entry.ZoneName)
+
+			if entry.Discovered {
+				nameTag := t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
+				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
+
+				detail := t.Hint.Sprintf("    Defeated: %s  •  Weight: %d  •  HP: %d  •  Atk: %d",
+					t.LootBold.Sprint(entry.Defeats), entry.Weight, entry.MaxHP, entry.Hit)
+				if entry.Lifesteal > 0 {
+					detail += t.Hint.Sprintf("  •  Lifesteal: %.0f%%", entry.Lifesteal*100)
+				}
+				sb.WriteLine(detail)
+			} else {
+				nameTag := t.GreyBold.Sprint("??? (Undiscovered)")
+				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
+				sb.WriteLine(t.Hint.Sprintf("    Defeated: 0  •  Rarity: Unknown  •  Defeat in %s to reveal!", entry.ZoneName))
+			}
+		}
+	}
+
+	// 5. Controls Footer
+	sb.WriteLine(t.formatDelim(termWidth))
+	keys := []string{"N", "P", "1/2", "B"}
+	labels := []string{"Next Page", "Prev Page", "Switch Tab", "Back"}
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+	} else {
+		sb.WriteByte('\n')
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return sb.String(), totalPages
+}
+
+// PlayerStatRow holds a single statistic entry for the player records view.
+type PlayerStatRow struct {
+	Category string
+	Label    string
+	Value    string
+}
+
+// BuildPlayerStats compiles all lifetime meta statistics into an ordered list.
+func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerStatRow {
+	var rows []PlayerStatRow
+
+	// Calculate Bestiary completion
+	totalUnique := 0
+	discoveredUnique := 0
+	if enemyCache != nil {
+		all := enemyCache.All()
+		totalUnique = len(all)
+		for id, count := range pSnap.Meta.EnemyDefeats {
+			if count > 0 {
+				discoveredUnique++
+			}
+			_ = id
+		}
+	}
+	bestiaryPct := 0.0
+	if totalUnique > 0 {
+		bestiaryPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
+	}
+
+	reqXP := player.RequiredXP(pSnap.Level)
+	xpNeeded := reqXP - pSnap.XP
+	if xpNeeded < 0 {
+		xpNeeded = 0
+	}
+
+	// 1. Character Overview
+	rows = append(rows,
+		PlayerStatRow{"Character", "Hero Name", pSnap.Name},
+		PlayerStatRow{"Character", "Current Level", fmt.Sprintf("Level %d", pSnap.Level)},
+		PlayerStatRow{"Character", "Active Zone", pSnap.CurrentZone.String()},
+		PlayerStatRow{"Character", "Lifetime Time Played", pSnap.Metadata.TimePlayed.Round(time.Second).String()},
+	)
+
+	// 2. Combat & Progression
+	kd := "N/A"
+	if pSnap.Meta.TotalTimesFallen > 0 {
+		kd = fmt.Sprintf("%.2f", float64(pSnap.Meta.TotalEnemiesDefeated)/float64(pSnap.Meta.TotalTimesFallen))
+	} else if pSnap.Meta.TotalEnemiesDefeated > 0 {
+		kd = fmt.Sprintf("%d.00 (Flawless)", pSnap.Meta.TotalEnemiesDefeated)
+	}
+
+	rows = append(rows,
+		PlayerStatRow{"Combat", "Total Enemies Defeated", fmt.Sprintf("%d foes", pSnap.Meta.TotalEnemiesDefeated)},
+		PlayerStatRow{"Combat", "Total Times Fallen (Deaths)", fmt.Sprintf("%d deaths", pSnap.Meta.TotalTimesFallen)},
+		PlayerStatRow{"Combat", "Encounter K/D Ratio", kd},
+		PlayerStatRow{"Progression", "Current Level XP", fmt.Sprintf("%.0f / %.0f XP (%.1f%%)", pSnap.XP, reqXP, (pSnap.XP/reqXP)*100)},
+		PlayerStatRow{"Progression", "XP Required to Next Level", fmt.Sprintf("%.0f XP needed", xpNeeded)},
+		PlayerStatRow{"Progression", "Lifetime Total XP Gained", fmt.Sprintf("%.0f XP", pSnap.Meta.TotalXPGained)},
+	)
+
+	// 3. Bestiary & Upgrades
+	rows = append(rows,
+		PlayerStatRow{"Records", "Bestiary Discovery Rate", fmt.Sprintf("%d / %d Unique Foes (%.1f%%)", discoveredUnique, totalUnique, bestiaryPct)},
+		PlayerStatRow{"Records", "Permanent Upgrades Bought", fmt.Sprintf("%d upgrades purchased", pSnap.Meta.TotalUpgradesPurchased)},
+	)
+
+	// 4. Resource Economy (Gained / Spent)
+	rows = append(rows,
+		PlayerStatRow{"Economy", "Total Iron Gained", fmt.Sprintf("%d ⛏️", pSnap.Meta.IronGained)},
+		PlayerStatRow{"Economy", "Total Iron Spent", fmt.Sprintf("%d ⛏️", pSnap.Meta.IronSpent)},
+		PlayerStatRow{"Economy", "Total Silver Gained", fmt.Sprintf("%d 🪙", pSnap.Meta.SilverGained)},
+		PlayerStatRow{"Economy", "Total Silver Spent", fmt.Sprintf("%d 🪙", pSnap.Meta.SilverSpent)},
+		PlayerStatRow{"Economy", "Total Gold Gained", fmt.Sprintf("%d 👑", pSnap.Meta.GoldGained)},
+		PlayerStatRow{"Economy", "Total Gold Spent", fmt.Sprintf("%d 👑", pSnap.Meta.GoldSpent)},
+		PlayerStatRow{"Economy", "Total Tickets Gained", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketGained)},
+		PlayerStatRow{"Economy", "Total Tickets Spent", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketSpent)},
+	)
+
+	return rows
+}
+
+// FormatPlayerStatsMenu renders the Player Lifetime Records tab with dynamic height awareness and pagination.
+func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
+	rows := BuildPlayerStats(pSnap, enemyCache)
+
+	// Overhead: Header (~8 lines), Footer (~4 lines), Margin ~2
+	const overheadLines = 14
+	itemsPerPage := max(3, termHeight-overheadLines)
+
+	totalPages := 1
+	if len(rows) > 0 {
+		totalPages = (len(rows) + itemsPerPage - 1) / itemsPerPage
+	}
+
+	if page < 0 {
+		page = 0
+	} else if page >= totalPages {
+		page = totalPages - 1
+	}
+
+	startIndex := page * itemsPerPage
+	endIndex := min(len(rows), startIndex+itemsPerPage)
+
+	var sb LineBuilder
+
+	// 1. Header Banner & Title
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+	// 2. Submenu Tab Bar
+	tabBar := t.Hint.Sprint("[1] Bestiary") + "    " + t.Highlight.Sprint("[2] Player Records (Active)")
+	sb.WriteLine(t.formatTextCenter(tabBar, termWidth))
+	sb.WriteByte('\n')
+
+	// 3. Section Overview & Page Tracker
+	subHeader := fmt.Sprintf("Hero Lifetime Dossier  •  Page %d of %d (Stats %d-%d of %d)",
+		page+1, totalPages, startIndex+1, endIndex, len(rows))
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	// 4. Render Stat Rows
+	maxLabelWidth := 30
+	for i := startIndex; i < endIndex; i++ {
+		row := rows[i]
+		catBadge := t.AltTextBold.Sprintf("[%s]", padRight(row.Category, 11))
+		labelStr := padRight(row.Label, maxLabelWidth)
+		dots := t.Grey.Sprint(strings.Repeat(".", max(2, maxLabelWidth-renderer.VisibleLen(row.Label)+2)))
+		valStr := t.TextBold.Sprint(row.Value)
+
+		sb.WriteLine(fmt.Sprintf("  %s %s %s %s", catBadge, labelStr, dots, valStr))
+	}
+
+	// 5. Controls Footer
+	sb.WriteLine(t.formatDelim(termWidth))
+	keys := []string{"N", "P", "1/2", "B"}
+	labels := []string{"Next Page", "Prev Page", "Switch Tab", "Back"}
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+	} else {
+		sb.WriteByte('\n')
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return sb.String(), totalPages
+}

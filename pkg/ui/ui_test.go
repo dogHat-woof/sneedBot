@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"sneeder/pkg/combat"
+	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
 	"sneeder/pkg/zone"
+	"sneeder/resources"
 )
 
 func TestNewTheme(t *testing.T) {
@@ -336,3 +338,86 @@ func TestFormatPlayerSummaryBlock(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatBestiaryMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	p := player.NewPlayer("Collector")
+	// Record some kills
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("meadow_slime")
+	snap := p.Snapshot()
+
+	// 1. Standard Height (24 lines): Paginated
+	frame24, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
+	if !strings.Contains(frame24, "Goblin Scout") {
+		t.Errorf("Expected discovered Goblin Scout in Bestiary frame")
+	}
+	if !strings.Contains(frame24, "Meadow Slime") {
+		t.Errorf("Expected discovered Meadow Slime in Bestiary frame")
+	}
+	if !strings.Contains(frame24, "??? (Undiscovered)") {
+		t.Errorf("Expected undiscovered Dire Wolf in Grasslands")
+	}
+	if totalPages24 < 1 {
+		t.Errorf("Expected at least 1 page, got %d", totalPages24)
+	}
+
+	// 2. Tall Height (60 lines): Fits more items
+	_, totalPages60 := thm.FormatBestiaryMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
+	if totalPages60 > totalPages24 {
+		t.Errorf("Tall terminal should have equal or fewer pages: got %d vs %d", totalPages60, totalPages24)
+	}
+}
+
+func TestFormatPlayerStatsMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	p := player.NewPlayer("StatMaster")
+	p.AddXP(250)
+	p.AddIron(50)
+	p.AddSilver(20)
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordPlayerDefeat()
+	snap := p.Snapshot()
+
+	// 1. First page (Page 0 of 2 in 24-line terminal)
+	frameP0, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
+	if !strings.Contains(frameP0, "StatMaster") {
+		t.Errorf("Expected player name in PlayerStatsMenu")
+	}
+	if !strings.Contains(frameP0, "Total Enemies Defeated") {
+		t.Errorf("Expected enemies defeated in PlayerStatsMenu Page 0")
+	}
+	if !strings.Contains(frameP0, "Total Times Fallen") {
+		t.Errorf("Expected deaths in PlayerStatsMenu Page 0")
+	}
+	if totalPages < 2 {
+		t.Errorf("Expected at least 2 pages on 24-line terminal, got %d", totalPages)
+	}
+
+	// 2. Second page (Page 1) contains resource economy stats
+	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
+	if !strings.Contains(frameP1, "Total Iron Gained") {
+		t.Errorf("Expected iron gained on PlayerStatsMenu Page 1")
+	}
+
+	// 3. Tall terminal (60 lines): Fits all stats on a single page
+	frameTall, totalPagesTall := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
+	if totalPagesTall != 1 {
+		t.Errorf("Expected 1 page on tall terminal, got %d", totalPagesTall)
+	}
+	if !strings.Contains(frameTall, "Total Iron Gained") {
+		t.Errorf("Expected iron gained on tall terminal frame")
+	}
+}
+

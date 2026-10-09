@@ -29,6 +29,7 @@ type BaseStats struct {
 	CritDamage float64       `json:"crit_damage,omitempty"`
 	Lifesteal  float64       `json:"lifesteal,omitempty"`
 	Interval   time.Duration `json:"interval"`
+	Weight     int           `json:"weight,omitempty"`
 }
 
 // Enemy is the immutable cached template (never mutated during combat)
@@ -67,6 +68,7 @@ type Snapshot struct {
 	Iron       int64
 	Silver     int64
 	Gold       int64
+	Weight     int
 }
 
 func (ei *Instance) Snapshot() Snapshot {
@@ -85,5 +87,6 @@ func (ei *Instance) Snapshot() Snapshot {
 		Iron:       ei.Iron,
 		Silver:     ei.Silver,
 		Gold:       ei.Gold,
+		Weight:     ei.Weight,
 	}
 }

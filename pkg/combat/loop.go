@@ -114,6 +114,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// Check Win Condition
 				if s.Enemy.CurrentHP <= 0 {
+					s.Player.RecordEnemyDefeat(eSnap.ID)
 					s.Player.AddXP(eSnap.XP)
 					if eSnap.Iron > 0 {
 						s.Player.AddIron(eSnap.Iron)
@@ -165,6 +166,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 					// Check Loss Condition
 					if newPlayerHP <= 0 {
+						s.Player.RecordPlayerDefeat()
 						select {
 						case <-ctx.Done():
 						case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}:

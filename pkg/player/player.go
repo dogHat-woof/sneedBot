@@ -154,6 +154,23 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 	}
 }
 
+// MetaStats tracks lifetime player achievements, combat records, resource flows, and bestiary kills.
+type MetaStats struct {
+	TotalXPGained          float64          `json:"total_xp_gained"`
+	TotalEnemiesDefeated   int64            `json:"total_enemies_defeated"`
+	TotalTimesFallen       int64            `json:"total_times_fallen"`
+	TotalUpgradesPurchased int64            `json:"total_upgrades_purchased"`
+	IronGained             int64            `json:"iron_gained"`
+	IronSpent              int64            `json:"iron_spent"`
+	SilverGained           int64            `json:"silver_gained"`
+	SilverSpent            int64            `json:"silver_spent"`
+	GoldGained             int64            `json:"gold_gained"`
+	GoldSpent              int64            `json:"gold_spent"`
+	TicketGained           int64            `json:"ticket_gained"`
+	TicketSpent            int64            `json:"ticket_spent"`
+	EnemyDefeats           map[string]int64 `json:"enemy_defeats"`
+}
+
 // SaveData is the serialized format saved to disk
 type SaveData struct {
 	Base      BaseStats     `json:"base"`
@@ -161,6 +178,7 @@ type SaveData struct {
 	Resources Resources     `json:"resources"`
 	Upgrades  UpgradeLevels `json:"upgrades"`
 	Metadata  Metadata      `json:"metadata"`
+	Meta      MetaStats     `json:"meta"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -169,6 +187,8 @@ type Snapshot struct {
 	CombatStats
 	Resources
 	Upgrades UpgradeLevels
+	Metadata Metadata
+	Meta     MetaStats
 }
 
 // Player is the dynamic, thread-safe actor in memory
@@ -180,6 +200,7 @@ type Player struct {
 	resources Resources
 	upgrades  UpgradeLevels
 	metadata  Metadata
+	meta      MetaStats
 }
 
 func NewPlayer(name string) *Player {
@@ -214,6 +235,9 @@ func NewPlayer(name string) *Player {
 		metadata: Metadata{
 			CreatedAt:  time.Now(),
 			TimePlayed: 0,
+		},
+		meta: MetaStats{
+			EnemyDefeats: make(map[string]int64),
 		},
 	}
 }
@@ -252,12 +276,19 @@ func NewPlayerFromSave(data SaveData) *Player {
 	if base.BaseInterval <= 0 {
 		base.BaseInterval = 5 * time.Second
 	}
+
+	meta := data.Meta
+	if meta.EnemyDefeats == nil {
+		meta.EnemyDefeats = make(map[string]int64)
+	}
+
 	return &Player{
 		base:      base,
 		stats:     stats,
 		resources: data.Resources,
 		upgrades:  data.Upgrades,
 		metadata:  data.Metadata,
+		meta:      meta,
 	}
 }
 
@@ -281,11 +312,20 @@ func (p *Player) Snapshot() Snapshot {
 	if stats.HP < 0 {
 		stats.HP = 0
 	}
+
+	metaCopy := p.meta
+	metaCopy.EnemyDefeats = make(map[string]int64, len(p.meta.EnemyDefeats))
+	for k, v := range p.meta.EnemyDefeats {
+		metaCopy.EnemyDefeats[k] = v
+	}
+
 	return Snapshot{
 		BaseStats:   p.base,
 		CombatStats: stats,
 		Resources:   p.resources,
 		Upgrades:    p.upgrades,
+		Metadata:    p.metadata,
+		Meta:        metaCopy,
 	}
 }
 
@@ -293,12 +333,20 @@ func (p *Player) Snapshot() Snapshot {
 func (p *Player) SaveData() SaveData {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+
+	metaCopy := p.meta
+	metaCopy.EnemyDefeats = make(map[string]int64, len(p.meta.EnemyDefeats))
+	for k, v := range p.meta.EnemyDefeats {
+		metaCopy.EnemyDefeats[k] = v
+	}
+
 	return SaveData{
 		Base:      p.base,
 		Stats:     p.stats,
 		Resources: p.resources,
 		Upgrades:  p.upgrades,
 		Metadata:  p.metadata,
+		Meta:      metaCopy,
 	}
 }
 
@@ -348,32 +396,64 @@ func (p *Player) ModifyHP(delta int64) int64 {
 	return p.stats.HP
 }
 
-// AddIron safely increments iron currency
+// RecordEnemyDefeat safely increments lifetime kill count for an enemy
+func (p *Player) RecordEnemyDefeat(enemyID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.meta.TotalEnemiesDefeated++
+	if p.meta.EnemyDefeats == nil {
+		p.meta.EnemyDefeats = make(map[string]int64)
+	}
+	p.meta.EnemyDefeats[enemyID]++
+}
+
+// RecordPlayerDefeat safely increments the player's total deaths
+func (p *Player) RecordPlayerDefeat() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.meta.TotalTimesFallen++
+}
+
+// AddIron safely increments iron currency and tracks lifetime iron gained
 func (p *Player) AddIron(amount int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.resources.Iron += amount
+	if amount > 0 {
+		p.meta.IronGained += amount
+	}
 }
 
-// AddSilver safely increments silver currency
+// AddSilver safely increments silver currency and tracks lifetime silver gained
 func (p *Player) AddSilver(amount int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.resources.Silver += amount
+	if amount > 0 {
+		p.meta.SilverGained += amount
+	}
 }
 
-// AddGold safely increments gold currency
+// AddGold safely increments gold currency and tracks lifetime gold gained
 func (p *Player) AddGold(amount int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.resources.Gold += amount
+	if amount > 0 {
+		p.meta.GoldGained += amount
+	}
 }
 
-// AddTicket safely increments ticket currency
+// AddTicket safely increments ticket currency and tracks lifetime tickets gained
 func (p *Player) AddTicket(amount int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.resources.Ticket += amount
+	if amount > 0 {
+		p.meta.TicketGained += amount
+	}
 }
 
 // RequiredXP calculates the XP needed to advance to the next level
@@ -393,6 +473,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		xp = 0
 	}
 	p.stats.XP += xp
+	p.meta.TotalXPGained += xp
 	for {
 		req := RequiredXP(p.stats.Level)
 		if p.stats.XP < req {
@@ -404,6 +485,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.stats.MaxHP += 10
 		p.stats.HP = p.stats.MaxHP
 		p.resources.Ticket++
+		p.meta.TicketGained++
 		leveledUp = true
 	}
 	if p.stats.XP < 0 {
@@ -500,6 +582,12 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 	p.resources.Silver -= cost.Silver
 	p.resources.Gold -= cost.Gold
 	p.resources.Ticket -= cost.Ticket
+
+	p.meta.IronSpent += cost.Iron
+	p.meta.SilverSpent += cost.Silver
+	p.meta.GoldSpent += cost.Gold
+	p.meta.TicketSpent += cost.Ticket
+	p.meta.TotalUpgradesPurchased++
 
 	switch u {
 	case UpgradeMaxHP:
