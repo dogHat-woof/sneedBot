@@ -9,6 +9,7 @@ import (
 
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/zone"
 )
 
 // =====================================================================
@@ -351,6 +352,10 @@ func (nf *Sneed) renderGameHome() {
 			nf.renderUpgradesMenu()
 			return false
 		}
+		if strings.EqualFold(choice, "z") {
+			nf.renderZoneMenu()
+			return false
+		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
 }
@@ -406,6 +411,45 @@ func (nf *Sneed) renderUpgradesMenu() {
 }
 
 // =====================================================================
+// ZONE MENU
+// =====================================================================
+
+func (nf *Sneed) renderZoneMenu() {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		availableZones := zone.GetAvailableZones(snap.Level)
+		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
+			return true // Return to Game Home
+		}
+
+		idx, err := strconv.Atoi(choice)
+		if err != nil || idx < 1 || idx > len(availableZones) {
+			statusMsg = nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d or [B]ack.", len(availableZones))
+			return false
+		}
+
+		targetZone := availableZones[idx-1]
+		ok, msg := nf.Player.SetZone(targetZone.ID)
+		if ok {
+			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+		} else {
+			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+		}
+		return false
+	}, 500*time.Millisecond) // Tick every 500ms so background XP/level changes update available zones live
+}
+
+// =====================================================================
 // GAME START
 // =====================================================================
 
@@ -419,7 +463,7 @@ func (nf *Sneed) gameManagerStart(slot int) {
 	nf.Manager = game.NewManager(nf.Player, nf.Cache, nf.Save, slot)
 
 	// Start background routines bound to gameCtx
-	nf.Manager.StartAutoCombat(nf.gameCtx, "goblin_scout")
+	nf.Manager.StartAutoCombat(nf.gameCtx)
 	nf.Manager.StartPassiveRegen(nf.gameCtx, 10*time.Second, 0.02)
 	nf.Manager.StartAutoSave(nf.gameCtx, 5*time.Second)
 }

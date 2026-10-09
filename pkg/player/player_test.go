@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"sneeder/pkg/zone"
 )
 
 func TestNewPlayer(t *testing.T) {
@@ -318,5 +320,38 @@ func TestBuyUpgrade(t *testing.T) {
 	ok, msg = maxedPlayer.BuyUpgrade(UpgradeCritChance)
 	if ok || msg != "Upgrade is already at maximum level (99)!" {
 		t.Errorf("Expected max level rejection, got ok=%v, msg=%s", ok, msg)
+	}
+}
+
+func TestPlayerZones(t *testing.T) {
+	p := NewPlayer("Traveler")
+
+	// 1. Initial zone defaults to Grasslands
+	if p.CurrentZone() != zone.Grasslands {
+		t.Errorf("Expected initial zone to be Grasslands, got %v", p.CurrentZone())
+	}
+
+	// 2. Cannot travel to Arena (Level 10 required, player is Level 1)
+	ok, msg := p.SetZone(zone.Arena)
+	if ok {
+		t.Errorf("Expected SetZone(Arena) to fail for level 1 player")
+	}
+
+	// 3. Cannot travel to current zone (already in Grasslands)
+	ok, msg = p.SetZone(zone.Grasslands)
+	if ok || msg != "You are already in Whispering Grasslands" {
+		t.Errorf("Expected already in zone failure, got ok=%v, msg=%s", ok, msg)
+	}
+
+	// 4. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs 200 -> total 300)
+	p.AddXP(350.0)
+	if p.Snapshot().Level < 3 {
+		t.Fatalf("Expected player to be at least Level 3, got %d", p.Snapshot().Level)
+	}
+
+	// 5. Can now travel to Dark Forest (Level 3 required)
+	ok, msg = p.SetZone(zone.Forest)
+	if !ok || p.CurrentZone() != zone.Forest {
+		t.Errorf("Expected SetZone(Forest) to succeed, got ok=%v, msg=%s, zone=%v", ok, msg, p.CurrentZone())
 	}
 }

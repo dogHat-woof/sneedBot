@@ -20,10 +20,20 @@
 
 ### ⚔️ Asynchronous Combat Engine
 - **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running even while you browse menus or idle.
+- **Dynamic Zone Monster Pooling**: Monsters are dynamically selected each encounter from the enemy pool of the player's active zone, supporting monsters belonging to multiple zones.
 - **Critical Strike System**: Roll critical hits based on `CritChance` and deal amplified damage scaled by `CritDamage`. Visualized in logs with themed `⚡ CRIT!` highlights.
 - **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, and lifesteal.
 - **Passive Regeneration**: Background health regeneration recovers HP between encounters, with automatic full recovery on defeat.
 - **Data-Driven Seeds**: Monster templates (health, hit, interval, accuracy, crit stats, and loot drops) are embedded directly into the binary via JSON seeds.
+
+### 🗺️ World Zones & Exploration
+Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between unlocked regions:
+- **Level-Gated Progression**: Zones require minimum character levels to unlock:
+  - **Whispering Grasslands** (Level 1+): Peaceful sunlit plains teeming with scouts and wild beasts.
+  - **Dark Forest** (Level 3+): Overgrown ancient woodlands sheltered by thick shadowy canopies.
+  - **Sunken Dungeon** (Level 5+): Subterranean stone crypts echoing with bats, slimes, and golems.
+  - **Gladiator Arena** (Level 10+): Brutal proving grounds where seasoned warriors duel to the death.
+- **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 
 ### 💰 Multi-Tiered Resource Economy
 Defeating enemies and progressing levels awards four distinct currencies:
@@ -144,7 +154,10 @@ make build-all
 | | `Q` | Quit game |
 | **Game Home** | `S` | Open Live Combat Log Viewer |
 | | `U` | Open Permanent Upgrades Menu |
+| | `Z` | Open World Zones Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
 | **Upgrades Menu** | `1` - `6` | Purchase corresponding stat upgrade |
+| | `B` / `Q` / `Esc` | Return to Game Home |
+| **Zones Menu** | `1` - `N` | Travel to unlocked zone |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Log Viewer** | `Q` / `B` / `Esc` | Return to Game Home |

@@ -69,13 +69,39 @@ func TestGetByZone(t *testing.T) {
 	}
 
 	grasslandEnemies := cache.GetByZone(zone.Grasslands)
-	if len(grasslandEnemies) == 0 {
-		t.Errorf("Expected enemies in Grasslands zone")
+	if len(grasslandEnemies) < 3 {
+		t.Errorf("Expected at least 3 enemies in Grasslands, got %d", len(grasslandEnemies))
+	}
+
+	forestEnemies := cache.GetByZone(zone.Forest)
+	if len(forestEnemies) < 3 {
+		t.Errorf("Expected at least 3 enemies in Forest, got %d", len(forestEnemies))
+	}
+
+	dungeonEnemies := cache.GetByZone(zone.Dungeon)
+	if len(dungeonEnemies) < 3 {
+		t.Errorf("Expected at least 3 enemies in Dungeon, got %d", len(dungeonEnemies))
 	}
 
 	arenaEnemies := cache.GetByZone(zone.Arena)
-	if len(arenaEnemies) == 0 {
-		t.Errorf("Expected enemies in Arena zone")
+	if len(arenaEnemies) < 3 {
+		t.Errorf("Expected at least 3 enemies in Arena, got %d", len(arenaEnemies))
+	}
+
+	// Verify multi-zone membership: goblin_scout should be in both Grasslands and Forest
+	var foundGrasslandGoblin, foundForestGoblin bool
+	for _, e := range grasslandEnemies {
+		if e.ID == "goblin_scout" {
+			foundGrasslandGoblin = true
+		}
+	}
+	for _, e := range forestEnemies {
+		if e.ID == "goblin_scout" {
+			foundForestGoblin = true
+		}
+	}
+	if !foundGrasslandGoblin || !foundForestGoblin {
+		t.Errorf("Expected goblin_scout in both Grasslands and Forest")
 	}
 }
 

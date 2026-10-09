@@ -5,12 +5,15 @@ import (
 	"math"
 	"sync"
 	"time"
+
+	"sneeder/pkg/zone"
 )
 
 // BaseStats holds immutable or structural player stats
 type BaseStats struct {
 	Name         string        `json:"name"`
 	BaseInterval time.Duration `json:"base_interval"`
+	CurrentZone  zone.ID       `json:"current_zone"`
 }
 
 // CombatStats holds dynamic combat attributes
@@ -170,6 +173,7 @@ func NewPlayer(name string) *Player {
 		base: BaseStats{
 			Name:         name,
 			BaseInterval: 250 * time.Millisecond,
+			CurrentZone:  zone.Grasslands,
 		},
 		stats: CombatStats{
 			Level:      1,
@@ -201,8 +205,12 @@ func NewPlayerFromSave(data SaveData) *Player {
 	if stats.CritDamage <= 0 {
 		stats.CritDamage = 0.20
 	}
+	base := data.Base
+	if base.CurrentZone == zone.Unknown {
+		base.CurrentZone = zone.Grasslands
+	}
 	return &Player{
-		base:      data.Base,
+		base:      base,
 		stats:     stats,
 		resources: data.Resources,
 		upgrades:  data.Upgrades,
@@ -249,6 +257,38 @@ func (p *Player) SaveData() SaveData {
 		Upgrades:  p.upgrades,
 		Metadata:  p.metadata,
 	}
+}
+
+// CurrentZone safely retrieves the player's active zone
+func (p *Player) CurrentZone() zone.ID {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.base.CurrentZone == zone.Unknown {
+		return zone.Grasslands
+	}
+	return p.base.CurrentZone
+}
+
+// SetZone attempts to move the player to a target zone, enforcing level requirements.
+func (p *Player) SetZone(zID zone.ID) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	info, ok := zone.GetZoneInfo(zID)
+	if !ok {
+		return false, "Unknown zone"
+	}
+
+	if p.stats.Level < info.MinLevel {
+		return false, fmt.Sprintf("Requires Level %d to enter %s (Currently Level %d)", info.MinLevel, info.Name, p.stats.Level)
+	}
+
+	if p.base.CurrentZone == zID {
+		return false, fmt.Sprintf("You are already in %s", info.Name)
+	}
+
+	p.base.CurrentZone = zID
+	return true, fmt.Sprintf("Traveled to %s!", info.Name)
 }
 
 // ModifyHP safely adjusts health and returns the updated HP

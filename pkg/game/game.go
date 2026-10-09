@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"sneeder/pkg/combat"
 	"sneeder/pkg/player"
 	"sneeder/pkg/save"
+	"sneeder/pkg/zone"
 )
 
 type LogType int
@@ -186,8 +188,10 @@ func (m *Manager) RecentOutcomes(n int) []combat.CombatEvent {
 	return outcomes
 }
 
-func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
+func (m *Manager) StartAutoCombat(ctx context.Context) {
 	m.wg.Go(func() {
+		var lastZone zone.ID = zone.Unknown
+
 		for {
 			select {
 			case <-ctx.Done():
@@ -196,11 +200,31 @@ func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 			default:
 			}
 
-			template, ok := m.Data.Enemies.Get(enemyID)
-			if !ok || template == nil {
-				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Error: Unknown enemy ID " + enemyID})
+			// 1. Check current player zone and handle zone transition announcements
+			currentZone := m.Player.CurrentZone()
+			if lastZone != zone.Unknown && currentZone != lastZone {
+				info, _ := zone.GetZoneInfo(currentZone)
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Entering %s...", info.Name)})
+			}
+			lastZone = currentZone
+
+			// 2. Select enemy pool for current zone
+			pool := m.Data.Enemies.GetByZone(currentZone)
+			if len(pool) == 0 {
+				// Fallback to all enemies if zone pool is empty
+				all := m.Data.Enemies.All()
+				for _, e := range all {
+					pool = append(pool, e)
+				}
+			}
+
+			if len(pool) == 0 {
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Error: No enemies available for combat."})
 				return
 			}
+
+			// Choose random enemy from zone pool
+			template := pool[rand.N(len(pool))]
 			enemyInst := template.NewInstance()
 
 			events := make(chan combat.CombatEvent, 100)

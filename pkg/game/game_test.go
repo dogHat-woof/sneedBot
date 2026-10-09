@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/combat"
 	"sneeder/pkg/player"
 )
@@ -188,5 +189,47 @@ func TestPassiveRegen(t *testing.T) {
 	afterHP := p.Snapshot().HP
 	if afterHP <= initialHP {
 		t.Errorf("Expected HP to increase from regen; initial=%d, after=%d", initialHP, afterHP)
+	}
+}
+
+func TestStartAutoCombatZonePooling(t *testing.T) {
+	data, err := bootstrap.InitGameData()
+	if err != nil {
+		t.Fatalf("InitGameData failed: %v", err)
+	}
+
+	p := player.NewPlayer("CombatHero")
+	// Fast attack and high damage for deterministic rapid battle
+	saveData := p.SaveData()
+	saveData.Stats.Hit = 999
+	saveData.Stats.Interval = 5 * time.Millisecond
+	saveData.Stats.Chance = 1.0
+	fastHero := player.NewPlayerFromSave(saveData)
+
+	mgr := NewManager(fastHero, data, nil, 1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	mgr.StartAutoCombat(ctx)
+
+	// Wait for at least one outcome to be logged
+	deadline := time.After(1 * time.Second)
+	var foundOutcome bool
+	for !foundOutcome {
+		select {
+		case <-deadline:
+			t.Fatalf("Timed out waiting for combat victory in auto combat")
+		default:
+			if mgr.LastOutcome() != nil {
+				foundOutcome = true
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	outcome := mgr.LastOutcome()
+	if outcome.Type != combat.EventVictory {
+		t.Errorf("Expected victory outcome, got %v", outcome.Type)
 	}
 }

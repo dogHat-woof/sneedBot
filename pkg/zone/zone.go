@@ -12,6 +12,7 @@ const (
 	Arena
 	Grasslands
 	Dungeon
+	Forest
 )
 
 // String implementation provides human-readable output and JSON serialization support
@@ -23,6 +24,8 @@ func (z ID) String() string {
 		return "Grasslands"
 	case Dungeon:
 		return "Dungeon"
+	case Forest:
+		return "Forest"
 	default:
 		return "Unknown"
 	}
@@ -39,14 +42,71 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 	switch strings.ToLower(s) {
 	case "grasslands":
 		*z = Grasslands
-	case "arena":
-		*z = Arena
+	case "forest":
+		*z = Forest
 	case "dungeon":
 		*z = Dungeon
+	case "arena":
+		*z = Arena
 	case "unknown":
 		*z = Unknown
 	default:
 		return fmt.Errorf("unknown zone string: %s", s)
 	}
 	return nil
+}
+
+type ZoneInfo struct {
+	ID          ID     `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	MinLevel    int64  `json:"min_level"`
+}
+
+var AllZones = []ZoneInfo{
+	{
+		ID:          Grasslands,
+		Name:        "Whispering Grasslands",
+		Description: "Peaceful sunlit plains teeming with scouts and wild beasts.",
+		MinLevel:    1,
+	},
+	{
+		ID:          Forest,
+		Name:        "Dark Forest",
+		Description: "Overgrown ancient woodlands sheltered by thick, shadowy canopies.",
+		MinLevel:    3,
+	},
+	{
+		ID:          Dungeon,
+		Name:        "Sunken Dungeon",
+		Description: "Subterranean stone crypts echoing with bats, slimes, and golems.",
+		MinLevel:    5,
+	},
+	{
+		ID:          Arena,
+		Name:        "Gladiator Arena",
+		Description: "Brutal proving grounds where seasoned warriors duel to the death.",
+		MinLevel:    10,
+	},
+}
+
+// GetAvailableZones returns only the zones the player meets level requirements for
+func GetAvailableZones(playerLevel int64) []ZoneInfo {
+	var available []ZoneInfo
+	for _, z := range AllZones {
+		if playerLevel >= z.MinLevel {
+			available = append(available, z)
+		}
+	}
+	return available
+}
+
+// GetZoneInfo retrieves metadata for a given zone ID
+func GetZoneInfo(id ID) (ZoneInfo, bool) {
+	for _, z := range AllZones {
+		if z.ID == id {
+			return z, true
+		}
+	}
+	return ZoneInfo{}, false
 }

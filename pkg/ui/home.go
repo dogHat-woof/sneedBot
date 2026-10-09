@@ -6,6 +6,7 @@ import (
 	"sneeder/pkg/combat"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/zone"
 )
 
 // wrapBadgesToLines packs badges into lines where each line's visual width does not exceed maxLineWidth
@@ -94,8 +95,8 @@ func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 
 // FormatGameHomeMenu returns a formatted string block of the game home menu including recent battle outcome
 func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg string, outcome *combat.CombatEvent, pSnap player.Snapshot) string {
-	labels := []string{"Start / Logs", "Upgrades", "Quit"}
-	keys := []string{"S", "U", "Q"}
+	labels := []string{"Start / Logs", "Upgrades", "Zones", "Quit"}
+	keys := []string{"S", "U", "Z", "Q"}
 
 	var sb LineBuilder
 
@@ -108,6 +109,15 @@ func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg stri
 	// Player Status Bar (if player initialized)
 	if pSnap.Name != "" {
 		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
+		sb.WriteByte('\n')
+
+		zInfo, ok := zone.GetZoneInfo(pSnap.CurrentZone)
+		zoneName := "Unknown Zone"
+		if ok {
+			zoneName = zInfo.Name
+		}
+		zoneLine := t.AltTextBold.Sprint("Zone: ") + t.TextBold.Sprint(zoneName)
+		sb.WriteLine(t.formatTextCenter(t.OpenBracket+zoneLine+t.CloseBracket, termWidth))
 		sb.WriteByte('\n')
 	}
 

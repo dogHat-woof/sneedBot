@@ -10,6 +10,7 @@ import (
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
+	"sneeder/pkg/zone"
 )
 
 func TestNewTheme(t *testing.T) {
@@ -64,8 +65,11 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
-	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Quit") {
+	if !strings.Contains(homeMenu, "Start") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
+	}
+	if !strings.Contains(homeMenu, "Whispering Grasslands") {
+		t.Errorf("GameHomeMenu missing current zone name")
 	}
 	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
 		t.Errorf("GameHomeMenu missing recent encounter outcome")
@@ -108,6 +112,35 @@ func TestFormatMenus(t *testing.T) {
 	}
 	if !strings.Contains(upgradesMenu, "100 Iron") || !strings.Contains(upgradesMenu, "5 Gold") {
 		t.Errorf("FormatUpgradesMenu missing player currencies")
+	}
+
+	// 5. Zone Menu
+	// Level 1 player: only Grasslands unlocked
+	lvl1Zones := zone.GetAvailableZones(p.Snapshot().Level)
+	zoneMenuLvl1 := thm.FormatZoneMenu("v1.0.0", 80, "Choose a zone", p.Snapshot(), lvl1Zones)
+	if !strings.Contains(zoneMenuLvl1, "World Zones") ||
+		!strings.Contains(zoneMenuLvl1, "Whispering Grasslands") ||
+		!strings.Contains(zoneMenuLvl1, "ACTIVE") {
+		t.Errorf("FormatZoneMenu missing basic zone elements for lvl 1")
+	}
+	if strings.Contains(zoneMenuLvl1, "Dark Forest") || strings.Contains(zoneMenuLvl1, "Gladiator Arena") {
+		t.Errorf("FormatZoneMenu displayed locked zones for lvl 1 player")
+	}
+
+	// Level 5 player: Grasslands, Forest, Dungeon unlocked; Arena locked
+	p5 := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "Hero", CurrentZone: zone.Grasslands},
+		Stats: player.CombatStats{Level: 5, MaxHP: 100, HP: 100},
+	})
+	lvl5Zones := zone.GetAvailableZones(p5.Snapshot().Level)
+	zoneMenuLvl5 := thm.FormatZoneMenu("v1.0.0", 80, "", p5.Snapshot(), lvl5Zones)
+	if !strings.Contains(zoneMenuLvl5, "Whispering Grasslands") ||
+		!strings.Contains(zoneMenuLvl5, "Dark Forest") ||
+		!strings.Contains(zoneMenuLvl5, "Sunken Dungeon") {
+		t.Errorf("FormatZoneMenu missing unlocked zones for lvl 5 player")
+	}
+	if strings.Contains(zoneMenuLvl5, "Gladiator Arena") {
+		t.Errorf("FormatZoneMenu unexpectedly showed Gladiator Arena for lvl 5 player")
 	}
 }
 
