@@ -54,7 +54,10 @@ func (nf *Sneed) createPlayer(name string) {
 
 func startGame(debugMode bool) (*Sneed, func()) {
 	// Resolve Base Path
-	basePath := os.Getenv("NFSNEED")
+	basePath := os.Getenv("SNEEDBOT")
+	if basePath == "" {
+		basePath = os.Getenv("NFSNEED")
+	}
 	if basePath == "" {
 		basePath = "./"
 	}
@@ -108,7 +111,7 @@ func main() {
 		os.Exit(0)
 	}
 
-	fmt.Println("nfSNEED initializing...")
+	fmt.Println("sneedBot initializing...")
 	// Start Game
 
 	nf, cleanupLog := startGame(*debugFlag)

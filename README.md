@@ -1,9 +1,9 @@
-# Need for SNEED [nfSNEED]
+# sneedBot
 
 [![Go Tests](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat&logo=go)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**Need for SNEED** is an asynchronous terminal idle and incremental companion game written natively in Go. Designed to run smoothly in a terminal split pane or background window, the game simulates fast-paced combat, resource accumulation, and permanent statistical progression with zero external runtime bloat.
+**sneedBot** (formerly nfSNEED) is an asynchronous terminal idle and incremental companion game written natively in Go. Designed to run smoothly in a terminal split pane or background window, the game simulates fast-paced combat, resource accumulation, and permanent statistical progression with zero external runtime bloat.
 
 ```
                          _______       _   
@@ -87,7 +87,7 @@ Costs scale organically across 5 idle progression tiers:
 ## Project Structure
 
 ```
-nfSNEED/
+sneedBot/
 ├── engine.go               # App initialization and lifecycle orchestration
 ├── ui.go                   # TUI state machine, menu loops, and input worker
 ├── main_test.go            # Root package test suite
@@ -121,14 +121,14 @@ nfSNEED/
 ### Build Commands
 
 ```bash
-# Build binary for current operating system (output: bin/nfSNEED)
+# Build binary for current operating system (output: bin/sneedBot)
 make build
 
 # Run the game
-./bin/nfSNEED
+./bin/sneedBot
 
 # Run with debug logging enabled
-./bin/nfSNEED -debug
+./bin/sneedBot -debug
 ```
 
 ### Running Tests

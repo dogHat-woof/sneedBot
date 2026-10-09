@@ -1,4 +1,4 @@
-# Need for SNEED [nfSNEED]
+# sneedBot
 
 ## in progress
 

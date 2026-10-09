@@ -16,7 +16,7 @@ import (
 const MaxSaveSlots = 3
 
 // DefaultSaveSalt is the secret salt used for HMAC-SHA256 checksum generation.
-const DefaultSaveSalt = "nfSNEED_s00per_s3cr3t_s@lt_v1"
+const DefaultSaveSalt = "sneedBot_s00per_s3cr3t_s@lt_v1"
 
 type SaveSlotPreview struct {
 	Slot       int

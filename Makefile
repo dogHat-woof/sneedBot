@@ -3,7 +3,7 @@ VERSION := $(shell git describe --tags --always 2>/dev/null || echo "dev")
 
 # default
 build:
-	go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED .
+	go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot .
 
 test:
 	go test -v ./...
@@ -13,13 +13,13 @@ test-race:
 
 build-all:
 	# Linux
-	GOOS=linux GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED-linux .
+	GOOS=linux GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-linux .
 	# Windows
-	GOOS=windows GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED-windows.exe .
+	GOOS=windows GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-windows.exe .
 	# macOS
-	GOOS=darwin GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED-darwin .
+	GOOS=darwin GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-darwin .
 
 # clean
 clean:
-	rm -rf bin/ nfSNEED
+	rm -rf bin/ sneedBot nfSNEED
 	rm -rf logs/

@@ -31,7 +31,7 @@ func Setup(cfg Config) (LoggerResult, error) {
 	}
 
 	// Debug mode enabled: Create file target
-	logPath := filepath.Join(cfg.BasePath, "nfSNEED.log")
+	logPath := filepath.Join(cfg.BasePath, "sneedBot.log")
 	file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return LoggerResult{}, err

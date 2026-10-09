@@ -17,7 +17,7 @@ func TestLoggerDisabled(t *testing.T) {
 	res.Logger.Info("This should be discarded")
 
 	// Verify no log file was created
-	logFile := filepath.Join(tempDir, "nfSNEED.log")
+	logFile := filepath.Join(tempDir, "sneedBot.log")
 	if _, err := os.Stat(logFile); !os.IsNotExist(err) {
 		t.Errorf("Expected log file not to exist when DebugMode is false")
 	}
@@ -34,7 +34,7 @@ func TestLoggerEnabled(t *testing.T) {
 	_ = res.Closer()
 
 	// Verify log file was created and contains entry
-	logFile := filepath.Join(tempDir, "nfSNEED.log")
+	logFile := filepath.Join(tempDir, "sneedBot.log")
 	content, err := os.ReadFile(logFile)
 	if err != nil {
 		t.Fatalf("Failed to read created log file: %v", err)
