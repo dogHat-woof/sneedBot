@@ -168,8 +168,8 @@ func (tr *TerminalRenderer) SnapCursor() {
 	_ = tr.writer.Flush()
 }
 
-// EnterTUIMode enters the alternate screen, hides the cursor, and
-// provides a cleanup callback to safely restore the primary terminal screen
+// EnterTUIMode enters the alternate screen, hides the cursor, switches stdin to raw mode (if terminal),
+// and provides a cleanup callback to safely restore the primary terminal screen and input mode.
 func (tr *TerminalRenderer) EnterTUIMode() func() {
 	tr.mu.Lock()
 	// Save prompt location on primary screen before flipping buffers
@@ -178,7 +178,19 @@ func (tr *TerminalRenderer) EnterTUIMode() func() {
 	tr.cursorHidden = true
 	tr.mu.Unlock()
 
+	var oldState *term.State
+	stdinFd := int(os.Stdin.Fd())
+	if term.IsTerminal(stdinFd) {
+		if state, err := term.MakeRaw(stdinFd); err == nil {
+			oldState = state
+		}
+	}
+
 	return func() {
+		if oldState != nil {
+			_ = term.Restore(stdinFd, oldState)
+		}
+
 		tr.mu.Lock()
 		defer tr.mu.Unlock()
 
@@ -241,10 +253,9 @@ func (tr *TerminalRenderer) RenderFrame(frameContent string) {
 		}
 
 		lineNum := i + 1
-		isPromptLine := (lineNum == lastLineIdx)
 
-		// Force redraw if line content changed OR if it's the prompt line
-		if currentLine != prevLine || isPromptLine {
+		// Force redraw only if line content changed
+		if currentLine != prevLine {
 			_, _ = fmt.Fprintf(tr.writer, "\033[%d;1H", lineNum)
 
 			if i < len(currentLines) {

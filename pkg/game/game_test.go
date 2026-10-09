@@ -74,6 +74,24 @@ func TestFormatLogEvent(t *testing.T) {
 		t.Errorf("Combat hit format mismatch: got %q", hitStr)
 	}
 
+	// 2b. Combat Hit with negative TargetHP clamped to 0
+	overkillEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  100,
+				TargetHP:     -45,
+			},
+		},
+	}
+	overkillStr := FormatLogEvent(overkillEvt)
+	if !strings.Contains(overkillStr, "0 HP left") {
+		t.Errorf("Expected negative TargetHP to be formatted as '0 HP left', got %q", overkillStr)
+	}
+
 	// 3. Combat Victory
 	vicEvt := LogEvent{
 		Type: LogCombat,

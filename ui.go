@@ -32,6 +32,11 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 				}
 
 				if n > 0 {
+					// Handle Ctrl+C (0x03) in raw mode
+					if buf[0] == 3 {
+						nf.stopGame()
+						os.Exit(0)
+					}
 					// Convert read bytes to string and push to InputChan
 					text := string(buf[:n])
 					select {
@@ -109,7 +114,8 @@ func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 // processInputString cleans raw input and checks for quit commands
 func (nf *Sneed) processInputString(raw string) (cleaned string, isQuit bool) {
 	cleaned = strings.TrimSpace(raw)
-	if strings.EqualFold(cleaned, "q") {
+	lower := strings.ToLower(cleaned)
+	if lower == "q" || (len(lower) > 0 && strings.Trim(lower, "q") == "") {
 		return "", true
 	}
 	return cleaned, false
@@ -131,9 +137,10 @@ const (
 // renderCharacterSelectionMenu displays slots 1-3 and handles routing of selection, creation and deleting characters
 func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 	var (
-		statusMsg    string
-		currentState = stateSelect
-		pendingSlot  int
+		statusMsg       string
+		currentState    = stateSelect
+		pendingSlot     int
+		nameInputBuffer string
 	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -148,7 +155,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit {
+		if quit && currentState != stateCreate {
 			quitWholeGame = true
 			return true
 		}
@@ -186,20 +193,61 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				// START CHARACTER CREATION FOR THIS SLOT
 				pendingSlot = idInput
 				currentState = stateCreate
+				nameInputBuffer = ""
 				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput)
 				return false
 			}
 
 		// MODE 1: Character Creation (Name Prompt)
 		case stateCreate:
-			if strings.EqualFold(choice, "c") {
+			// Cancel conditions: Escape key or 'c' when buffer is empty
+			if rawInput == "\x1b" || (len(nameInputBuffer) == 0 && strings.EqualFold(strings.TrimSpace(rawInput), "c")) {
 				currentState = stateSelect
 				pendingSlot = 0
+				nameInputBuffer = ""
 				statusMsg = nf.Theme.Hint.Sprint("Character creation cancelled.")
 				return false
 			}
 
-			name := strings.TrimSpace(choice)
+			// Backspace support (\x7f or \b)
+			if strings.Contains(rawInput, "\x7f") || strings.Contains(rawInput, "\b") {
+				if len(nameInputBuffer) > 0 {
+					runes := []rune(nameInputBuffer)
+					nameInputBuffer = string(runes[:len(runes)-1])
+				}
+				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer)
+				return false
+			}
+
+			isEnter := strings.Contains(rawInput, "\r") || strings.Contains(rawInput, "\n")
+			if !isEnter {
+				// Append printable characters to the typing buffer
+				for _, r := range rawInput {
+					if r >= 32 && r != 127 {
+						nameInputBuffer += string(r)
+					}
+				}
+				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer)
+				return false
+			}
+
+			// Enter pressed: append any trailing printable text before newline
+			trimmed := strings.TrimRight(rawInput, "\r\n")
+			for _, r := range trimmed {
+				if r >= 32 && r != 127 {
+					nameInputBuffer += string(r)
+				}
+			}
+
+			name := strings.TrimSpace(nameInputBuffer)
+			if strings.EqualFold(name, "c") {
+				currentState = stateSelect
+				pendingSlot = 0
+				nameInputBuffer = ""
+				statusMsg = nf.Theme.Hint.Sprint("Character creation cancelled.")
+				return false
+			}
+
 			if name == "" {
 				statusMsg = nf.Theme.Error.Sprint("Name cannot be blank! Enter name (or 'c' to cancel):")
 				return false
@@ -219,8 +267,8 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			// Reset state
 			currentState = stateSelect
-			//			slotToStart := pendingSlot
 			pendingSlot = 0
+			nameInputBuffer = ""
 
 			// 4. Launch Game Home
 			nf.renderGameHome()
@@ -228,7 +276,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 		// MODE 2: Delete - Select Target Slot
 		case stateDeletePromptSlot:
-			if strings.EqualFold(choice, "c") {
+			if strings.EqualFold(choice, "c") || choice == "\x1b" {
 				currentState = stateSelect
 				statusMsg = nf.Theme.Hint.Sprint("Deletion cancelled.")
 				return false
@@ -287,7 +335,7 @@ func (nf *Sneed) renderGameHome() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit {
+		if quit || rawInput == "\x1b" {
 			// Stop background game routines (triggers final atomic save)
 			nf.stopGame()
 			return true // Return to Character Select Menu
@@ -369,7 +417,7 @@ func (nf *Sneed) renderLogViewer() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit || choice == "b" {
+		if quit || choice == "b" || rawInput == "\x1b" {
 			return true
 		}
 

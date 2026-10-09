@@ -90,6 +90,9 @@ func (s *Session) RunBackground(ctx context.Context) {
 				if !hitCtx.IsMiss {
 					// Enemy instance is un-exported/ephemeral to this session: mutate directly
 					s.Enemy.CurrentHP -= hitCtx.DamageDealt
+					if s.Enemy.CurrentHP < 0 {
+						s.Enemy.CurrentHP = 0
+					}
 					hitCtx.TargetHP = s.Enemy.CurrentHP
 					// Player is shared across systems: mutate via thread-safe method
 					if hitCtx.Lifesteal > 0 {

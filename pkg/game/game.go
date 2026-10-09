@@ -74,11 +74,15 @@ func formatLogEvent(evt LogEvent) string {
 	ce := evt.CombatEvent
 	switch ce.Type {
 	case combat.EventHit:
+		targetHP := ce.HitData.TargetHP
+		if targetHP < 0 {
+			targetHP = 0
+		}
 		return fmt.Sprintf("[%s -> %s] Hit %d dmg, %d HP left",
 			ce.HitData.AttackerName,
 			ce.HitData.TargetName,
 			ce.HitData.DamageDealt,
-			ce.HitData.TargetHP,
+			targetHP,
 		)
 	case combat.EventMiss:
 		return ce.Message

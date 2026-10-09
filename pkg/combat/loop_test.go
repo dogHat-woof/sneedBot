@@ -54,6 +54,11 @@ func TestSessionVictory(t *testing.T) {
 
 	var victoryReceived bool
 	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil {
+			if evt.HitData.TargetHP < 0 {
+				t.Errorf("TargetHP was negative: %d", evt.HitData.TargetHP)
+			}
+		}
 		if evt.Type == EventVictory {
 			victoryReceived = true
 		}

@@ -106,9 +106,16 @@ func (p *Player) AddPlayTime(delta time.Duration) {
 func (p *Player) Snapshot() Snapshot {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+	stats := p.stats
+	if stats.XP < 0 {
+		stats.XP = 0
+	}
+	if stats.HP < 0 {
+		stats.HP = 0
+	}
 	return Snapshot{
 		BaseStats:   p.base,
-		CombatStats: p.stats,
+		CombatStats: stats,
 		Resources:   p.resources,
 	}
 }
@@ -166,6 +173,9 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	if xp < 0 {
+		xp = 0
+	}
 	p.stats.XP += xp
 	for {
 		req := RequiredXP(p.stats.Level)
@@ -180,6 +190,9 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.resources.Ticket++
 		leveledUp = true
 	}
+	if p.stats.XP < 0 {
+		p.stats.XP = 0
+	}
 	return leveledUp
 }
 
@@ -193,6 +206,9 @@ func (p *Player) BuyMaxHPUpgrade(cost float64, hpBonus int64) bool {
 	}
 
 	p.stats.XP -= cost
+	if p.stats.XP < 0 {
+		p.stats.XP = 0
+	}
 	p.stats.MaxHP += hpBonus
 	p.stats.HP += hpBonus
 	return true
