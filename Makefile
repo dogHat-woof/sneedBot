@@ -5,6 +5,12 @@ VERSION := $(shell git describe --tags --always 2>/dev/null || echo "dev")
 build:
 	go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED .
 
+test:
+	go test -v ./...
+
+test-race:
+	go test -v -race ./...
+
 build-all:
 	# Linux
 	GOOS=linux GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/nfSNEED-linux .

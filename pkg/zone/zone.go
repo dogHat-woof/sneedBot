@@ -28,6 +28,11 @@ func (z ID) String() string {
 	}
 }
 
+// MarshalJSON serializes the zone ID as a lowercase string
+func (z ID) MarshalJSON() ([]byte, error) {
+	return []byte(fmt.Sprintf("%q", strings.ToLower(z.String()))), nil
+}
+
 func (z *ID) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
 
@@ -36,6 +41,10 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 		*z = Grasslands
 	case "arena":
 		*z = Arena
+	case "dungeon":
+		*z = Dungeon
+	case "unknown":
+		*z = Unknown
 	default:
 		return fmt.Errorf("unknown zone string: %s", s)
 	}

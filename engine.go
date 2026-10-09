@@ -113,8 +113,13 @@ func main() {
 
 	nf, cleanupLog := startGame(*debugFlag)
 	defer cleanupLog()
-	nf.gameCacheTest()
-	nf.playerCacheTest()
+	defer nf.stopGame()
+
+	if *debugFlag {
+		snap := nf.Player.Snapshot()
+		nf.Logger.Debug("Character snapshot initialized", "base", snap.BaseStats, "combat", snap.CombatStats)
+		nf.Logger.Debug("Enemies loaded into cache", "count", len(nf.Cache.Enemies.All()))
+	}
 
 	// Enter TUI mode
 	cleanupTUI := nf.Renderer.EnterTUIMode()
@@ -135,6 +140,6 @@ func main() {
 			break
 		}
 	}
-	defer nf.stopGame()
+	nf.stopGame()
 	fmt.Println("All systems stopped cleanly. Player autosaved.")
 }

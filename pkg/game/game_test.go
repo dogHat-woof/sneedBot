@@ -1,0 +1,129 @@
+package game
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"sneeder/pkg/combat"
+	"sneeder/pkg/player"
+)
+
+func TestPushLogNonBlocking(t *testing.T) {
+	mgr := &Manager{
+		LogChan: make(chan LogEvent, 5), // Tiny buffer to easily trigger overflow
+	}
+
+	// Push 20 events. This MUST NOT deadlock or block.
+	for i := 1; i <= 20; i++ {
+		mgr.PushLog(LogEvent{
+			Type:      LogSystem,
+			SystemMsg: fmt.Sprintf("Event %d", i),
+		})
+	}
+
+	// Drain what's in the buffer (should be 5 items)
+	var received []string
+	for {
+		select {
+		case evt := <-mgr.LogChan:
+			received = append(received, evt.SystemMsg)
+		default:
+			goto Drained
+		}
+	}
+Drained:
+
+	if len(received) != 5 {
+		t.Fatalf("Expected 5 events in buffer, got %d", len(received))
+	}
+
+	// The newest event (Event 20) must be the last one in the buffer
+	if received[len(received)-1] != "Event 20" {
+		t.Errorf("Expected latest event to be 'Event 20', got %q", received[len(received)-1])
+	}
+}
+
+func TestFormatLogEvent(t *testing.T) {
+	// 1. System Log
+	sysEvt := LogEvent{
+		Type:      LogSystem,
+		SystemMsg: "Game saved successfully.",
+	}
+	if got := FormatLogEvent(sysEvt); got != "Game saved successfully." {
+		t.Errorf("System log format mismatch: got %q", got)
+	}
+
+	// 2. Combat Hit
+	hitEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  25,
+				TargetHP:     55,
+			},
+		},
+	}
+	hitStr := FormatLogEvent(hitEvt)
+	if !strings.Contains(hitStr, "Hero -> Goblin") || !strings.Contains(hitStr, "25 dmg") {
+		t.Errorf("Combat hit format mismatch: got %q", hitStr)
+	}
+
+	// 3. Combat Victory
+	vicEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventVictory,
+			Message: "Goblin Defeated!",
+		},
+	}
+	vicStr := FormatLogEvent(vicEvt)
+	if !strings.Contains(vicStr, "VICTORY: Goblin Defeated!") {
+		t.Errorf("Victory format mismatch: got %q", vicStr)
+	}
+
+	// 4. Combat Defeat
+	defEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventDefeat,
+			Message: "Hero was defeated!",
+		},
+	}
+	defStr := FormatLogEvent(defEvt)
+	if !strings.Contains(defStr, "DEFEAT: Hero was defeated!") {
+		t.Errorf("Defeat format mismatch: got %q", defStr)
+	}
+}
+
+func TestPassiveRegen(t *testing.T) {
+	p := player.NewPlayer("RegenHero")
+	p.ModifyHP(-500) // Damage hero
+	initialHP := p.Snapshot().HP
+
+	mgr := &Manager{
+		Player:  p,
+		LogChan: make(chan LogEvent, 50),
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Regen 10% every 5 milliseconds
+	mgr.StartPassiveRegen(ctx, 5*time.Millisecond, 0.10)
+
+	// Wait briefly for a few regen ticks
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	mgr.Wait()
+
+	afterHP := p.Snapshot().HP
+	if afterHP <= initialHP {
+		t.Errorf("Expected HP to increase from regen; initial=%d, after=%d", initialHP, afterHP)
+	}
+}

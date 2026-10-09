@@ -3,6 +3,7 @@ package renderer
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -26,17 +27,39 @@ type TerminalRenderer struct {
 	height        int
 	lastWidth     int
 	lastHeight    int
+	sizeProvider  func() (int, int, error)
 }
 
 func NewTerminalRenderer() *TerminalRenderer {
+	return NewCustomRenderer(os.Stdout, func() (int, int) {
+		w, h, err := term.GetSize(int(os.Stdout.Fd()))
+		if err != nil || w <= 0 {
+			w = 80
+		}
+		if err != nil || h <= 0 {
+			h = 24
+		}
+		return w, h
+	})
+}
+
+// NewCustomRenderer creates a renderer with a custom output writer and terminal dimension provider.
+// This allows deterministic in-memory testing of ANSI escape codes, screen diffing, and sizing.
+func NewCustomRenderer(w io.Writer, sizeFn func() (int, int)) *TerminalRenderer {
 	r := &TerminalRenderer{
 		previousLines: make([]string, 0),
-		writer:        bufio.NewWriter(os.Stdout),
+		writer:        bufio.NewWriter(w),
+		sizeProvider: func() (int, int, error) {
+			if sizeFn != nil {
+				width, height := sizeFn()
+				return width, height, nil
+			}
+			return 80, 24, nil
+		},
 	}
-	// Measure initial terminal bounds on creation
-	w, h := r.UpdateSize()
-	r.lastWidth = w
-	r.lastHeight = h
+	width, height := r.UpdateSize()
+	r.lastWidth = width
+	r.lastHeight = height
 	return r
 }
 
@@ -51,12 +74,18 @@ func VisibleLen(s string) int {
 
 // Lock-free internal helper (MUST be called while tr.mu is already held)
 func (r *TerminalRenderer) updateSizeLocked() (int, int) {
-	w, h, err := term.GetSize(int(os.Stdout.Fd()))
-	if err != nil || w <= 0 {
-		w = 80
-	}
-	if err != nil || h <= 0 {
-		h = 24
+	var w, h int
+	if r.sizeProvider != nil {
+		var err error
+		w, h, err = r.sizeProvider()
+		if err != nil || w <= 0 {
+			w = 80
+		}
+		if err != nil || h <= 0 {
+			h = 24
+		}
+	} else {
+		w, h = 80, 24
 	}
 
 	r.width = w

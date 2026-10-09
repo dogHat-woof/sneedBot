@@ -98,12 +98,20 @@ func (s *Session) RunBackground(ctx context.Context) {
 				}
 
 				// Dispatch event
-				s.sendEvent(hitCtx)
+				if !s.sendEvent(ctx, hitCtx) {
+					return
+				}
 
 				// Check Win Condition
 				if s.Enemy.CurrentHP <= 0 {
 					s.Player.AddXP(eSnap.XP)
-					s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}
+					if eSnap.Silver > 0 {
+						s.Player.AddSilver(eSnap.Silver)
+					}
+					select {
+					case <-ctx.Done():
+					case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
+					}
 					return
 				}
 
@@ -138,22 +146,35 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 					// Check Loss Condition
 					if newPlayerHP <= 0 {
-						s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}
+						select {
+						case <-ctx.Done():
+						case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}:
+						}
 						return
 					}
 				}
 
 				// Dispatch event
-				s.sendEvent(hitCtx)
+				if !s.sendEvent(ctx, hitCtx) {
+					return
+				}
 			}
 		}
 	}()
 }
 
-func (s *Session) sendEvent(ctx *HitContext) {
-	if ctx.IsMiss {
-		s.Events <- CombatEvent{Type: EventMiss, Message: ctx.AttackerName + " missed!"}
-		return
+func (s *Session) sendEvent(ctx context.Context, hitCtx *HitContext) bool {
+	var evt CombatEvent
+	if hitCtx.IsMiss {
+		evt = CombatEvent{Type: EventMiss, Message: hitCtx.AttackerName + " missed!"}
+	} else {
+		evt = CombatEvent{Type: EventHit, HitData: hitCtx}
 	}
-	s.Events <- CombatEvent{Type: EventHit, HitData: ctx}
+
+	select {
+	case <-ctx.Done():
+		return false
+	case s.Events <- evt:
+		return true
+	}
 }

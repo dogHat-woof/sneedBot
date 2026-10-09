@@ -96,19 +96,38 @@ func FormatLogEvent(evt LogEvent) string {
 	return formatLogEvent(evt)
 }
 
+// PushLog safely enqueues a log event without ever blocking the simulation.
+// If the log buffer is full (e.g. UI viewer is closed or loops run at extreme speed),
+// it drops the oldest event to guarantee the freshest window of combat activity.
+func (m *Manager) PushLog(evt LogEvent) {
+	select {
+	case m.LogChan <- evt:
+	default:
+		// Evict oldest log to make room for newest
+		select {
+		case <-m.LogChan:
+		default:
+		}
+		select {
+		case m.LogChan <- evt:
+		default:
+		}
+	}
+}
+
 func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 	m.wg.Go(func() {
 		for {
 			select {
 			case <-ctx.Done():
-				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."}
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 				return
 			default:
 			}
 
-			template := m.Data.Enemies.All()[enemyID]
-			if template == nil {
-				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Error: Unknown enemy ID " + enemyID}
+			template, ok := m.Data.Enemies.Get(enemyID)
+			if !ok || template == nil {
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Error: Unknown enemy ID " + enemyID})
 				return
 			}
 			enemyInst := template.NewInstance()
@@ -120,23 +139,23 @@ func (m *Manager) StartAutoCombat(ctx context.Context, enemyID string) {
 			// Forward combat events directly to central LogChan
 			for event := range events {
 				// Keep the raw event struct intact! Don't format here.
-				m.LogChan <- LogEvent{
+				m.PushLog(LogEvent{
 					Type:        LogCombat,
 					CombatEvent: &event,
-				}
+				})
 			}
 
 			// Post-combat logic...
 			pSnap := m.Player.Snapshot()
 			if pSnap.HP <= 0 {
 				m.Player.ModifyHP(pSnap.MaxHP)
-				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Passive Healer restored player to full HP."}
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Passive Healer restored player to full HP."})
 			}
 
 			// Brief pause before next encounter that responds instantly to cancellation
 			select {
 			case <-ctx.Done():
-				m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."}
+				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 				return
 			case <-time.After(500 * time.Millisecond):
 				// Respawn delay complete, proceed to next loop iteration
@@ -158,7 +177,7 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, regenInterval time.Dura
 				snap := m.Player.Snapshot()
 				if snap.HP < snap.MaxHP && snap.HP > 0 {
 					regenAmount := int64(float64(snap.MaxHP) * regenPct)
-					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d", snap.Name, regenAmount)}
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("%s healed for %d", snap.Name, regenAmount)})
 					m.Player.ModifyHP(regenAmount)
 				}
 			}
@@ -183,9 +202,9 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 
 				// 2. Perform final atomic save
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
-					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Shutdown autosave error: %v", err)}
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Shutdown autosave error: %v", err)} )
 				} else {
-					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Game saved on shutdown."}
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Game saved on shutdown."})
 				}
 				return
 
@@ -196,9 +215,9 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 
 				// 2. Perform atomic save
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
-					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Autosave error: %v", err)}
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Autosave error: %v", err)})
 				} else {
-					m.LogChan <- LogEvent{Type: LogSystem, SystemMsg: "Autosaved successfully."}
+					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Autosaved successfully."})
 				}
 			}
 		}

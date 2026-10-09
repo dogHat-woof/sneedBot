@@ -50,8 +50,23 @@ func LoadFromFS(fs embed.FS, path string) (*Cache, error) {
 	return cache, nil
 }
 
+// Get safely retrieves a single enemy template by ID
+func (c *Cache) Get(id string) (*Enemy, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	e, ok := c.all[id]
+	return e, ok
+}
+
+// All returns a shallow copy map of all loaded enemies (Thread-Safe)
 func (c *Cache) All() map[string]*Enemy {
-	return c.all
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	copied := make(map[string]*Enemy, len(c.all))
+	for k, v := range c.all {
+		copied[k] = v
+	}
+	return copied
 }
 
 func (c *Cache) GetByZone(zID zone.ID) []*Enemy {

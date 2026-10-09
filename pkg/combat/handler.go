@@ -25,10 +25,17 @@ func IsMiss(chance float64) bool {
 }
 
 func CalcDamage(max int64, floorPct float64) int64 {
-	min := int64(math.Floor(float64(max) * float64(floorPct)))
-
-	if min > max {
-		min = max
+	if max <= 0 {
+		return 0
+	}
+	if floorPct < 0 {
+		floorPct = 0
+	} else if floorPct > 1 {
+		floorPct = 1
+	}
+	min := int64(math.Floor(float64(max) * floorPct))
+	if min >= max {
+		return max
 	}
 	return rand.N(max-min+1) + min
 }

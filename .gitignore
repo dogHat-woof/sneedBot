@@ -2,6 +2,7 @@
 .DS_Store
 #Ignore the binary
 nfSNEED
+sneeder
 #Ignore any erroneous logs
 nfSNEED.log
 # Ignore the bin folder 

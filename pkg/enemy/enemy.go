@@ -17,6 +17,7 @@ type Identity struct {
 type BaseStats struct {
 	Level    int64         `json:"level"`
 	XP       float64       `json:"xp"`
+	Silver   int64         `json:"silver,omitempty"`
 	MaxHP    int64         `json:"max_hp"`
 	Hit      int64         `json:"hit"`
 	Chance   float64       `json:"chance"`
@@ -53,6 +54,7 @@ type Snapshot struct {
 	Chance    float64
 	Interval  time.Duration
 	XP        float64
+	Silver    int64
 }
 
 func (ei *Instance) Snapshot() Snapshot {
@@ -65,5 +67,6 @@ func (ei *Instance) Snapshot() Snapshot {
 		Chance:    ei.Chance,
 		Interval:  ei.Interval,
 		XP:        ei.XP,
+		Silver:    ei.Silver,
 	}
 }
