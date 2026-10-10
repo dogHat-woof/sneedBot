@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -265,5 +266,43 @@ func TestSelectWeightedEnemy(t *testing.T) {
 		t.Errorf("Expected common enemy to appear far more often than rare enemy: common=%d, rare=%d",
 			counts["common"], counts["rare"])
 	}
+}
+
+func TestActiveEnemy(t *testing.T) {
+	p := player.NewPlayer("TestHero")
+	mgr := NewManager(p, nil, nil, 1)
+
+	if mgr.ActiveEnemy() != nil {
+		t.Errorf("Expected nil initial active enemy, got %v", mgr.ActiveEnemy())
+	}
+
+	tmpl := &enemy.Enemy{
+		Identity: enemy.Identity{ID: "bat", Name: "Bat"},
+		BaseStats: enemy.BaseStats{MaxHP: 30},
+	}
+	inst := tmpl.NewInstance()
+
+	mgr.SetActiveEnemy(inst)
+	if mgr.ActiveEnemy() != inst {
+		t.Errorf("Expected active enemy to be inst, got %v", mgr.ActiveEnemy())
+	}
+
+	mgr.SetActiveEnemy(nil)
+	if mgr.ActiveEnemy() != nil {
+		t.Errorf("Expected nil active enemy after clear, got %v", mgr.ActiveEnemy())
+	}
+
+	// Concurrent race check
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			for range 50 {
+				mgr.SetActiveEnemy(inst)
+				_ = mgr.ActiveEnemy()
+				mgr.SetActiveEnemy(nil)
+			}
+		})
+	}
+	wg.Wait()
 }
 

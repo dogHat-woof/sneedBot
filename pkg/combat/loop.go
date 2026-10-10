@@ -98,12 +98,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// WRITE: Mutate dynamic instances in session
 				if !hitCtx.IsMiss {
-					// Enemy instance is un-exported/ephemeral to this session: mutate directly
-					s.Enemy.CurrentHP -= hitCtx.DamageDealt
-					if s.Enemy.CurrentHP < 0 {
-						s.Enemy.CurrentHP = 0
-					}
-					hitCtx.TargetHP = s.Enemy.CurrentHP
+					hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
 					// Player is shared across systems: mutate via thread-safe method
 					if hitCtx.Lifesteal > 0 {
 						s.Player.ModifyHP(hitCtx.Lifesteal)
@@ -116,7 +111,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 				}
 
 				// Check Win Condition
-				if s.Enemy.CurrentHP <= 0 {
+				if s.Enemy.HP() <= 0 {
 					s.Player.RecordEnemyDefeat(eSnap.ID)
 					s.Player.AddXP(eSnap.XP)
 					if eSnap.Iron > 0 {
@@ -161,10 +156,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 					newPlayerHP := s.Player.ModifyHP(-hitCtx.DamageDealt)
 					hitCtx.TargetHP = newPlayerHP
 					if hitCtx.Lifesteal > 0 {
-						s.Enemy.CurrentHP += hitCtx.Lifesteal
-						if s.Enemy.CurrentHP > eSnap.MaxHP {
-							s.Enemy.CurrentHP = eSnap.MaxHP
-						}
+						s.Enemy.ModifyHP(hitCtx.Lifesteal)
 					}
 
 					// Check Loss Condition

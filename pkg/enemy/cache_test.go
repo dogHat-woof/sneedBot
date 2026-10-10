@@ -1,6 +1,7 @@
 package enemy
 
 import (
+	"sync"
 	"testing"
 
 	"sneeder/pkg/zone"
@@ -135,5 +136,43 @@ func TestEnemyInstance(t *testing.T) {
 	// Template remains untouched
 	if tmpl.MaxHP != 50 {
 		t.Errorf("Template MaxHP corrupted: %d", tmpl.MaxHP)
+	}
+
+	// ModifyHP and HP() methods
+	if got := inst.ModifyHP(-15); got != 15 || inst.HP() != 15 {
+		t.Errorf("Expected 15 HP after ModifyHP(-15), got %d (HP: %d)", got, inst.HP())
+	}
+	// Underflow clamping
+	if got := inst.ModifyHP(-30); got != 0 || inst.HP() != 0 {
+		t.Errorf("Expected 0 HP clamped after underflow, got %d", got)
+	}
+	// Overflow clamping
+	if got := inst.ModifyHP(100); got != 50 || inst.HP() != 50 {
+		t.Errorf("Expected 50 HP clamped to MaxHP after overflow, got %d", got)
+	}
+}
+
+func TestEnemyInstanceThreadSafety(t *testing.T) {
+	tmpl := &Enemy{
+		Identity:  Identity{ID: "orc", Name: "Orc"},
+		BaseStats: BaseStats{MaxHP: 100},
+	}
+	inst := tmpl.NewInstance()
+
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			for range 100 {
+				inst.ModifyHP(-5)
+				_ = inst.HP()
+				_ = inst.Snapshot()
+				inst.ModifyHP(5)
+			}
+		})
+	}
+	wg.Wait()
+
+	if inst.HP() != 100 {
+		t.Errorf("Expected HP to be 100 after balanced concurrent operations, got %d", inst.HP())
 	}
 }

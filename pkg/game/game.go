@@ -49,6 +49,7 @@ type Manager struct {
 	history     []LogEvent
 	historyCap  int
 	lastOutcome *combat.CombatEvent
+	activeEnemy *enemy.Instance
 }
 
 // NewManager instantiates a background game manager with log buffers and runtime references.
@@ -195,6 +196,20 @@ func (m *Manager) RecentOutcomes(n int) []combat.CombatEvent {
 	return outcomes
 }
 
+// ActiveEnemy returns the currently engaged enemy instance or nil if between encounters (Thread-Safe).
+func (m *Manager) ActiveEnemy() *enemy.Instance {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.activeEnemy
+}
+
+// SetActiveEnemy updates the active combat enemy instance (Thread-Safe).
+func (m *Manager) SetActiveEnemy(e *enemy.Instance) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.activeEnemy = e
+}
+
 // StartAutoCombat launches the continuous background combat loop for the player.
 func (m *Manager) StartAutoCombat(ctx context.Context) {
 	m.wg.Go(func() {
@@ -203,6 +218,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
+				m.SetActiveEnemy(nil)
 				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 				return
 			default:
@@ -227,6 +243,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			}
 
 			if len(pool) == 0 {
+				m.SetActiveEnemy(nil)
 				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Error: No enemies available for combat."})
 				return
 			}
@@ -234,6 +251,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			// Choose weighted random enemy from zone pool respecting spawn chances
 			template := SelectWeightedEnemy(pool)
 			enemyInst := template.NewInstance()
+			m.SetActiveEnemy(enemyInst)
 
 			events := make(chan combat.CombatEvent, 100)
 			session := combat.NewSession(m.Player, enemyInst, events)
@@ -247,6 +265,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 					CombatEvent: &event,
 				})
 			}
+			m.SetActiveEnemy(nil)
 
 			// Post-combat logic...
 			pSnap := m.Player.Snapshot()
@@ -262,6 +281,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 
 				select {
 				case <-ctx.Done():
+					m.SetActiveEnemy(nil)
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 					return
 				case <-time.After(reviveDelay):
@@ -274,6 +294,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			// Brief pause before next encounter that responds instantly to cancellation
 			select {
 			case <-ctx.Done():
+				m.SetActiveEnemy(nil)
 				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 				return
 			case <-time.After(500 * time.Millisecond):

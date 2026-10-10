@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
 	"sneeder/pkg/zone"
@@ -370,6 +371,10 @@ func (nf *Sneed) renderGameHome() {
 			nf.renderStatsMenu()
 			return false
 		}
+		if strings.EqualFold(choice, "t") {
+			nf.renderCovertTopMenu()
+			return false
+		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
 }
@@ -553,6 +558,10 @@ func (nf *Sneed) renderLogViewer() {
 		if quit || choice == "b" || rawInput == "\x1b" {
 			return true
 		}
+		if strings.EqualFold(choice, "t") {
+			nf.renderCovertTopMenu()
+			return false
+		}
 
 		return false
 	}, 100*time.Millisecond)
@@ -619,5 +628,50 @@ func (nf *Sneed) renderStatsMenu() {
 		}
 		return false
 	}, 500*time.Millisecond)
+}
+
+// =====================================================================
+// COVERT TOP MENU
+// =====================================================================
+
+func (nf *Sneed) renderCovertTopMenu() {
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		pSnap := nf.Player.Snapshot()
+
+		// Get active enemy if combat is actively occurring
+		var activeEnemySnap *enemy.Snapshot
+		if ae := nf.Manager.ActiveEnemy(); ae != nil {
+			snap := ae.Snapshot()
+			activeEnemySnap = &snap
+		}
+
+		// Calculate available rows for log events
+		// Header takes 8 lines, Player + Enemy take 2 lines = 10 lines
+		availableLogRows := termHeight - 10
+		if availableLogRows < 2 {
+			availableLogRows = 2
+		}
+
+		recentLogs := nf.Manager.RecentLogs(availableLogRows)
+
+		frame := nf.Theme.FormatCovertTopMenu(termWidth, termHeight, pSnap, recentLogs, activeEnemySnap)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
+			return true // Exit covert menu back to Game Home
+		}
+
+		if strings.EqualFold(choice, "c") {
+			nf.Player.ResetSessionStats()
+			return false
+		}
+
+		return false
+	}, 150*time.Millisecond) // Refresh every 150ms for live combat ticks
 }
 

@@ -421,3 +421,115 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 	}
 }
 
+func TestFormatCovertTopMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	p := player.NewPlayer("CovertHero")
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("cave_bat")
+	p.RecordPlayerDefeat()
+	p.AddIron(55)
+	p.AddSilver(12)
+	p.AddGold(1)
+	p.AddTicket(3)
+	p.AddXP(120.0)
+
+	snap := p.Snapshot()
+
+	// 1. With Active Enemy
+	activeEnemy := &enemy.Snapshot{
+		ID:        "cave_bat",
+		Name:      "Cave Bat",
+		CurrentHP: 25,
+		MaxHP:     40,
+		Hit:       10,
+		Iron:      5,
+	}
+
+	recentLogs := []game.LogEvent{
+		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type: combat.EventHit,
+				HitData: &combat.HitContext{
+					AttackerName: "CovertHero",
+					TargetName:   "Cave Bat",
+					DamageDealt:  15,
+					TargetHP:     25,
+					IsCrit:       true,
+				},
+			},
+		},
+		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type:    combat.EventVictory,
+				Message: "Cave Bat Defeated!",
+			},
+		},
+		{
+			Type:      game.LogSystem,
+			SystemMsg: "Entering Sunken Ruins...",
+		},
+	}
+
+	frame := thm.FormatCovertTopMenu(100, 24, snap, recentLogs, activeEnemy)
+
+	// Verify top-like disguise: no game logo or rainbow title
+	if strings.Contains(frame, "sneedBot") {
+		t.Errorf("Covert top menu should not display game logo")
+	}
+	if strings.Contains(frame, "OPTIONS:") {
+		t.Errorf("Covert top menu should not display standard game menu options")
+	}
+
+	// Verify Session Statistics in Header
+	if !strings.Contains(frame, "Processes:") || !strings.Contains(frame, "2 defeated, 1 fallen") {
+		t.Errorf("Expected session defeats/fallen in Processes line: %s", frame)
+	}
+	if !strings.Contains(frame, "SharedLibs:") || !strings.Contains(frame, "55 Iron, 12 Silver, 1 Gold, 4 Tickets gained") {
+		t.Errorf("Expected session currencies in SharedLibs line: %s", frame)
+	}
+	if !strings.Contains(frame, "MemRegions:") || !strings.Contains(frame, "120.0 XP gained") {
+		t.Errorf("Expected session XP in MemRegions line: %s", frame)
+	}
+	if !strings.Contains(frame, "PhysMem:") {
+		t.Errorf("Expected PhysMem line in top menu: %s", frame)
+	}
+	if !strings.Contains(frame, "Commands: [c] clear session stats, [q/b/esc] exit") {
+		t.Errorf("Expected commands hint in top menu: %s", frame)
+	}
+
+	// Verify Table Header in Reverse Video
+	if !strings.Contains(frame, "\033[7m") || !strings.Contains(frame, "COMMAND") || !strings.Contains(frame, "%CPU") {
+		t.Errorf("Expected reverse video process table header: %s", frame)
+	}
+
+	// Verify Player & Active Enemy rows
+	if !strings.Contains(frame, "CovertHero") || !strings.Contains(frame, "1001") {
+		t.Errorf("Expected player row with PID 1001 in process table: %s", frame)
+	}
+	if !strings.Contains(frame, "Cave Bat") || !strings.Contains(frame, "2001") {
+		t.Errorf("Expected active enemy row with PID 2001 in process table: %s", frame)
+	}
+
+	// Verify Log rows mapped to processes
+	if !strings.Contains(frame, "CRIT") || !strings.Contains(frame, "VICTORY") {
+		t.Errorf("Expected combat log events mapped to process entries: %s", frame)
+	}
+
+	// 2. Without Active Enemy (Idle Spawner)
+	frameIdle := thm.FormatCovertTopMenu(80, 24, snap, nil, nil)
+	if !strings.Contains(frameIdle, "[spawner]") || !strings.Contains(frameIdle, "2000") {
+		t.Errorf("Expected [spawner] when no enemy is active: %s", frameIdle)
+	}
+
+	// 3. Dynamic terminal height adaptation
+	frameShort := thm.FormatCovertTopMenu(80, 12, snap, recentLogs, activeEnemy)
+	linesShort := strings.Split(strings.TrimRight(frameShort, "\n"), "\n")
+	linesFull := strings.Split(strings.TrimRight(frame, "\n"), "\n")
+	if len(linesShort) >= len(linesFull) {
+		t.Errorf("Short terminal height should render fewer lines: got %d vs %d", len(linesShort), len(linesFull))
+	}
+}
+

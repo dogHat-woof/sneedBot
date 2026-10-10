@@ -433,3 +433,54 @@ func TestMetaStats(t *testing.T) {
 	}
 }
 
+func TestSessionStats(t *testing.T) {
+	p := NewPlayer("SessionHero")
+	sess0 := p.SessionStats()
+	if sess0.StartTime.IsZero() {
+		t.Errorf("Expected non-zero session start time")
+	}
+	if sess0.EnemyDefeats != 0 || sess0.PlayerDefeats != 0 || sess0.XPGained != 0 {
+		t.Errorf("Expected zero initial session stats, got %+v", sess0)
+	}
+
+	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("cave_bat")
+	p.RecordPlayerDefeat()
+	p.AddIron(25)
+	p.AddSilver(50)
+	p.AddGold(2)
+	p.AddTicket(1)
+	p.AddXP(75.5)
+
+	sess1 := p.SessionStats()
+	if sess1.EnemyDefeats != 2 {
+		t.Errorf("Expected 2 session enemy defeats, got %d", sess1.EnemyDefeats)
+	}
+	if sess1.PlayerDefeats != 1 {
+		t.Errorf("Expected 1 session player defeat, got %d", sess1.PlayerDefeats)
+	}
+	if sess1.IronGained != 25 || sess1.SilverGained != 50 || sess1.GoldGained != 2 || sess1.TicketsGained != 1 {
+		t.Errorf("Unexpected session currencies: %+v", sess1)
+	}
+	if sess1.XPGained != 75.5 {
+		t.Errorf("Expected 75.5 session XP, got %f", sess1.XPGained)
+	}
+
+	// Verify Snapshot carries SessionStats
+	snap := p.Snapshot()
+	if snap.Session.EnemyDefeats != 2 || snap.Session.IronGained != 25 {
+		t.Errorf("Snapshot did not reflect session stats: %+v", snap.Session)
+	}
+
+	// Test ResetSessionStats
+	time.Sleep(5 * time.Millisecond)
+	p.ResetSessionStats()
+	sess2 := p.SessionStats()
+	if sess2.EnemyDefeats != 0 || sess2.PlayerDefeats != 0 || sess2.IronGained != 0 || sess2.XPGained != 0 {
+		t.Errorf("Expected zero stats after reset, got %+v", sess2)
+	}
+	if !sess2.StartTime.After(sess0.StartTime) {
+		t.Errorf("Expected new StartTime after reset")
+	}
+}
+

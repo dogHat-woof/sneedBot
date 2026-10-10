@@ -3,6 +3,7 @@
 package enemy
 
 import (
+	"sync"
 	"time"
 
 	"sneeder/pkg/zone"
@@ -38,8 +39,9 @@ type Enemy struct {
 	BaseStats
 }
 
-// Instance is a active runtime enemy spawned for a specific combat session
+// Instance is an active runtime enemy spawned for a specific combat session
 type Instance struct {
+	mu        sync.RWMutex
 	*Enemy          // Embedded reference to static template data
 	CurrentHP int64 // Ephemeral state for this single fight
 }
@@ -50,6 +52,27 @@ func (e *Enemy) NewInstance() *Instance {
 		Enemy:     e,
 		CurrentHP: e.MaxHP,
 	}
+}
+
+// HP returns the current hit points safely (Thread-Safe).
+func (ei *Instance) HP() int64 {
+	ei.mu.RLock()
+	defer ei.mu.RUnlock()
+	return ei.CurrentHP
+}
+
+// ModifyHP applies a delta to CurrentHP and clamps between 0 and MaxHP (Thread-Safe).
+func (ei *Instance) ModifyHP(delta int64) int64 {
+	ei.mu.Lock()
+	defer ei.mu.Unlock()
+	ei.CurrentHP += delta
+	if ei.CurrentHP < 0 {
+		ei.CurrentHP = 0
+	}
+	if ei.MaxHP > 0 && ei.CurrentHP > ei.MaxHP {
+		ei.CurrentHP = ei.MaxHP
+	}
+	return ei.CurrentHP
 }
 
 // Snapshot converts active Instance state into a flat read-only struct for combat processing
@@ -73,6 +96,8 @@ type Snapshot struct {
 
 // Snapshot returns an immutable point-in-time copy of the enemy instance state.
 func (ei *Instance) Snapshot() Snapshot {
+	ei.mu.RLock()
+	defer ei.mu.RUnlock()
 	return Snapshot{
 		ID:         ei.ID,
 		Name:       ei.Name,

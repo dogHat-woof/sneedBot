@@ -187,6 +187,19 @@ type MetaStats struct {
 	EnemyDefeats           map[string]int64 `json:"enemy_defeats"`
 }
 
+// SessionStats tracks statistics accumulated during the current play session.
+type SessionStats struct {
+	StartTime         time.Time `json:"start_time"`
+	EnemyDefeats      int64     `json:"enemy_defeats"`
+	PlayerDefeats     int64     `json:"player_defeats"`
+	XPGained          float64   `json:"xp_gained"`
+	IronGained        int64     `json:"iron_gained"`
+	SilverGained      int64     `json:"silver_gained"`
+	GoldGained        int64     `json:"gold_gained"`
+	TicketsGained     int64     `json:"tickets_gained"`
+	UpgradesPurchased int64     `json:"upgrades_purchased"`
+}
+
 // SaveData is the serialized format saved to disk
 type SaveData struct {
 	Base      BaseStats     `json:"base"`
@@ -205,6 +218,7 @@ type Snapshot struct {
 	Upgrades UpgradeLevels
 	Metadata Metadata
 	Meta     MetaStats
+	Session  SessionStats
 }
 
 // Player is the dynamic, thread-safe actor in memory
@@ -217,6 +231,7 @@ type Player struct {
 	upgrades  UpgradeLevels
 	metadata  Metadata
 	meta      MetaStats
+	session   SessionStats
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -255,6 +270,9 @@ func NewPlayer(name string) *Player {
 		},
 		meta: MetaStats{
 			EnemyDefeats: make(map[string]int64),
+		},
+		session: SessionStats{
+			StartTime: time.Now(),
 		},
 	}
 }
@@ -307,6 +325,9 @@ func NewPlayerFromSave(data SaveData) *Player {
 		upgrades:  data.Upgrades,
 		metadata:  data.Metadata,
 		meta:      meta,
+		session: SessionStats{
+			StartTime: time.Now(),
+		},
 	}
 }
 
@@ -317,6 +338,22 @@ func (p *Player) AddPlayTime(delta time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.metadata.TimePlayed += delta
+}
+
+// ResetSessionStats clears current session counters and resets the session start timer.
+func (p *Player) ResetSessionStats() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.session = SessionStats{
+		StartTime: time.Now(),
+	}
+}
+
+// SessionStats returns a point-in-time copy of current session statistics.
+func (p *Player) SessionStats() SessionStats {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.session
 }
 
 // Snapshot grabs an atomic point-in-time copy of the player's full state
@@ -337,6 +374,7 @@ func (p *Player) Snapshot() Snapshot {
 		Upgrades:    p.upgrades,
 		Metadata:    p.metadata,
 		Meta:        metaCopy,
+		Session:     p.session,
 	}
 }
 
@@ -410,6 +448,7 @@ func (p *Player) RecordEnemyDefeat(enemyID string) {
 	defer p.mu.Unlock()
 
 	p.meta.TotalEnemiesDefeated++
+	p.session.EnemyDefeats++
 	if p.meta.EnemyDefeats == nil {
 		p.meta.EnemyDefeats = make(map[string]int64)
 	}
@@ -422,6 +461,7 @@ func (p *Player) RecordPlayerDefeat() {
 	defer p.mu.Unlock()
 
 	p.meta.TotalTimesFallen++
+	p.session.PlayerDefeats++
 }
 
 // AddIron safely increments iron currency and tracks lifetime iron gained
@@ -431,6 +471,7 @@ func (p *Player) AddIron(amount int64) {
 	p.resources.Iron += amount
 	if amount > 0 {
 		p.meta.IronGained += amount
+		p.session.IronGained += amount
 	}
 }
 
@@ -441,6 +482,7 @@ func (p *Player) AddSilver(amount int64) {
 	p.resources.Silver += amount
 	if amount > 0 {
 		p.meta.SilverGained += amount
+		p.session.SilverGained += amount
 	}
 }
 
@@ -451,6 +493,7 @@ func (p *Player) AddGold(amount int64) {
 	p.resources.Gold += amount
 	if amount > 0 {
 		p.meta.GoldGained += amount
+		p.session.GoldGained += amount
 	}
 }
 
@@ -461,6 +504,7 @@ func (p *Player) AddTicket(amount int64) {
 	p.resources.Ticket += amount
 	if amount > 0 {
 		p.meta.TicketGained += amount
+		p.session.TicketsGained += amount
 	}
 }
 
@@ -482,6 +526,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 	}
 	p.stats.XP += xp
 	p.meta.TotalXPGained += xp
+	p.session.XPGained += xp
 	for {
 		req := RequiredXP(p.stats.Level)
 		if p.stats.XP < req {
@@ -494,6 +539,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.stats.HP = p.stats.MaxHP
 		p.resources.Ticket++
 		p.meta.TicketGained++
+		p.session.TicketsGained++
 		leveledUp = true
 	}
 	if p.stats.XP < 0 {
@@ -596,6 +642,7 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 	p.meta.GoldSpent += cost.Gold
 	p.meta.TicketSpent += cost.Ticket
 	p.meta.TotalUpgradesPurchased++
+	p.session.UpgradesPurchased++
 
 	switch u {
 	case UpgradeMaxHP:
