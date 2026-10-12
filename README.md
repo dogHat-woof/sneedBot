@@ -146,16 +146,16 @@ sneedBot/
 # Build binary for current operating system (output: bin/sneedBot)
 make build
 
-# Run the game (default pastel theme)
-./bin/sneedBot
+# Build and run the game directly
+make run
 
-# Run with custom theme (pastel, neon, catppuccin, tokyonight)
+# Clean build artifacts and run afresh
+make clean-run
+
+# Run with flags via ARGS or directly
+make run ARGS="-theme tokyonight"
+make run ARGS="-debug"
 ./bin/sneedBot -theme catppuccin
-./bin/sneedBot -theme tokyonight
-./bin/sneedBot -theme neon
-
-# Run with debug logging enabled
-./bin/sneedBot -debug
 ```
 
 ### Running Tests
