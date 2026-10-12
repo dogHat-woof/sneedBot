@@ -240,3 +240,361 @@ func TestSessionLifestealPlayerAndEnemy(t *testing.T) {
 		t.Errorf("Expected enemy CurrentHP to increase from lifesteal (was 50, now %d)", leechInst.CurrentHP)
 	}
 }
+
+func TestSessionDoubleHitPlayer(t *testing.T) {
+	p := player.NewPlayer("DoubleStriker")
+	saveData := p.SaveData()
+	saveData.Stats.Hit = 25
+	saveData.Stats.Chance = 1.0
+	saveData.Stats.DoubleHit = 1.0 // 100% double hit
+	saveData.Stats.Interval = 60 * time.Millisecond
+	saveData.Stats.HP = 200
+	saveData.Stats.MaxHP = 200
+	dPlayer := player.NewPlayerFromSave(saveData)
+
+	enemyTmpl := &enemy.Enemy{
+		ID: "punching_bag", Name: "Punching Bag",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(dPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		firstHitData  *HitContext
+		secondHitData *HitContext
+	)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && evt.HitData.AttackerName == "DoubleStriker" {
+			if !evt.HitData.IsDoubleHit {
+				firstHitData = evt.HitData
+			} else {
+				secondHitData = evt.HitData
+				cancel()
+				break
+			}
+		}
+	}
+
+	if firstHitData == nil {
+		t.Fatalf("Expected primary hit before double hit")
+	}
+	if secondHitData == nil {
+		t.Fatalf("Expected double hit to trigger with 100%% DoubleHit chance")
+	}
+	if !secondHitData.IsDoubleHit {
+		t.Errorf("Expected IsDoubleHit to be true on second hit")
+	}
+	if firstHitData.TargetHP >= 500 {
+		t.Errorf("Expected first hit to reduce enemy HP, got %d", firstHitData.TargetHP)
+	}
+	expectedHP := firstHitData.TargetHP - secondHitData.DamageDealt
+	if secondHitData.TargetHP != expectedHP {
+		t.Errorf("Expected second hit TargetHP to be %d, got %d", expectedHP, secondHitData.TargetHP)
+	}
+}
+
+func TestDoubleHitOnlyOnHit(t *testing.T) {
+	p := player.NewPlayer("BlindStriker")
+	saveData := p.SaveData()
+	saveData.Stats.Hit = 50
+	saveData.Stats.Chance = 0.0    // Guaranteed miss
+	saveData.Stats.DoubleHit = 1.0 // 100% double hit chance, but first hit misses
+	saveData.Stats.Interval = 5 * time.Millisecond
+	dPlayer := player.NewPlayerFromSave(saveData)
+
+	enemyTmpl := &enemy.Enemy{
+		ID: "dummy", Name: "Dummy",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(dPlayer, inst, events)
+	session.PlayerPipeline = []ActionHandler{
+		func(ctx *HitContext) {
+			ctx.IsMiss = true
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	for evt := range events {
+		if evt.Type == EventHit {
+			t.Errorf("Did not expect any EventHit when Chance is 0.0")
+		}
+		if evt.HitData != nil && evt.HitData.IsDoubleHit {
+			t.Errorf("Double hit should not trigger when primary hit is a miss")
+		}
+	}
+
+	if inst.HP() != 500 {
+		t.Errorf("Expected enemy HP to stay at 500, got %d", inst.HP())
+	}
+}
+
+func TestDoubleHitDoesNotTriggerOnDeadTarget(t *testing.T) {
+	p := player.NewPlayer("Executioner")
+	saveData := p.SaveData()
+	saveData.Stats.Hit = 100
+	saveData.Stats.Chance = 1.0
+	saveData.Stats.DoubleHit = 1.0 // 100% double hit
+	saveData.Stats.Interval = 5 * time.Millisecond
+	dPlayer := player.NewPlayerFromSave(saveData)
+
+	enemyTmpl := &enemy.Enemy{
+		ID: "fragile_rat", Name: "Fragile Rat",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    10, // Dies on first hit (10 - 100 <= 0)
+			Hit:      0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(dPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var hitCount int
+	var victorySeen bool
+	for evt := range events {
+		if evt.Type == EventHit {
+			hitCount++
+			if evt.HitData != nil && evt.HitData.IsDoubleHit {
+				t.Errorf("Double hit should not trigger on an enemy that died on the primary hit")
+			}
+		}
+		if evt.Type == EventVictory {
+			victorySeen = true
+		}
+	}
+
+	if hitCount != 1 {
+		t.Errorf("Expected exactly 1 hit before victory, got %d", hitCount)
+	}
+	if !victorySeen {
+		t.Errorf("Expected victory event")
+	}
+}
+
+func TestSessionDoubleHitEnemy(t *testing.T) {
+	p := player.NewPlayer("DefendingHero")
+	saveData := p.SaveData()
+	saveData.Stats.MaxHP = 500
+	saveData.Stats.HP = 500
+	saveData.Stats.Interval = 1 * time.Second // Slow player
+	defPlayer := player.NewPlayerFromSave(saveData)
+
+	doubleEnemyTmpl := &enemy.Enemy{
+		ID: "berserker", Name: "Berserker",
+		BaseStats: enemy.BaseStats{
+			MaxHP:     500,
+			Hit:       30,
+			Chance:    1.0,
+			DoubleHit: 1.0, // 100% double hit
+			Interval:  60 * time.Millisecond,
+		},
+	}
+	inst := doubleEnemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(defPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		firstHitData  *HitContext
+		secondHitData *HitContext
+	)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && evt.HitData.AttackerName == "Berserker" {
+			if !evt.HitData.IsDoubleHit {
+				firstHitData = evt.HitData
+			} else {
+				secondHitData = evt.HitData
+				cancel()
+				break
+			}
+		}
+	}
+
+	if firstHitData == nil {
+		t.Fatalf("Expected primary enemy hit before double hit")
+	}
+	if secondHitData == nil {
+		t.Fatalf("Expected enemy double hit to trigger with 100%% DoubleHit")
+	}
+	if firstHitData.TargetHP >= 500 {
+		t.Errorf("Expected first hit to reduce player HP, got %d", firstHitData.TargetHP)
+	}
+	expectedHP := firstHitData.TargetHP - secondHitData.DamageDealt
+	if secondHitData.TargetHP != expectedHP {
+		t.Errorf("Expected second hit TargetHP to be %d, got %d", expectedHP, secondHitData.TargetHP)
+	}
+}
+
+func TestDoubleHitSecondHitCanMiss(t *testing.T) {
+	p := player.NewPlayer("Hero")
+	saveData := p.SaveData()
+	saveData.Stats.DoubleHit = 1.0 // 100% double hit
+	saveData.Stats.Interval = 5 * time.Millisecond
+	dPlayer := player.NewPlayerFromSave(saveData)
+
+	enemyTmpl := &enemy.Enemy{
+		ID: "dummy", Name: "Dummy",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(dPlayer, inst, events)
+	// Pipeline: First hit lands, second hit (double) misses
+	session.PlayerPipeline = []ActionHandler{
+		func(ctx *HitContext) {
+			if !ctx.IsDoubleHit {
+				ctx.IsMiss = false
+				ctx.DamageDealt = 20
+			} else {
+				ctx.IsMiss = true
+			}
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		firstHitEvent *CombatEvent
+		secondMissEvt *CombatEvent
+	)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && !evt.HitData.IsDoubleHit {
+			evtCopy := evt
+			firstHitEvent = &evtCopy
+		}
+		if evt.Type == EventMiss && evt.HitData != nil && evt.HitData.IsDoubleHit {
+			evtCopy := evt
+			secondMissEvt = &evtCopy
+			cancel()
+			break
+		}
+	}
+
+	if firstHitEvent == nil {
+		t.Fatalf("Expected first hit to land")
+	}
+	if secondMissEvt == nil {
+		t.Fatalf("Expected second double hit to miss")
+	}
+	if !secondMissEvt.HitData.IsDoubleHit {
+		t.Errorf("Expected second miss to be flagged as double hit")
+	}
+}
+
+func TestDoubleHitIndependentCrit(t *testing.T) {
+	p := player.NewPlayer("Hero")
+	saveData := p.SaveData()
+	saveData.Stats.DoubleHit = 1.0 // 100% double hit
+	saveData.Stats.Interval = 5 * time.Millisecond
+	dPlayer := player.NewPlayerFromSave(saveData)
+
+	enemyTmpl := &enemy.Enemy{
+		ID: "dummy", Name: "Dummy",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(dPlayer, inst, events)
+	// Pipeline: First hit does not crit, second hit (double) crits
+	session.PlayerPipeline = []ActionHandler{
+		func(ctx *HitContext) {
+			ctx.IsMiss = false
+			if !ctx.IsDoubleHit {
+				ctx.IsCrit = false
+				ctx.DamageDealt = 20
+			} else {
+				ctx.IsCrit = true
+				ctx.DamageDealt = 40
+			}
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		firstHitEvent  *CombatEvent
+		secondCritEvt *CombatEvent
+	)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && !evt.HitData.IsDoubleHit {
+			evtCopy := evt
+			firstHitEvent = &evtCopy
+		}
+		if evt.Type == EventHit && evt.HitData != nil && evt.HitData.IsDoubleHit {
+			evtCopy := evt
+			secondCritEvt = &evtCopy
+			cancel()
+			break
+		}
+	}
+
+	if firstHitEvent == nil {
+		t.Fatalf("Expected first hit")
+	}
+	if firstHitEvent.HitData.IsCrit {
+		t.Errorf("Expected first hit not to crit")
+	}
+	if secondCritEvt == nil {
+		t.Fatalf("Expected second double hit")
+	}
+	if !secondCritEvt.HitData.IsCrit {
+		t.Errorf("Expected second hit to crit independently")
+	}
+	if !secondCritEvt.HitData.IsDoubleHit {
+		t.Errorf("Expected second hit to be marked as double hit")
+	}
+}
+

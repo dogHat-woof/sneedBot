@@ -59,7 +59,7 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
 	labels := []string{"Buy Upgrade", "Back"}
-	keys := []string{"1-8", "B"}
+	keys := []string{"1-9", "B"}
 
 	var sb LineBuilder
 
@@ -143,6 +143,14 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.Lifesteal*100),
 			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.Lifesteal),
 		},
+		{
+			Key:         "9",
+			Name:        "Double Hit",
+			Level:       pSnap.Upgrades.DoubleHit,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.DoubleHit*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.DoubleHit),
+		},
 	}
 
 	// Prepare rows and calculate padding for center alignment
@@ -190,7 +198,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-8 to purchase an upgrade"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to purchase an upgrade"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

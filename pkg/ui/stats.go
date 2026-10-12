@@ -27,6 +27,7 @@ type BestiaryEntry struct {
 	MaxHP      int64
 	Hit        int64
 	Lifesteal  float64
+	DoubleHit  float64
 }
 
 // BuildBestiaryEntries gathers all enemies across currently unlocked zones,
@@ -74,6 +75,7 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 				MaxHP:      e.MaxHP,
 				Hit:        e.Hit,
 				Lifesteal:  e.Lifesteal,
+				DoubleHit:  e.DoubleHit,
 			})
 		}
 	}
@@ -144,6 +146,9 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 					t.LootBold.Sprint(entry.Defeats), entry.Weight, entry.MaxHP, entry.Hit)
 				if entry.Lifesteal > 0 {
 					detail += t.Hint.Sprintf("  •  Lifesteal: %.0f%%", entry.Lifesteal*100)
+				}
+				if entry.DoubleHit > 0 {
+					detail += t.Hint.Sprintf("  •  Double Hit: %.0f%%", entry.DoubleHit*100)
 				}
 				sb.WriteLine(detail)
 			} else {

@@ -47,6 +47,7 @@
     "chance": 0.75,
     "crit_chance": 0.10,
     "crit_damage": 0.60,
+    "double_hit": 0.10,
     "interval": 4200000000,
     "weight": 60
   },
@@ -153,6 +154,7 @@
     "crit_chance": 0.05,
     "crit_damage": 0.50,
     "lifesteal": 0.08,
+    "double_hit": 0.10,
     "interval": 6000000000,
     "weight": 65
   },
@@ -171,6 +173,7 @@
     "crit_chance": 0.15,
     "crit_damage": 0.75,
     "lifesteal": 0.15,
+    "double_hit": 0.15,
     "interval": 4500000000,
     "weight": 15
   }

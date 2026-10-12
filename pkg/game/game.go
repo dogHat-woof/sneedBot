@@ -97,18 +97,24 @@ func formatLogEvent(evt LogEvent) string {
 	switch ce.Type {
 	case combat.EventHit:
 		targetHP := max(0, ce.HitData.TargetHP)
-		critLabel := ""
+		extra := ""
+		if ce.HitData.IsDoubleHit {
+			extra += " [DOUBLE]"
+		}
 		if ce.HitData.IsCrit {
-			critLabel = " [CRIT]"
+			extra += " [CRIT]"
 		}
 		return fmt.Sprintf("[%s -> %s] Hit%s %d dmg, %d HP left",
 			ce.HitData.AttackerName,
 			ce.HitData.TargetName,
-			critLabel,
+			extra,
 			ce.HitData.DamageDealt,
 			targetHP,
 		)
 	case combat.EventMiss:
+		if ce.HitData != nil && ce.HitData.IsDoubleHit {
+			return "[DOUBLE] " + ce.Message
+		}
 		return ce.Message
 	case combat.EventVictory:
 		return "VICTORY: " + ce.Message

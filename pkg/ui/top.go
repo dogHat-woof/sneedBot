@@ -132,7 +132,7 @@ func (t *Theme) FormatCovertTopMenu(
 	if len(pName) > 12 {
 		pName = pName[:12]
 	}
-	playerAction := fmt.Sprintf("HP: %d/%d (Hit: %d, Crit: %.0f%%, Lifesteal: %.0f%%)", pSnap.HP, pSnap.MaxHP, pSnap.Hit, pSnap.CritChance*100.0, pSnap.Lifesteal*100.0)
+	playerAction := fmt.Sprintf("HP: %d/%d (Hit: %d, Crit: %.0f%%, Lifesteal: %.0f%%, Double: %.1f%%)", pSnap.HP, pSnap.MaxHP, pSnap.Hit, pSnap.CritChance*100.0, pSnap.Lifesteal*100.0, pSnap.DoubleHit*100.0)
 	playerRow := fmt.Sprintf("%5d %-12s %5.1f %5.1f %7s  %-7s  %s", 1001, pName, userCPU, hpPct, playTimeStr, playerState, playerAction)
 	sb.WriteLine(truncateToWidth(playerRow, termWidth))
 

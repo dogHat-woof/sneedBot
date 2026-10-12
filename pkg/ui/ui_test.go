@@ -112,7 +112,8 @@ func TestFormatMenus(t *testing.T) {
 		!strings.Contains(upgradesMenu, "Crit Damage") ||
 		!strings.Contains(upgradesMenu, "Auto-Healer") ||
 		!strings.Contains(upgradesMenu, "Lifesteal") ||
-		!strings.Contains(upgradesMenu, "1-8") {
+		!strings.Contains(upgradesMenu, "Double Hit") ||
+		!strings.Contains(upgradesMenu, "1-9") {
 		t.Errorf("FormatUpgradesMenu missing upgrade options")
 	}
 	if !strings.Contains(upgradesMenu, "100 Iron") || !strings.Contains(upgradesMenu, "5 Gold") {
@@ -122,11 +123,11 @@ func TestFormatMenus(t *testing.T) {
 		t.Errorf("FormatUpgradesMenu missing seconds-formatted auto-healer stat: %s", upgradesMenu)
 	}
 
-	// Verify pipe alignment across all 8 upgrade rows
+	// Verify pipe alignment across all 9 upgrade rows
 	pipeCol := -1
 	for line := range strings.SplitSeq(upgradesMenu, "\n") {
 		idx := strings.Index(line, "|")
-		// Check rows that contain an upgrade key like [1] .. [8]
+		// Check rows that contain an upgrade key like [1] .. [9]
 		if idx != -1 && strings.Contains(line, "[") && strings.Contains(line, "Lvl") {
 			// Calculate visible column index of pipe
 			pipePos := renderer.VisibleLen(line[:idx])
@@ -203,6 +204,39 @@ func TestThemedEventFormatters(t *testing.T) {
 		t.Errorf("FormatCombatEvent(Crit) missing elements, got: %s", critStr)
 	}
 
+	// 1c. Double Hit Event
+	doubleEvt := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Goblin",
+			DamageDealt:  30,
+			TargetHP:     25,
+			IsDoubleHit:  true,
+		},
+	}
+	doubleStr := thm.FormatCombatEvent(doubleEvt)
+	if !strings.Contains(doubleStr, "DOUBLE HIT") || !strings.Contains(doubleStr, "30 dmg") {
+		t.Errorf("FormatCombatEvent(DoubleHit) missing elements, got: %s", doubleStr)
+	}
+
+	// 1d. Double Hit + Crit Event
+	doubleCritEvt := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Goblin",
+			DamageDealt:  60,
+			TargetHP:     5,
+			IsDoubleHit:  true,
+			IsCrit:       true,
+		},
+	}
+	doubleCritStr := thm.FormatCombatEvent(doubleCritEvt)
+	if !strings.Contains(doubleCritStr, "DOUBLE") || !strings.Contains(doubleCritStr, "CRIT") || !strings.Contains(doubleCritStr, "60 dmg") {
+		t.Errorf("FormatCombatEvent(DoubleCrit) missing elements, got: %s", doubleCritStr)
+	}
+
 	// 2. Miss Event
 	missEvt := &combat.CombatEvent{
 		Type:    combat.EventMiss,
@@ -211,6 +245,22 @@ func TestThemedEventFormatters(t *testing.T) {
 	missStr := thm.FormatCombatEvent(missEvt)
 	if !strings.Contains(missStr, "Goblin missed!") {
 		t.Errorf("FormatCombatEvent(Miss) mismatch, got: %s", missStr)
+	}
+
+	// 2b. Double Hit Miss Event
+	doubleMissEvt := &combat.CombatEvent{
+		Type:    combat.EventMiss,
+		Message: "Hero missed!",
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Goblin",
+			IsDoubleHit:  true,
+			IsMiss:       true,
+		},
+	}
+	doubleMissStr := thm.FormatCombatEvent(doubleMissEvt)
+	if !strings.Contains(doubleMissStr, "[DOUBLE]") || !strings.Contains(doubleMissStr, "Hero missed!") {
+		t.Errorf("FormatCombatEvent(DoubleMiss) mismatch, got: %s", doubleMissStr)
 	}
 
 	// 3. Victory Event

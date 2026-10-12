@@ -28,6 +28,9 @@ func TestNewPlayer(t *testing.T) {
 	if snap.CritDamage != 0.20 {
 		t.Errorf("Expected initial CritDamage 0.20, got %f", snap.CritDamage)
 	}
+	if snap.DoubleHit != 0.0 {
+		t.Errorf("Expected initial DoubleHit 0.0, got %f", snap.DoubleHit)
+	}
 	if snap.Iron != 0 || snap.Silver != 0 || snap.Gold != 0 || snap.Ticket != 0 {
 		t.Errorf("Expected initial currencies to be 0, got Iron=%d, Silver=%d, Gold=%d, Ticket=%d",
 			snap.Iron, snap.Silver, snap.Gold, snap.Ticket)
@@ -325,7 +328,44 @@ func TestBuyUpgrade(t *testing.T) {
 		t.Errorf("BuyUpgrade(Lifesteal) failed: ok=%v, lifesteal=%f", ok, p.Snapshot().Lifesteal)
 	}
 
-	// 10. Max level cap test
+	// 10. Buy DoubleHit (costs 5 Iron for level 0 -> 1)
+	p.AddIron(5)
+	ok, _ = p.BuyUpgrade(UpgradeDoubleHit)
+	if !ok || math.Abs(p.Snapshot().DoubleHit-0.0015) > 1e-4 {
+		t.Errorf("BuyUpgrade(DoubleHit) failed: ok=%v, double_hit=%f", ok, p.Snapshot().DoubleHit)
+	}
+	if p.upgrades.Get(UpgradeDoubleHit) != 1 {
+		t.Errorf("Expected UpgradeLevels.Get(UpgradeDoubleHit) == 1, got %d", p.upgrades.Get(UpgradeDoubleHit))
+	}
+
+	// 11. Level 99 DoubleHit cap test (must cap at exactly 15%)
+	saveDataDouble := p.SaveData()
+	saveDataDouble.Upgrades.DoubleHit = 98
+	almostMaxPlayer := NewPlayerFromSave(saveDataDouble)
+	almostMaxPlayer.AddIron(100000)
+	almostMaxPlayer.AddSilver(100000)
+	almostMaxPlayer.AddGold(1000)
+	almostMaxPlayer.AddTicket(100)
+
+	ok, _ = almostMaxPlayer.BuyUpgrade(UpgradeDoubleHit)
+	if !ok {
+		t.Fatalf("Expected level 99 purchase to succeed")
+	}
+	snap99 := almostMaxPlayer.Snapshot()
+	if snap99.Upgrades.DoubleHit != 99 {
+		t.Errorf("Expected level 99, got %d", snap99.Upgrades.DoubleHit)
+	}
+	if snap99.DoubleHit != 0.15 {
+		t.Errorf("Expected DoubleHit cap to be exactly 0.15 (15%%), got %f", snap99.DoubleHit)
+	}
+
+	// Trying to buy past 99 fails
+	ok, msg = almostMaxPlayer.BuyUpgrade(UpgradeDoubleHit)
+	if ok || msg != "Upgrade is already at maximum level (99)!" {
+		t.Errorf("Expected max level rejection for DoubleHit, got ok=%v, msg=%s", ok, msg)
+	}
+
+	// 12. Max level cap test for CritChance
 	saveData := p.SaveData()
 	saveData.Upgrades.CritChance = 99
 	maxedPlayer := NewPlayerFromSave(saveData)

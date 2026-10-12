@@ -165,6 +165,64 @@ func TestFormatLogEvent(t *testing.T) {
 	if !strings.Contains(defStr, "DEFEAT: Hero was defeated!") {
 		t.Errorf("Defeat format mismatch: got %q", defStr)
 	}
+
+	// 5. Combat Double Hit
+	doubleEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  35,
+				TargetHP:     20,
+				IsDoubleHit:  true,
+			},
+		},
+	}
+	doubleStr := FormatLogEvent(doubleEvt)
+	if !strings.Contains(doubleStr, "[DOUBLE]") || !strings.Contains(doubleStr, "35 dmg") {
+		t.Errorf("Double hit format mismatch: got %q", doubleStr)
+	}
+
+	// 5b. Combat Double Hit with Crit
+	doubleCritEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  70,
+				TargetHP:     5,
+				IsDoubleHit:  true,
+				IsCrit:       true,
+			},
+		},
+	}
+	doubleCritStr := FormatLogEvent(doubleCritEvt)
+	if !strings.Contains(doubleCritStr, "[DOUBLE]") || !strings.Contains(doubleCritStr, "[CRIT]") || !strings.Contains(doubleCritStr, "70 dmg") {
+		t.Errorf("Double hit crit format mismatch: got %q", doubleCritStr)
+	}
+
+	// 5c. Combat Double Hit Miss
+	doubleMissEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventMiss,
+			Message: "Hero missed!",
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				IsDoubleHit:  true,
+				IsMiss:       true,
+			},
+		},
+	}
+	doubleMissStr := FormatLogEvent(doubleMissEvt)
+	if !strings.Contains(doubleMissStr, "[DOUBLE]") || !strings.Contains(doubleMissStr, "Hero missed!") {
+		t.Errorf("Double hit miss format mismatch: got %q", doubleMissStr)
+	}
 }
 
 func TestPassiveRegen(t *testing.T) {

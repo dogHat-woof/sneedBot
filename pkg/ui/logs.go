@@ -32,7 +32,13 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
 		sb.WriteString(t.CloseBracket)
 		sb.WriteString(" ")
-		if hd.IsCrit {
+		if hd.IsDoubleHit && hd.IsCrit {
+			sb.WriteString(t.DoubleHitBold.Sprint("⚔️ DOUBLE!"))
+			sb.WriteString(" ")
+			sb.WriteString(t.CritHit.Sprint("⚡ CRIT!"))
+		} else if hd.IsDoubleHit {
+			sb.WriteString(t.DoubleHitBold.Sprint("⚔️ DOUBLE HIT!"))
+		} else if hd.IsCrit {
 			sb.WriteString(t.CritHit.Sprint("⚡ CRIT!"))
 		} else {
 			sb.WriteString(t.Hit.Sprint("Hit"))
@@ -53,6 +59,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		return sb.String()
 
 	case combat.EventMiss:
+		if ce.HitData != nil && ce.HitData.IsDoubleHit {
+			return t.MissedHit.Sprintf("💨 [DOUBLE] %s", ce.Message)
+		}
 		return t.MissedHit.Sprintf("💨 %s", ce.Message)
 
 	case combat.EventVictory:

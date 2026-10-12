@@ -4,6 +4,7 @@ package combat
 
 import (
 	"context"
+	"math/rand/v2"
 	"time"
 
 	"sneeder/pkg/enemy"
@@ -77,101 +78,16 @@ func (s *Session) RunBackground(ctx context.Context) {
 				return
 
 			case <-playerTicker.C:
-				// READ: Take fresh point-in-time snapshot of the player state
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-
-				hitCtx := &HitContext{
-					AttackerName: pSnap.Name,
-					TargetName:   eSnap.Name,
-					BaseHit:      pSnap.Hit,
-					Chance:       pSnap.Chance,
-					CritChance:   pSnap.CritChance,
-					CritDamage:   pSnap.CritDamage,
-					LifestealPct: pSnap.Lifesteal,
-				}
-
-				// Execute player attack pipeline
-				for _, handler := range s.PlayerPipeline {
-					handler(hitCtx)
-				}
-
-				// WRITE: Mutate dynamic instances in session
-				if !hitCtx.IsMiss {
-					hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
-					// Player is shared across systems: mutate via thread-safe method
-					if hitCtx.Lifesteal > 0 {
-						s.Player.ModifyHP(hitCtx.Lifesteal)
-					}
-				}
-
-				// Dispatch event
-				if !s.sendEvent(ctx, hitCtx) {
-					return
-				}
-
-				// Check Win Condition
-				if s.Enemy.HP() <= 0 {
-					s.Player.RecordEnemyDefeat(eSnap.ID)
-					s.Player.AddXP(eSnap.XP)
-					if eSnap.Iron > 0 {
-						s.Player.AddIron(eSnap.Iron)
-					}
-					if eSnap.Silver > 0 {
-						s.Player.AddSilver(eSnap.Silver)
-					}
-					if eSnap.Gold > 0 {
-						s.Player.AddGold(eSnap.Gold)
-					}
-					select {
-					case <-ctx.Done():
-					case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
-					}
+				if s.executePlayerAttack(ctx, pSnap, eSnap, false) {
 					return
 				}
 
 			case <-enemyTicker.C:
-				// READ: Take fresh point-in-time snapshots
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-
-				hitCtx := &HitContext{
-					AttackerName: eSnap.Name,
-					TargetName:   pSnap.Name,
-					BaseHit:      eSnap.Hit,
-					Chance:       eSnap.Chance,
-					CritChance:   eSnap.CritChance,
-					CritDamage:   eSnap.CritDamage,
-					LifestealPct: eSnap.Lifesteal,
-				}
-
-				// Execute enemy attack pipeline
-				for _, handler := range s.EnemyPipeline {
-					handler(hitCtx)
-				}
-
-				// WRITE: Apply damage to Player, apply lifesteal to Enemy
-				if !hitCtx.IsMiss {
-					// Mutate player HP using thread-safe method (-damage)
-					newPlayerHP := s.Player.ModifyHP(-hitCtx.DamageDealt)
-					hitCtx.TargetHP = newPlayerHP
-					if hitCtx.Lifesteal > 0 {
-						s.Enemy.ModifyHP(hitCtx.Lifesteal)
-					}
-
-					// Check Loss Condition
-					if newPlayerHP <= 0 {
-						s.Player.RecordPlayerDefeat()
-						select {
-						case <-ctx.Done():
-						case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}:
-						}
-						return
-					}
-				}
-
-				// Dispatch event
-				if !s.sendEvent(ctx, hitCtx) {
+				if s.executeEnemyAttack(ctx, pSnap, eSnap, false) {
 					return
 				}
 			}
@@ -179,10 +95,115 @@ func (s *Session) RunBackground(ctx context.Context) {
 	}()
 }
 
+func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool) bool {
+	hitCtx := &HitContext{
+		AttackerName: pSnap.Name,
+		TargetName:   eSnap.Name,
+		BaseHit:      pSnap.Hit,
+		Chance:       pSnap.Chance,
+		CritChance:   pSnap.CritChance,
+		CritDamage:   pSnap.CritDamage,
+		LifestealPct: pSnap.Lifesteal,
+		DoubleHit:    pSnap.DoubleHit,
+		IsDoubleHit:  isDouble,
+	}
+
+	for _, handler := range s.PlayerPipeline {
+		handler(hitCtx)
+	}
+
+	if !hitCtx.IsMiss {
+		hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
+		if hitCtx.Lifesteal > 0 {
+			s.Player.ModifyHP(hitCtx.Lifesteal)
+		}
+	}
+
+	if !s.sendEvent(ctx, hitCtx) {
+		return true
+	}
+
+	if s.Enemy.HP() <= 0 {
+		s.Player.RecordEnemyDefeat(eSnap.ID)
+		s.Player.AddXP(eSnap.XP)
+		if eSnap.Iron > 0 {
+			s.Player.AddIron(eSnap.Iron)
+		}
+		if eSnap.Silver > 0 {
+			s.Player.AddSilver(eSnap.Silver)
+		}
+		if eSnap.Gold > 0 {
+			s.Player.AddGold(eSnap.Gold)
+		}
+		select {
+		case <-ctx.Done():
+		case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
+		}
+		return true
+	}
+
+	// Double hit triggers only on a successful landed hit (primary attack) while enemy is still alive
+	if !isDouble && !hitCtx.IsMiss && pSnap.DoubleHit > 0 && rand.Float64() < pSnap.DoubleHit {
+		return s.executePlayerAttack(ctx, pSnap, eSnap, true)
+	}
+
+	return false
+}
+
+func (s *Session) executeEnemyAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool) bool {
+	hitCtx := &HitContext{
+		AttackerName: eSnap.Name,
+		TargetName:   pSnap.Name,
+		BaseHit:      eSnap.Hit,
+		Chance:       eSnap.Chance,
+		CritChance:   eSnap.CritChance,
+		CritDamage:   eSnap.CritDamage,
+		LifestealPct: eSnap.Lifesteal,
+		DoubleHit:    eSnap.DoubleHit,
+		IsDoubleHit:  isDouble,
+	}
+
+	for _, handler := range s.EnemyPipeline {
+		handler(hitCtx)
+	}
+
+	var defeated bool
+	if !hitCtx.IsMiss {
+		newPlayerHP := s.Player.ModifyHP(-hitCtx.DamageDealt)
+		hitCtx.TargetHP = newPlayerHP
+		if hitCtx.Lifesteal > 0 {
+			s.Enemy.ModifyHP(hitCtx.Lifesteal)
+		}
+		if newPlayerHP <= 0 {
+			defeated = true
+		}
+	}
+
+	if !s.sendEvent(ctx, hitCtx) {
+		return true
+	}
+
+	if defeated {
+		s.Player.RecordPlayerDefeat()
+		select {
+		case <-ctx.Done():
+		case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}:
+		}
+		return true
+	}
+
+	// Double hit triggers only on a successful landed hit (primary attack) while player is still alive
+	if !isDouble && !hitCtx.IsMiss && eSnap.DoubleHit > 0 && rand.Float64() < eSnap.DoubleHit {
+		return s.executeEnemyAttack(ctx, pSnap, eSnap, true)
+	}
+
+	return false
+}
+
 func (s *Session) sendEvent(ctx context.Context, hitCtx *HitContext) bool {
 	var evt CombatEvent
 	if hitCtx.IsMiss {
-		evt = CombatEvent{Type: EventMiss, Message: hitCtx.AttackerName + " missed!"}
+		evt = CombatEvent{Type: EventMiss, Message: hitCtx.AttackerName + " missed!", HitData: hitCtx}
 	} else {
 		evt = CombatEvent{Type: EventHit, HitData: hitCtx}
 	}

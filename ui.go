@@ -418,8 +418,10 @@ func (nf *Sneed) renderUpgradesMenu() {
 			upgradeType = player.UpgradeAutoHealer
 		case "8":
 			upgradeType = player.UpgradeLifesteal
+		case "9":
+			upgradeType = player.UpgradeDoubleHit
 		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-8 or [B]ack.")
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-9 or [B]ack.")
 			return false
 		}
 

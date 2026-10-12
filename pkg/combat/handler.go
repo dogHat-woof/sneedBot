@@ -18,8 +18,10 @@ type HitContext struct {
 	CritChance   float64
 	CritDamage   float64
 	LifestealPct float64
+	DoubleHit    float64
 	IsMiss       bool
 	IsCrit       bool
+	IsDoubleHit  bool
 
 	// Modifiers/Effects populated by handlers
 	DamageDealt int64

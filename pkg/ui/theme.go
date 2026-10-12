@@ -72,6 +72,7 @@ type Theme struct {
 	CritChance *color.Color
 	CritDamage *color.Color
 	LifeSteal  *color.Color
+	DoubleHit  *color.Color
 	XP         *color.Color
 	Silver     *color.Color
 	Loot       *color.Color
@@ -92,6 +93,7 @@ type Theme struct {
 	CritChanceBold *color.Color
 	CritDamageBold *color.Color
 	LifeStealBold  *color.Color
+	DoubleHitBold  *color.Color
 	XPBold         *color.Color
 	SilverBold     *color.Color
 	LootBold       *color.Color
@@ -314,6 +316,8 @@ func setThemes(name string, p Palette) *Theme {
 		CritDamageBold: getColor(p.LightOrange).Add(color.Bold),
 		LifeSteal:      getColor(p.Lavender),
 		LifeStealBold:  getColor(p.Lavender).Add(color.Bold),
+		DoubleHit:      getColor(p.Orange),
+		DoubleHitBold:  getColor(p.Orange).Add(color.Bold),
 		// explore stats
 		XP:         getColor(p.White),
 		XPBold:     getColor(p.White).Add(color.Bold),

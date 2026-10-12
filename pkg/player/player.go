@@ -30,6 +30,7 @@ type CombatStats struct {
 	CritChance  float64       `json:"crit_chance"`
 	CritDamage  float64       `json:"crit_damage"`
 	Lifesteal     float64       `json:"lifesteal"`
+	DoubleHit     float64       `json:"double_hit"`
 	ReviveDelay   time.Duration `json:"revive_delay"`
 	RegenInterval time.Duration `json:"regen_interval"`
 	RegenRate     float64       `json:"regen_rate"`
@@ -70,6 +71,8 @@ const (
 	UpgradeAutoHealer
 	// UpgradeLifesteal increases the percentage of damage healed on hit.
 	UpgradeLifesteal
+	// UpgradeDoubleHit increases the chance for an attack to strike twice.
+	UpgradeDoubleHit
 )
 
 // MaxUpgradeLevel defines the highest level achievable for any upgrade.
@@ -85,6 +88,7 @@ type UpgradeLevels struct {
 	CritDamage int `json:"crit_damage"`
 	AutoHealer int `json:"auto_healer"`
 	Lifesteal  int `json:"lifesteal"`
+	DoubleHit  int `json:"double_hit"`
 }
 
 // Get returns the current level of a specified upgrade type.
@@ -106,6 +110,8 @@ func (u UpgradeLevels) Get(t UpgradeType) int {
 		return u.AutoHealer
 	case UpgradeLifesteal:
 		return u.Lifesteal
+	case UpgradeDoubleHit:
+		return u.DoubleHit
 	default:
 		return 0
 	}
@@ -252,6 +258,7 @@ func NewPlayer(name string) *Player {
 			CritChance:  0.0,
 			CritDamage:  0.20,
 			Lifesteal:     0.0,
+			DoubleHit:     0.0,
 			ReviveDelay:   60 * time.Second,
 			RegenInterval: 60 * time.Second,
 			RegenRate:     0.01,
@@ -295,6 +302,15 @@ func NewPlayerFromSave(data SaveData) *Player {
 	}
 	if stats.CritDamage <= 0 {
 		stats.CritDamage = 0.20
+	}
+	if stats.DoubleHit < 0 {
+		stats.DoubleHit = 0.0
+	}
+	if stats.DoubleHit > 0.15 && data.Upgrades.DoubleHit <= MaxUpgradeLevel {
+		stats.DoubleHit = 0.15
+	}
+	if stats.DoubleHit == 0 && data.Upgrades.DoubleHit > 0 {
+		stats.DoubleHit = math.Round((float64(data.Upgrades.DoubleHit)*0.15/float64(MaxUpgradeLevel))*10000) / 10000
 	}
 	if stats.ReviveDelay <= 0 || (stats.ReviveDelay == 10*time.Second && data.Upgrades.AutoHealer == 0) {
 		stats.ReviveDelay = 60 * time.Second
@@ -712,6 +728,14 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 		}
 		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
 		return true, fmt.Sprintf("Lifesteal upgraded to Level %d! (%.1f%%)", p.upgrades.Lifesteal, p.stats.Lifesteal*100)
+
+	case UpgradeDoubleHit:
+		p.upgrades.DoubleHit++
+		p.stats.DoubleHit = math.Round((float64(p.upgrades.DoubleHit)*0.15/float64(MaxUpgradeLevel))*10000) / 10000
+		if p.stats.DoubleHit > 0.15 {
+			p.stats.DoubleHit = 0.15
+		}
+		return true, fmt.Sprintf("Double Hit upgraded to Level %d! (%.1f%%)", p.upgrades.DoubleHit, p.stats.DoubleHit*100)
 
 	default:
 		return false, "Unknown upgrade type"

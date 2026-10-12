@@ -29,6 +29,7 @@ type BaseStats struct {
 	CritChance float64       `json:"crit_chance,omitempty"`
 	CritDamage float64       `json:"crit_damage,omitempty"`
 	Lifesteal  float64       `json:"lifesteal,omitempty"`
+	DoubleHit  float64       `json:"double_hit,omitempty"`
 	Interval   time.Duration `json:"interval"`
 	Weight     int           `json:"weight,omitempty"`
 }
@@ -86,6 +87,7 @@ type Snapshot struct {
 	CritChance float64
 	CritDamage float64
 	Lifesteal  float64
+	DoubleHit  float64
 	Interval   time.Duration
 	XP         float64
 	Iron       int64
@@ -108,6 +110,7 @@ func (ei *Instance) Snapshot() Snapshot {
 		CritChance: ei.CritChance,
 		CritDamage: ei.CritDamage,
 		Lifesteal:  ei.Lifesteal,
+		DoubleHit:  ei.DoubleHit,
 		Interval:   ei.Interval,
 		XP:         ei.XP,
 		Iron:       ei.Iron,

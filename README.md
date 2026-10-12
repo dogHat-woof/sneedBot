@@ -23,6 +23,7 @@
 - **Realistic Pacing & Early-Game Tension**: Characters start with a realistic 100 HP, 15 Hit, and a methodical 5.00s attack interval, allowing combat logs to trickle in at a deliberate, readable pace.
 - **Dynamic Zone Monster Pooling**: Monsters are dynamically selected each encounter from the enemy pool of the player's active zone, supporting monsters belonging to multiple zones.
 - **Lifesteal Abilities (Player & Monsters)**: Dynamic lifesteal enables both the player and specific monsters (e.g. Shadow Bat 25%, Sprout Treant 10%, Arena Champion 15%) to siphon health on landed attacks.
+- **Double Hit Ability (Player & Monsters)**: Roll double strikes on successful landed attacks to immediately deliver a second independent attack roll within the same combat interval. Scaled via permanent upgrades (capped at 15.0% at Level 99) and featured on monsters (e.g. Dire Wolf 10%, Gladiator 10%, Arena Champion 15%). Visualized in logs with themed `⚔️ DOUBLE!` highlights.
 - **Auto-Healer Recovery & Passive Regen**: On defeat, combat pauses while awaiting the Auto-Healer to revive the character before starting the next encounter. The Auto-Healer also passively restores health during combat.
 - **Critical Strike System**: Roll critical hits based on `CritChance` and deal amplified damage scaled by `CritDamage`. Visualized in logs with themed `⚡ CRIT!` highlights.
 - **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, and lifesteal.
@@ -73,6 +74,7 @@ Enter the dedicated **Upgrades Menu** (`[U]`) from the main menu to spend resour
 | **6** | **Crit Damage** | `+20%` | `+1.0%` Critical Bonus Damage | Lvl 99 |
 | **7** | **Auto-Healer** | `60s int / 1.0% heal` | `-500ms` Interval, `+0.1%` Heal | Lvl 99 |
 | **8** | **Lifesteal** | `0.0%` | `+1.0%` Lifesteal Rate | Lvl 99 |
+| **9** | **Double Hit** | `0.0%` | `+0.15%` Double Hit Chance | Lvl 99 (15.0% cap) |
 
 #### Tiered Companion Cost Curve
 Costs scale organically across 5 idle progression tiers:
@@ -83,7 +85,7 @@ Costs scale organically across 5 idle progression tiers:
 - **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
 
 ### 🖥️ Custom Terminal UI & Renderer
-- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`8` for upgrades, `L` for logs, `S` for stats, `U` for upgrades, `Z` for zones, `Q`/`B` to navigate back, `Esc`).
+- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `S` for stats, `U` for upgrades, `Z` for zones, `Q`/`B` to navigate back, `Esc`).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
   - Dynamically packs character stats and resource badges into balanced rows.
@@ -178,7 +180,7 @@ make build-all
 | | `Z` | Open World Zones Menu |
 | | `S` | Open Statistics & Bestiary Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
-| **Upgrades Menu** | `1` - `8` | Purchase corresponding stat upgrade |
+| **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Zones Menu** | `1` - `N` | Travel to unlocked zone |
 | | `B` / `Q` / `Esc` | Return to Game Home |

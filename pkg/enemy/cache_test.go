@@ -55,6 +55,9 @@ func TestLoadFromFS(t *testing.T) {
 	if gladiator.CritDamage != 0.50 {
 		t.Errorf("Expected gladiator crit_damage 0.50, got %f", gladiator.CritDamage)
 	}
+	if gladiator.DoubleHit != 0.10 {
+		t.Errorf("Expected gladiator double_hit 0.10, got %f", gladiator.DoubleHit)
+	}
 
 	// Non-existent enemy
 	_, ok = cache.Get("non_existent_monster")
@@ -114,8 +117,9 @@ func TestEnemyInstance(t *testing.T) {
 		MaxHP:  50,
 		Hit:    5,
 		Chance: 0.8,
-		XP:     15,
-		Silver: 2,
+		XP:        15,
+		Silver:    2,
+		DoubleHit: 0.15,
 	}
 
 	inst := tmpl.NewInstance()
@@ -124,7 +128,7 @@ func TestEnemyInstance(t *testing.T) {
 	}
 
 	snap := inst.Snapshot()
-	if snap.Name != "Green Slime" || snap.MaxHP != 50 || snap.Silver != 2 {
+	if snap.Name != "Green Slime" || snap.MaxHP != 50 || snap.Silver != 2 || snap.DoubleHit != 0.15 {
 		t.Errorf("Snapshot mismatch: %+v", snap)
 	}
 
