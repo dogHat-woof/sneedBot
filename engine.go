@@ -55,7 +55,7 @@ func (nf *Sneed) createPlayer(name string) {
 	nf.Player = player.NewPlayer(name)
 }
 
-func startGame(debugMode bool) (*Sneed, func()) {
+func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 	// Resolve Base Path
 	basePath := os.Getenv("SNEEDBOT")
 	if basePath == "" {
@@ -89,7 +89,7 @@ func startGame(debugMode bool) (*Sneed, func()) {
 	// Init Renderer
 	nf.Renderer = renderer.NewTerminalRenderer()
 	// Init Theme
-	nf.Theme = ui.NewTheme("pastel")
+	nf.Theme = ui.NewTheme(themeName)
 	// Init Save Manager
 	nf.Save = save.NewManager(filepath.Join(basePath, "saves"))
 
@@ -103,8 +103,9 @@ func startGame(debugMode bool) (*Sneed, func()) {
 
 var (
 	Version     = "dev"
-	versionFlag = flag.Bool("version", false, "Print version and exit.")    // version flag
-	debugFlag   = flag.Bool("debug", false, "Enable debug logging to file") // debug logging flag
+	versionFlag = flag.Bool("version", false, "Print version and exit.")                                       // version flag
+	debugFlag   = flag.Bool("debug", false, "Enable debug logging to file")                                   // debug logging flag
+	themeFlag   = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")     // UI color theme flag
 )
 
 func main() {
@@ -117,7 +118,7 @@ func main() {
 	fmt.Println("sneedBot initializing...")
 	// Start Game
 
-	nf, cleanupLog := startGame(*debugFlag)
+	nf, cleanupLog := startGame(*debugFlag, *themeFlag)
 	defer cleanupLog()
 	defer nf.stopGame()
 

@@ -16,18 +16,85 @@ import (
 )
 
 func TestNewTheme(t *testing.T) {
-	themes := []string{"pastel", "neon", "unknown_falls_back_to_pastel"}
+	testCases := []struct {
+		input    string
+		expected string
+	}{
+		{"pastel", "pastel"},
+		{"PASTEL", "pastel"},
+		{"neon", "neon"},
+		{"NEON", "neon"},
+		{"catppuccin", "catppuccin"},
+		{"mocha", "catppuccin"},
+		{"catppuccin-mocha", "catppuccin"},
+		{"tokyonight", "tokyonight"},
+		{"tokyo-night", "tokyonight"},
+		{"tokyo", "tokyonight"},
+		{"unknown_falls_back_to_pastel", "pastel"},
+	}
 
-	for _, name := range themes {
-		thm := NewTheme(name)
+	for _, tc := range testCases {
+		thm := NewTheme(tc.input)
 		if thm == nil {
-			t.Fatalf("NewTheme(%q) returned nil", name)
+			t.Fatalf("NewTheme(%q) returned nil", tc.input)
 		}
-		if thm.Blue == nil || thm.Red == nil || thm.Green == nil {
-			t.Errorf("Theme %q has uninitialized primary colors", name)
+		if thm.Name != tc.expected {
+			t.Errorf("NewTheme(%q).Name = %q, expected %q", tc.input, thm.Name, tc.expected)
 		}
-		if thm.OpenBracket == "" || thm.CloseBracket == "" {
-			t.Errorf("Theme %q has empty bracket tokens", name)
+		if thm.Blue == nil || thm.Red == nil || thm.Green == nil || thm.Purple == nil || thm.Yellow == nil {
+			t.Errorf("Theme %q has uninitialized primary colors", tc.input)
+		}
+		if thm.Highlight == nil || thm.XPBar == nil || thm.HPBar == nil {
+			t.Errorf("Theme %q has uninitialized menu colors", tc.input)
+		}
+		if thm.OpenBracket == "" || thm.CloseBracket == "" || thm.Pipe == "" || thm.Colon == "" || thm.Tilde == "" {
+			t.Errorf("Theme %q has empty bracket/symbol tokens", tc.input)
+		}
+	}
+}
+
+func TestAvailableThemesAndCycling(t *testing.T) {
+	themes := AvailableThemes()
+	if len(themes) != 4 {
+		t.Fatalf("Expected 4 themes, got %d", len(themes))
+	}
+	expectedThemes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
+	for i, exp := range expectedThemes {
+		if themes[i] != exp {
+			t.Errorf("AvailableThemes[%d] = %q, expected %q", i, themes[i], exp)
+		}
+	}
+
+	// Test NextTheme cycling
+	if NextTheme("pastel") != "neon" {
+		t.Errorf("NextTheme(pastel) expected neon, got %s", NextTheme("pastel"))
+	}
+	if NextTheme("neon") != "catppuccin" {
+		t.Errorf("NextTheme(neon) expected catppuccin, got %s", NextTheme("neon"))
+	}
+	if NextTheme("catppuccin") != "tokyonight" {
+		t.Errorf("NextTheme(catppuccin) expected tokyonight, got %s", NextTheme("catppuccin"))
+	}
+	if NextTheme("tokyonight") != "pastel" {
+		t.Errorf("NextTheme(tokyonight) expected pastel, got %s", NextTheme("tokyonight"))
+	}
+	if NextTheme("unknown") != "neon" {
+		t.Errorf("NextTheme(unknown) expected neon, got %s", NextTheme("unknown"))
+	}
+
+	// Test Display Names & Descriptions
+	for _, name := range themes {
+		disp := ThemeDisplayName(name)
+		if disp == "" {
+			t.Errorf("ThemeDisplayName(%q) is empty", name)
+		}
+		desc := ThemeDescription(name)
+		if desc == "" {
+			t.Errorf("ThemeDescription(%q) is empty", name)
+		}
+		swatch := ThemeSwatch(name)
+		if !strings.Contains(swatch, "■") {
+			t.Errorf("ThemeSwatch(%q) missing swatch block", name)
 		}
 	}
 }
@@ -67,7 +134,7 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
-	if !strings.Contains(homeMenu, "Logs") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Stats") || !strings.Contains(homeMenu, "Quit") {
+	if !strings.Contains(homeMenu, "Logs") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Stats") || !strings.Contains(homeMenu, "Themes") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
 	}
 	if !strings.Contains(homeMenu, "Whispering Grasslands") {
@@ -580,6 +647,61 @@ func TestFormatCovertTopMenu(t *testing.T) {
 	linesFull := strings.Split(strings.TrimRight(frame, "\n"), "\n")
 	if len(linesShort) >= len(linesFull) {
 		t.Errorf("Short terminal height should render fewer lines: got %d vs %d", len(linesShort), len(linesFull))
+	}
+}
+
+func TestFormatThemeMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{
+			Name: "Hero",
+		},
+		CombatStats: player.CombatStats{
+			Level: 10,
+			HP:    150,
+			MaxHP: 150,
+		},
+	}
+
+	// Test with player snapshot
+	frame := thm.FormatThemeMenu("v1.0.0", 80, "Theme switched!", "catppuccin", snap)
+	if !strings.Contains(frame, "Color Themes") {
+		t.Errorf("FormatThemeMenu missing header")
+	}
+	if !strings.Contains(frame, "Pastel") || !strings.Contains(frame, "Neon") || !strings.Contains(frame, "Catppuccin") || !strings.Contains(frame, "Tokyo Night") {
+		t.Errorf("FormatThemeMenu missing theme options")
+	}
+	if !strings.Contains(frame, "ACTIVE") {
+		t.Errorf("FormatThemeMenu missing active theme indicator")
+	}
+	if !strings.Contains(frame, "Theme switched!") {
+		t.Errorf("FormatThemeMenu missing status message")
+	}
+	if !strings.Contains(frame, "Lvl 10") {
+		t.Errorf("FormatThemeMenu missing player summary")
+	}
+	if !strings.Contains(frame, "Select") || !strings.Contains(frame, "Cycle") || !strings.Contains(frame, "Back") {
+		t.Errorf("FormatThemeMenu missing menu controls")
+	}
+
+	// Test without player snapshot (e.g. from title/main menu before character loaded)
+	emptySnap := player.Snapshot{}
+	frameEmpty := thm.FormatThemeMenu("v1.0.0", 80, "", "tokyonight", emptySnap)
+	if !strings.Contains(frameEmpty, "Color Themes") {
+		t.Errorf("FormatThemeMenu missing header when player is empty")
+	}
+	if strings.Contains(frameEmpty, "Lvl") {
+		t.Errorf("FormatThemeMenu should not show player summary when player is empty")
+	}
+
+	// Test narrow terminal width (60) and wide terminal width (120)
+	frameNarrow := thm.FormatThemeMenu("v1.0.0", 60, "", "neon", snap)
+	if !strings.Contains(frameNarrow, "Neon") {
+		t.Errorf("FormatThemeMenu narrow width missing content")
+	}
+	frameWide := thm.FormatThemeMenu("v1.0.0", 120, "", "neon", snap)
+	if !strings.Contains(frameWide, "Neon") {
+		t.Errorf("FormatThemeMenu wide width missing content")
 	}
 }
 

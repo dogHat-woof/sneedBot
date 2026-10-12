@@ -13,6 +13,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/ui"
 	"sneeder/pkg/zone"
 )
 
@@ -176,9 +177,16 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
+			if strings.EqualFold(choice, "c") || choice == "\t" {
+				next := ui.NextTheme(nf.Theme.Name)
+				nf.Theme = ui.NewTheme(next)
+				statusMsg = nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next))
+				return false
+			}
+
 			idInput, err := strconv.Atoi(choice)
 			if err != nil || idInput < 1 || idInput > 3 {
-				statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, or [Q]uit.")
+				statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, [C]ycle theme, or [Q]uit.")
 				return false
 			}
 
@@ -196,6 +204,9 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					return false
 				}
 
+				if loadedPlayer.GetTheme() != "" {
+					nf.Theme = ui.NewTheme(loadedPlayer.GetTheme())
+				}
 				nf.Player = loadedPlayer
 				nf.gameManagerStart(idInput)
 				nf.renderGameHome()
@@ -268,6 +279,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			// 1. Create player in-memory
 			nf.createPlayer(name)
+			nf.Player.SetTheme(nf.Theme.Name)
 
 			// 2. Perform initial save to the chosen pendingSlot
 			if err := nf.Save.SaveAtomic(pendingSlot, nf.Player); err != nil {
@@ -369,6 +381,10 @@ func (nf *Sneed) renderGameHome() {
 		}
 		if strings.EqualFold(choice, "s") {
 			nf.renderStatsMenu()
+			return false
+		}
+		if strings.EqualFold(choice, "c") {
+			nf.renderThemeMenu()
 			return false
 		}
 		if strings.EqualFold(choice, "t") {
@@ -675,5 +691,66 @@ func (nf *Sneed) renderCovertTopMenu() {
 
 		return false
 	}, 150*time.Millisecond) // Refresh every 150ms for live combat ticks
+}
+
+// =====================================================================
+// THEMES MENU
+// =====================================================================
+
+func (nf *Sneed) renderThemeMenu() {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		var snap player.Snapshot
+		if nf.Player != nil {
+			snap = nf.Player.Snapshot()
+		}
+		frame := nf.Theme.FormatThemeMenu(Version, termWidth, statusMsg, nf.Theme.Name, snap)
+		nf.Renderer.RenderFrame(frame)
+		statusMsg = ""
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
+			return true // Return to Game Home
+		}
+
+		// Cycle theme hotkey
+		if strings.EqualFold(choice, "c") || choice == "\t" {
+			next := ui.NextTheme(nf.Theme.Name)
+			nf.Theme = ui.NewTheme(next)
+			if nf.Player != nil {
+				nf.Player.SetTheme(next)
+			}
+			statusMsg = nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next))
+			return false
+		}
+
+		// Direct 1-4 selection
+		var targetTheme string
+		switch choice {
+		case "1":
+			targetTheme = "pastel"
+		case "2":
+			targetTheme = "neon"
+		case "3":
+			targetTheme = "catppuccin"
+		case "4":
+			targetTheme = "tokyonight"
+		default:
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, or [B]ack.")
+			return false
+		}
+
+		nf.Theme = ui.NewTheme(targetTheme)
+		if nf.Player != nil {
+			nf.Player.SetTheme(targetTheme)
+		}
+		statusMsg = nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme))
+		return false
+	}, 0)
 }
 

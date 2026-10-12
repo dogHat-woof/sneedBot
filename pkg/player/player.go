@@ -17,6 +17,7 @@ type BaseStats struct {
 	Name         string        `json:"name"`
 	BaseInterval time.Duration `json:"base_interval"`
 	CurrentZone  zone.ID       `json:"current_zone"`
+	Theme        string        `json:"theme,omitempty"`
 }
 
 // CombatStats holds dynamic combat attributes
@@ -442,6 +443,20 @@ func (p *Player) SetZone(zID zone.ID) (bool, string) {
 
 	p.base.CurrentZone = zID
 	return true, "Traveled to " + info.Name + "!"
+}
+
+// GetTheme safely retrieves the player's persisted theme preference
+func (p *Player) GetTheme() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.base.Theme
+}
+
+// SetTheme safely updates the player's persisted theme preference
+func (p *Player) SetTheme(theme string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.base.Theme = theme
 }
 
 // ModifyHP safely adjusts health and returns the updated HP

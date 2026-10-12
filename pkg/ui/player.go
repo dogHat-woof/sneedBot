@@ -13,8 +13,8 @@ import (
 
 // FormatCharacterSelectionMenu returns a formatted string block of the character selection menu
 func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, version string, termWidth int, statusMsg string) string {
-	labels := []string{"Play", "Delete", "Quit"}
-	keys := []string{"#", "D", "Q"}
+	labels := []string{"Play", "Delete", "Theme", "Quit"}
+	keys := []string{"#", "D", "C", "Q"}
 
 	var sb LineBuilder
 

@@ -91,7 +91,11 @@ Costs scale organically across 5 idle progression tiers:
   - Dynamically packs character stats and resource badges into balanced rows.
   - Automatically wraps badges onto additional centered lines in narrow terminals (e.g. 80-column or split panes) without cutting off text.
   - Reusable across **Game Home**, **Upgrades Menu**, and the **Log Viewer**.
-- **Themed Color Palettes**: Handcrafted Pastel and Neon palettes powered by `fatih/color` and `mattn/go-runewidth` for robust wide/CJK character support.
+- **Themed Color Palettes & Live Switcher**:
+  - Four distinct 21-color palettes: **Pastel** (soft, gentle candy tones), **Neon** (vibrant high-voltage electric cyberpunk), **Catppuccin** (soothing pastel-mocha night-owl palette), and **Tokyo Night** (cyberpunk Tokyo neon nocturne).
+  - Dedicated interactive **Color Themes Menu** (`[C]`) with real-time color swatch preview bars and immediate visual palette application.
+  - Hotkey cycling via `C` / `Tab` across title and theme screens.
+  - Per-character save persistence and CLI flag configurability (`-theme <name>`).
 - **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
 
 ### 💾 Safe Atomic Persistence & Tamper Protection
@@ -142,8 +146,13 @@ sneedBot/
 # Build binary for current operating system (output: bin/sneedBot)
 make build
 
-# Run the game
+# Run the game (default pastel theme)
 ./bin/sneedBot
+
+# Run with custom theme (pastel, neon, catppuccin, tokyonight)
+./bin/sneedBot -theme catppuccin
+./bin/sneedBot -theme tokyonight
+./bin/sneedBot -theme neon
 
 # Run with debug logging enabled
 ./bin/sneedBot -debug
@@ -174,12 +183,17 @@ make build-all
 |--------|-----|--------|
 | **Character Select** | `1` - `3` | Select or create character slot |
 | | `D` | Delete a save slot |
+| | `C` / `Tab` | Cycle UI color theme |
 | | `Q` | Quit game |
 | **Game Home** | `L` | Open Live Combat Log Viewer |
 | | `U` | Open Permanent Upgrades Menu |
 | | `Z` | Open World Zones Menu |
 | | `S` | Open Statistics & Bestiary Menu |
+| | `C` | Open Color Themes Menu |
 | | `Q` / `Esc` | Save and return to Character Select |
+| **Color Themes Menu** | `1` - `4` | Select corresponding color theme |
+| | `C` / `Tab` | Cycle to next theme |
+| | `B` / `Q` / `Esc` | Return to Game Home |
 | **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
 | | `B` / `Q` / `Esc` | Return to Game Home |
 | **Zones Menu** | `1` - `N` | Travel to unlocked zone |

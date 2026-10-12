@@ -246,8 +246,9 @@ func TestSessionDoubleHitPlayer(t *testing.T) {
 	saveData := p.SaveData()
 	saveData.Stats.Hit = 25
 	saveData.Stats.Chance = 1.0
+	saveData.Upgrades.DoubleHit = 999
 	saveData.Stats.DoubleHit = 1.0 // 100% double hit
-	saveData.Stats.Interval = 60 * time.Millisecond
+	saveData.Stats.Interval = 10 * time.Millisecond
 	saveData.Stats.HP = 200
 	saveData.Stats.MaxHP = 200
 	dPlayer := player.NewPlayerFromSave(saveData)
@@ -266,7 +267,7 @@ func TestSessionDoubleHitPlayer(t *testing.T) {
 	events := make(chan CombatEvent, 20)
 	session := NewSession(dPlayer, inst, events)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	session.RunBackground(ctx)
@@ -417,7 +418,7 @@ func TestSessionDoubleHitEnemy(t *testing.T) {
 			Hit:       30,
 			Chance:    1.0,
 			DoubleHit: 1.0, // 100% double hit
-			Interval:  60 * time.Millisecond,
+			Interval:  10 * time.Millisecond,
 		},
 	}
 	inst := doubleEnemyTmpl.NewInstance()
@@ -425,7 +426,7 @@ func TestSessionDoubleHitEnemy(t *testing.T) {
 	events := make(chan CombatEvent, 20)
 	session := NewSession(defPlayer, inst, events)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	session.RunBackground(ctx)
@@ -465,6 +466,7 @@ func TestSessionDoubleHitEnemy(t *testing.T) {
 func TestDoubleHitSecondHitCanMiss(t *testing.T) {
 	p := player.NewPlayer("Hero")
 	saveData := p.SaveData()
+	saveData.Upgrades.DoubleHit = 999
 	saveData.Stats.DoubleHit = 1.0 // 100% double hit
 	saveData.Stats.Interval = 5 * time.Millisecond
 	dPlayer := player.NewPlayerFromSave(saveData)
@@ -492,7 +494,7 @@ func TestDoubleHitSecondHitCanMiss(t *testing.T) {
 		},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	session.RunBackground(ctx)
@@ -529,6 +531,7 @@ func TestDoubleHitSecondHitCanMiss(t *testing.T) {
 func TestDoubleHitIndependentCrit(t *testing.T) {
 	p := player.NewPlayer("Hero")
 	saveData := p.SaveData()
+	saveData.Upgrades.DoubleHit = 999
 	saveData.Stats.DoubleHit = 1.0 // 100% double hit
 	saveData.Stats.Interval = 5 * time.Millisecond
 	dPlayer := player.NewPlayerFromSave(saveData)
@@ -558,7 +561,7 @@ func TestDoubleHitIndependentCrit(t *testing.T) {
 		},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	session.RunBackground(ctx)

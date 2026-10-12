@@ -524,3 +524,35 @@ func TestSessionStats(t *testing.T) {
 	}
 }
 
+func TestPlayerTheme(t *testing.T) {
+	p := NewPlayer("Themer")
+
+	// Default theme is empty string
+	if p.GetTheme() != "" {
+		t.Errorf("Expected initial theme to be empty, got %q", p.GetTheme())
+	}
+
+	// Set theme
+	p.SetTheme("tokyonight")
+	if p.GetTheme() != "tokyonight" {
+		t.Errorf("Expected theme to be tokyonight, got %q", p.GetTheme())
+	}
+
+	// Verify Snapshot carries Theme
+	snap := p.Snapshot()
+	if snap.Theme != "tokyonight" {
+		t.Errorf("Snapshot did not reflect theme: %q", snap.Theme)
+	}
+
+	// Verify SaveData carries Theme and restores properly
+	saveData := p.SaveData()
+	if saveData.Base.Theme != "tokyonight" {
+		t.Errorf("SaveData did not reflect theme: %q", saveData.Base.Theme)
+	}
+
+	p2 := NewPlayerFromSave(saveData)
+	if p2.GetTheme() != "tokyonight" {
+		t.Errorf("Restored player did not have theme: %q", p2.GetTheme())
+	}
+}
+
