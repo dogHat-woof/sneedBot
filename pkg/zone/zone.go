@@ -13,19 +13,31 @@ type ID int
 const (
 	// Unknown represents an uninitialized or unrecognized zone.
 	Unknown ID = iota
-	// Arena represents the Gladiator Arena combat zone.
-	Arena
-	// Grasslands represents the Whispering Grasslands starting zone.
+	// ProsperingGrounds represents the Prospering Grounds starting zone.
+	ProsperingGrounds
+	// Grasslands represents the Whispering Grasslands zone.
 	Grasslands
-	// Dungeon represents the Sunken Dungeon subterranean zone.
-	Dungeon
 	// Forest represents the Dark Forest wilderness zone.
 	Forest
+	// Dungeon represents the Sunken Dungeon subterranean zone.
+	Dungeon
+	// Arena represents the Gladiator Arena combat zone.
+	Arena
+	// CosmosCanyon represents the Cosmos Canyon celestial canyon zone.
+	CosmosCanyon
+	// PolarDesert represents the Polar Desert sub-zero wasteland zone.
+	PolarDesert
+	// CoralJungle represents the Coral Jungle sunken oceanic zone.
+	CoralJungle
+	// SusurrousCave represents the Susurrous Cave arcane cavern zone.
+	SusurrousCave
 )
 
 // String implementation provides human-readable output and JSON serialization support
 func (z ID) String() string {
 	switch z {
+	case ProsperingGrounds:
+		return "ProsperingGrounds"
 	case Arena:
 		return "Arena"
 	case Grasslands:
@@ -34,21 +46,53 @@ func (z ID) String() string {
 		return "Dungeon"
 	case Forest:
 		return "Forest"
+	case CosmosCanyon:
+		return "CosmosCanyon"
+	case PolarDesert:
+		return "PolarDesert"
+	case CoralJungle:
+		return "CoralJungle"
+	case SusurrousCave:
+		return "SusurrousCave"
 	default:
 		return "Unknown"
 	}
 }
 
-// MarshalJSON serializes the zone ID as a lowercase string
+// MarshalJSON serializes the zone ID as a lowercase snake_case string
 func (z ID) MarshalJSON() ([]byte, error) {
-	return []byte(fmt.Sprintf("%q", strings.ToLower(z.String()))), nil
+	switch z {
+	case ProsperingGrounds:
+		return []byte(`"prospering_grounds"`), nil
+	case Grasslands:
+		return []byte(`"grasslands"`), nil
+	case Forest:
+		return []byte(`"forest"`), nil
+	case Dungeon:
+		return []byte(`"dungeon"`), nil
+	case Arena:
+		return []byte(`"arena"`), nil
+	case CosmosCanyon:
+		return []byte(`"cosmos_canyon"`), nil
+	case PolarDesert:
+		return []byte(`"polar_desert"`), nil
+	case CoralJungle:
+		return []byte(`"coral_jungle"`), nil
+	case SusurrousCave:
+		return []byte(`"susurrous_cave"`), nil
+	default:
+		return []byte(`"unknown"`), nil
+	}
 }
 
 // UnmarshalJSON deserializes a JSON string into a corresponding zone ID.
 func (z *ID) UnmarshalJSON(b []byte) error {
 	s := strings.Trim(string(b), `"`)
+	norm := strings.ToLower(strings.ReplaceAll(s, "_", ""))
 
-	switch strings.ToLower(s) {
+	switch norm {
+	case "prosperinggrounds":
+		*z = ProsperingGrounds
 	case "grasslands":
 		*z = Grasslands
 	case "forest":
@@ -57,6 +101,14 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 		*z = Dungeon
 	case "arena":
 		*z = Arena
+	case "cosmoscanyon":
+		*z = CosmosCanyon
+	case "polardesert":
+		*z = PolarDesert
+	case "coraljungle":
+		*z = CoralJungle
+	case "susurrouscave", "sussorouscave":
+		*z = SusurrousCave
 	case "unknown":
 		*z = Unknown
 	default:
@@ -75,6 +127,12 @@ type ZoneInfo struct {
 
 // AllZones contains the static catalogue of all explorable regions in the game world.
 var AllZones = []ZoneInfo{
+	{
+		ID:          ProsperingGrounds,
+		Name:        "Prospering Grounds",
+		Description: "Peaceful sun-drenched meadows and rolling pastures teeming with gentle critters.",
+		MinLevel:    1,
+	},
 	{
 		ID:          Grasslands,
 		Name:        "Whispering Grasslands",
@@ -98,6 +156,30 @@ var AllZones = []ZoneInfo{
 		Name:        "Gladiator Arena",
 		Description: "Brutal proving grounds where seasoned warriors duel to the death.",
 		MinLevel:    10,
+	},
+	{
+		ID:          CosmosCanyon,
+		Name:        "Cosmos Canyon",
+		Description: "Ancient stone canyons echoing under celestial starlight and spectral winds.",
+		MinLevel:    15,
+	},
+	{
+		ID:          PolarDesert,
+		Name:        "Polar Desert",
+		Description: "Frozen dunes and glacial wastelands prowled by hardened apex predators.",
+		MinLevel:    20,
+	},
+	{
+		ID:          CoralJungle,
+		Name:        "Coral Jungle",
+		Description: "Submerged labyrinth of calcified reefs and titan aquatic behemoths.",
+		MinLevel:    25,
+	},
+	{
+		ID:          SusurrousCave,
+		Name:        "Susurrous Cave",
+		Description: "Perilous subterranean sanctum whispering with forbidden arcane sorcery.",
+		MinLevel:    30,
 	},
 }
 

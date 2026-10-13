@@ -383,9 +383,9 @@ func TestBuyUpgrade(t *testing.T) {
 func TestPlayerZones(t *testing.T) {
 	p := NewPlayer("Traveler")
 
-	// 1. Initial zone defaults to Grasslands
-	if p.CurrentZone() != zone.Grasslands {
-		t.Errorf("Expected initial zone to be Grasslands, got %v", p.CurrentZone())
+	// 1. Initial zone defaults to Prospering Grounds
+	if p.CurrentZone() != zone.ProsperingGrounds {
+		t.Errorf("Expected initial zone to be ProsperingGrounds, got %v", p.CurrentZone())
 	}
 
 	// 2. Cannot travel to Arena (Level 10 required, player is Level 1)
@@ -394,22 +394,34 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected SetZone(Arena) to fail for level 1 player")
 	}
 
-	// 3. Cannot travel to current zone (already in Grasslands)
-	ok, msg := p.SetZone(zone.Grasslands)
-	if ok || msg != "You are already in Whispering Grasslands" {
+	// 3. Cannot travel to current zone (already in Prospering Grounds)
+	ok, msg := p.SetZone(zone.ProsperingGrounds)
+	if ok || msg != "You are already in Prospering Grounds" {
 		t.Errorf("Expected already in zone failure, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 4. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs 200 -> total 300)
+	// 4. Can travel to Whispering Grasslands at Level 1
+	ok, msg = p.SetZone(zone.Grasslands)
+	if !ok || p.CurrentZone() != zone.Grasslands {
+		t.Errorf("Expected SetZone(Grasslands) to succeed at Level 1, got ok=%v, msg=%s", ok, msg)
+	}
+
+	// 5. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs 200 -> total 300)
 	p.AddXP(350.0)
 	if p.Snapshot().Level < 3 {
 		t.Fatalf("Expected player to be at least Level 3, got %d", p.Snapshot().Level)
 	}
 
-	// 5. Can now travel to Dark Forest (Level 3 required)
+	// 6. Can now travel to Dark Forest (Level 3 required)
 	ok, msg = p.SetZone(zone.Forest)
 	if !ok || p.CurrentZone() != zone.Forest {
 		t.Errorf("Expected SetZone(Forest) to succeed, got ok=%v, msg=%s, zone=%v", ok, msg, p.CurrentZone())
+	}
+
+	// 7. Cannot travel to Cosmos Canyon without Level 15
+	ok, _ = p.SetZone(zone.CosmosCanyon)
+	if ok {
+		t.Errorf("Expected SetZone(CosmosCanyon) to fail for level 3 player")
 	}
 }
 

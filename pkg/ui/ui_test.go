@@ -137,7 +137,7 @@ func TestFormatMenus(t *testing.T) {
 	if !strings.Contains(homeMenu, "Logs") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Stats") || !strings.Contains(homeMenu, "Themes") || !strings.Contains(homeMenu, "Quit") {
 		t.Errorf("GameHomeMenu missing options")
 	}
-	if !strings.Contains(homeMenu, "Whispering Grasslands") {
+	if !strings.Contains(homeMenu, "Prospering Grounds") {
 		t.Errorf("GameHomeMenu missing current zone name")
 	}
 	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
@@ -207,10 +207,11 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	// 5. Zone Menu
-	// Level 1 player: only Grasslands unlocked
+	// Level 1 player: Prospering Grounds and Grasslands unlocked
 	lvl1Zones := zone.GetAvailableZones(p.Snapshot().Level)
 	zoneMenuLvl1 := thm.FormatZoneMenu("v1.0.0", 80, "Choose a zone", p.Snapshot(), lvl1Zones)
 	if !strings.Contains(zoneMenuLvl1, "World Zones") ||
+		!strings.Contains(zoneMenuLvl1, "Prospering Grounds") ||
 		!strings.Contains(zoneMenuLvl1, "Whispering Grasslands") ||
 		!strings.Contains(zoneMenuLvl1, "ACTIVE") {
 		t.Errorf("FormatZoneMenu missing basic zone elements for lvl 1")
@@ -219,20 +220,21 @@ func TestFormatMenus(t *testing.T) {
 		t.Errorf("FormatZoneMenu displayed locked zones for lvl 1 player")
 	}
 
-	// Level 5 player: Grasslands, Forest, Dungeon unlocked; Arena locked
+	// Level 5 player: Prospering Grounds, Grasslands, Forest, Dungeon unlocked; Arena locked
 	p5 := player.NewPlayerFromSave(player.SaveData{
-		Base:  player.BaseStats{Name: "Hero", CurrentZone: zone.Grasslands},
+		Base:  player.BaseStats{Name: "Hero", CurrentZone: zone.ProsperingGrounds},
 		Stats: player.CombatStats{Level: 5, MaxHP: 100, HP: 100},
 	})
 	lvl5Zones := zone.GetAvailableZones(p5.Snapshot().Level)
 	zoneMenuLvl5 := thm.FormatZoneMenu("v1.0.0", 80, "", p5.Snapshot(), lvl5Zones)
-	if !strings.Contains(zoneMenuLvl5, "Whispering Grasslands") ||
+	if !strings.Contains(zoneMenuLvl5, "Prospering Grounds") ||
+		!strings.Contains(zoneMenuLvl5, "Whispering Grasslands") ||
 		!strings.Contains(zoneMenuLvl5, "Dark Forest") ||
 		!strings.Contains(zoneMenuLvl5, "Sunken Dungeon") {
 		t.Errorf("FormatZoneMenu missing unlocked zones for lvl 5 player")
 	}
-	if strings.Contains(zoneMenuLvl5, "Gladiator Arena") {
-		t.Errorf("FormatZoneMenu unexpectedly showed Gladiator Arena for lvl 5 player")
+	if strings.Contains(zoneMenuLvl5, "Gladiator Arena") || strings.Contains(zoneMenuLvl5, "Cosmos Canyon") {
+		t.Errorf("FormatZoneMenu unexpectedly showed locked zones for lvl 5 player")
 	}
 }
 
@@ -465,30 +467,38 @@ func TestFormatBestiaryMenu(t *testing.T) {
 
 	p := player.NewPlayer("Collector")
 	// Record some kills
-	p.RecordEnemyDefeat("goblin_scout")
+	p.RecordEnemyDefeat("piglet")
 	p.RecordEnemyDefeat("goblin_scout")
 	p.RecordEnemyDefeat("meadow_slime")
 	snap := p.Snapshot()
 
 	// 1. Standard Height (24 lines): Paginated
-	frame24, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
-	if !strings.Contains(frame24, "Goblin Scout") {
-		t.Errorf("Expected discovered Goblin Scout in Bestiary frame")
+	frame24Page0, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
+	if !strings.Contains(frame24Page0, "Piglet") {
+		t.Errorf("Expected discovered Piglet on Page 0")
 	}
-	if !strings.Contains(frame24, "Meadow Slime") {
-		t.Errorf("Expected discovered Meadow Slime in Bestiary frame")
+	if !strings.Contains(frame24Page0, "??? (Undiscovered)") {
+		t.Errorf("Expected undiscovered enemies on Page 0")
 	}
-	if !strings.Contains(frame24, "??? (Undiscovered)") {
-		t.Errorf("Expected undiscovered Dire Wolf in Grasslands")
-	}
-	if totalPages24 < 1 {
-		t.Errorf("Expected at least 1 page, got %d", totalPages24)
+	if totalPages24 != 2 {
+		t.Errorf("Expected 2 pages for 8 enemies at 5/page, got %d", totalPages24)
 	}
 
-	// 2. Tall Height (60 lines): Fits more items
-	_, totalPages60 := thm.FormatBestiaryMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
-	if totalPages60 > totalPages24 {
-		t.Errorf("Tall terminal should have equal or fewer pages: got %d vs %d", totalPages60, totalPages24)
+	frame24Page1, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
+	if !strings.Contains(frame24Page1, "Goblin Scout") {
+		t.Errorf("Expected discovered Goblin Scout on Page 1")
+	}
+	if !strings.Contains(frame24Page1, "Meadow Slime") {
+		t.Errorf("Expected discovered Meadow Slime on Page 1")
+	}
+
+	// 2. Tall Height (60 lines): Fits all items
+	frame60, totalPages60 := thm.FormatBestiaryMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
+	if totalPages60 != 1 {
+		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
+	}
+	if !strings.Contains(frame60, "Piglet") || !strings.Contains(frame60, "Goblin Scout") {
+		t.Errorf("Tall frame missing enemies: %s", frame60)
 	}
 }
 

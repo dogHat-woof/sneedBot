@@ -247,7 +247,7 @@ func NewPlayer(name string) *Player {
 		base: BaseStats{
 			Name:         name,
 			BaseInterval: 5 * time.Second,
-			CurrentZone:  zone.Grasslands,
+			CurrentZone:  zone.ProsperingGrounds,
 		},
 		stats: CombatStats{
 			Level:       1,
@@ -324,7 +324,7 @@ func NewPlayerFromSave(data SaveData) *Player {
 	}
 	base := data.Base
 	if base.CurrentZone == zone.Unknown {
-		base.CurrentZone = zone.Grasslands
+		base.CurrentZone = zone.ProsperingGrounds
 	}
 	if base.BaseInterval <= 0 {
 		base.BaseInterval = 5 * time.Second
@@ -418,7 +418,7 @@ func (p *Player) CurrentZone() zone.ID {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.base.CurrentZone == zone.Unknown {
-		return zone.Grasslands
+		return zone.ProsperingGrounds
 	}
 	return p.base.CurrentZone
 }

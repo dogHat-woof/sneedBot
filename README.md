@@ -32,10 +32,15 @@
 ### 🗺️ World Zones & Exploration
 Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between unlocked regions:
 - **Level-Gated Progression**: Zones require minimum character levels to unlock:
+  - **Prospering Grounds** (Level 1+): Peaceful sun-drenched meadows and rolling pastures teeming with gentle critters.
   - **Whispering Grasslands** (Level 1+): Peaceful sunlit plains teeming with scouts and wild beasts.
   - **Dark Forest** (Level 3+): Overgrown ancient woodlands sheltered by thick shadowy canopies.
   - **Sunken Dungeon** (Level 5+): Subterranean stone crypts echoing with bats, slimes, and golems.
   - **Gladiator Arena** (Level 10+): Brutal proving grounds where seasoned warriors duel to the death.
+  - **Cosmos Canyon** (Level 15+): Ancient stone canyons echoing under celestial starlight and spectral winds.
+  - **Polar Desert** (Level 20+): Frozen dunes and glacial wastelands prowled by hardened apex predators.
+  - **Coral Jungle** (Level 25+): Submerged labyrinth of calcified reefs and titan aquatic behemoths.
+  - **Susurrous Cave** (Level 30+): Perilous subterranean sanctum whispering with forbidden arcane sorcery.
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
