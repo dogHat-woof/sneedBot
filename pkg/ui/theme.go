@@ -505,8 +505,8 @@ func setThemes(name string, p Palette) *Theme {
 
 // FormatThemeMenu returns a formatted string block for the theme switcher menu.
 func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	labels := []string{"Select", "Cycle", "Back"}
-	keys := []string{"1-4", "C", "B"}
+	keys := []string{"1-4", "C", "L", "U", "Z", "S", "H", "B"}
+	labels := []string{"Select", "Cycle", "Logs", "Upgrades", "Zones", "Stats", "Help", "Back"}
 
 	var sb LineBuilder
 

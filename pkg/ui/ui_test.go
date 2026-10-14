@@ -715,3 +715,46 @@ func TestFormatThemeMenu(t *testing.T) {
 	}
 }
 
+func TestFormatHelpMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{Name: "GuideHero"},
+		CombatStats: player.CombatStats{
+			Level: 5,
+			HP:    100,
+			MaxHP: 100,
+		},
+	}
+
+	frame := thm.FormatHelpMenu("v1.0.0", 80, "Help active", snap)
+	if !strings.Contains(frame, "Game Guide & Help") {
+		t.Errorf("FormatHelpMenu missing title header")
+	}
+	if !strings.Contains(frame, "Universal Navigation") {
+		t.Errorf("FormatHelpMenu missing navigation section")
+	}
+	if !strings.Contains(frame, "[L] Logs") || !strings.Contains(frame, "[U] Upgrades") ||
+		!strings.Contains(frame, "[Z] Zones") || !strings.Contains(frame, "[S] Stats") ||
+		!strings.Contains(frame, "[C] Themes") || !strings.Contains(frame, "[H] Help") ||
+		!strings.Contains(frame, "[Q] Quit") {
+		t.Errorf("FormatHelpMenu missing navigation hotkey explanations")
+	}
+	if !strings.Contains(frame, "Auto-Combat") || !strings.Contains(frame, "Upgrades") ||
+		!strings.Contains(frame, "New Zones") || !strings.Contains(frame, "Repeat") {
+		t.Errorf("FormatHelpMenu missing core incremental gameplay loop explanations")
+	}
+	if !strings.Contains(frame, "Lvl 5") || !strings.Contains(frame, "HP 100/100") {
+		t.Errorf("FormatHelpMenu missing player summary badges")
+	}
+
+	// Test without player snapshot
+	emptyFrame := thm.FormatHelpMenu("v1.0.0", 80, "", player.Snapshot{})
+	if !strings.Contains(emptyFrame, "Game Guide & Help") {
+		t.Errorf("FormatHelpMenu empty player snapshot missing title header")
+	}
+	if strings.Contains(emptyFrame, "HP 100/100") || strings.Contains(emptyFrame, "⛏️") {
+		t.Errorf("FormatHelpMenu should not display player badges when snapshot is empty")
+	}
+}
+
+

@@ -209,8 +209,8 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				}
 				nf.Player = loadedPlayer
 				nf.gameManagerStart(idInput)
-				nf.renderGameHome()
-				return false // Keep menu loop available after exiting game home
+				nf.runGameSession()
+				return false // Keep menu loop available after exiting game session
 			} else {
 				// START CHARACTER CREATION FOR THIS SLOT
 				pendingSlot = idInput
@@ -295,8 +295,8 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			pendingSlot = 0
 			nameInputBuffer = ""
 
-			// 4. Launch Game Home
-			nf.renderGameHome()
+			// 4. Launch Game Session directly into Log Viewer
+			nf.runGameSession()
 			return false
 
 		// MODE 2: Delete - Select Target Slot
@@ -345,149 +345,90 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 }
 
 // =====================================================================
-// GAME HOME
+// GAME SESSION & UNIVERSAL FLAT NAVIGATION
 // =====================================================================
 
+type gameView int
+
+const (
+	viewLogs gameView = iota
+	viewUpgrades
+	viewZones
+	viewStats
+	viewThemes
+	viewHelp
+	viewCovertTop
+)
+
+// runGameSession manages the active game session with flat universal navigation,
+// immediately dropping the player into the log viewer upon entry.
+func (nf *Sneed) runGameSession() {
+	currentView := viewLogs
+
+	for {
+		switch currentView {
+		case viewLogs:
+			next, quit := nf.renderLogViewer()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewUpgrades:
+			next, quit := nf.renderUpgradesMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewZones:
+			next, quit := nf.renderZoneMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewStats:
+			next, quit := nf.renderStatsMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewThemes:
+			next, quit := nf.renderThemeMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewHelp:
+			next, quit := nf.renderHelpMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+
+		case viewCovertTop:
+			next, quit := nf.renderCovertTopMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
+		}
+	}
+}
+
+// renderGameHome provides backward compatibility by launching the flat game session.
 func (nf *Sneed) renderGameHome() {
-	var statusMsg string
-	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		outcome := nf.Manager.LastOutcome()
-		snap := nf.Player.Snapshot()
-		frame := nf.Theme.FormatGameHomeMenu(Version, termWidth, statusMsg, outcome, snap)
-		nf.Renderer.RenderFrame(frame)
-		statusMsg = ""
-
-		if rawInput == "" {
-			return false
-		}
-
-		choice, quit := nf.processInputString(rawInput)
-		if quit || rawInput == "\x1b" {
-			// Stop background game routines (triggers final atomic save)
-			nf.stopGame()
-			return true // Return to Character Select Menu
-		}
-		if strings.EqualFold(choice, "l") {
-			nf.renderLogViewer()
-			return false
-		}
-		if strings.EqualFold(choice, "u") {
-			nf.renderUpgradesMenu()
-			return false
-		}
-		if strings.EqualFold(choice, "z") {
-			nf.renderZoneMenu()
-			return false
-		}
-		if strings.EqualFold(choice, "s") {
-			nf.renderStatsMenu()
-			return false
-		}
-		if strings.EqualFold(choice, "c") {
-			nf.renderThemeMenu()
-			return false
-		}
-		if strings.EqualFold(choice, "t") {
-			nf.renderCovertTopMenu()
-			return false
-		}
-		return false
-	}, 500*time.Millisecond) // Tick every 500ms so recent combat outcome updates live in main menu
-}
-
-// =====================================================================
-// UPGRADES MENU
-// =====================================================================
-
-func (nf *Sneed) renderUpgradesMenu() {
-	var statusMsg string
-
-	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		snap := nf.Player.Snapshot()
-		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap)
-		nf.Renderer.RenderFrame(frame)
-
-		if rawInput == "" {
-			return false
-		}
-
-		choice, quit := nf.processInputString(rawInput)
-		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
-			return true // Return to Game Home
-		}
-
-		var upgradeType player.UpgradeType
-		switch choice {
-		case "1":
-			upgradeType = player.UpgradeMaxHP
-		case "2":
-			upgradeType = player.UpgradeHit
-		case "3":
-			upgradeType = player.UpgradeHitChance
-		case "4":
-			upgradeType = player.UpgradeSpeed
-		case "5":
-			upgradeType = player.UpgradeCritChance
-		case "6":
-			upgradeType = player.UpgradeCritDamage
-		case "7":
-			upgradeType = player.UpgradeAutoHealer
-		case "8":
-			upgradeType = player.UpgradeLifesteal
-		case "9":
-			upgradeType = player.UpgradeDoubleHit
-		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-9 or [B]ack.")
-			return false
-		}
-
-		ok, msg := nf.Player.BuyUpgrade(upgradeType)
-		if ok {
-			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
-		} else {
-			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
-		}
-		return false
-	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
-}
-
-// =====================================================================
-// ZONE MENU
-// =====================================================================
-
-func (nf *Sneed) renderZoneMenu() {
-	var statusMsg string
-
-	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		snap := nf.Player.Snapshot()
-		availableZones := zone.GetAvailableZones(snap.Level)
-		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones)
-		nf.Renderer.RenderFrame(frame)
-
-		if rawInput == "" {
-			return false
-		}
-
-		choice, quit := nf.processInputString(rawInput)
-		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
-			return true // Return to Game Home
-		}
-
-		idx, err := strconv.Atoi(choice)
-		if err != nil || idx < 1 || idx > len(availableZones) {
-			statusMsg = nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d or [B]ack.", len(availableZones))
-			return false
-		}
-
-		targetZone := availableZones[idx-1]
-		ok, msg := nf.Player.SetZone(targetZone.ID)
-		if ok {
-			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
-		} else {
-			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
-		}
-		return false
-	}, 500*time.Millisecond) // Tick every 500ms so background XP/level changes update available zones live
+	nf.runGameSession()
 }
 
 // =====================================================================
@@ -513,7 +454,7 @@ func (nf *Sneed) gameManagerStart(slot int) {
 // GAME LOG VIEWER
 // =====================================================================
 
-func (nf *Sneed) renderLogViewer() {
+func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 	var logs []string
 
 	// Height taken up by static UI elements in FormatLogViewerMenu:
@@ -573,23 +514,195 @@ func (nf *Sneed) renderLogViewer() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit || choice == "b" || rawInput == "\x1b" {
+		if quit || rawInput == "\x1b" {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
 			return true
 		}
 		if strings.EqualFold(choice, "t") {
-			nf.renderCovertTopMenu()
-			return false
+			nextView = viewCovertTop
+			return true
 		}
 
 		return false
 	}, 100*time.Millisecond)
+
+	return nextView, quitGame
+}
+
+// =====================================================================
+// UPGRADES MENU
+// =====================================================================
+
+func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
+		}
+
+		var upgradeType player.UpgradeType
+		switch choice {
+		case "1":
+			upgradeType = player.UpgradeMaxHP
+		case "2":
+			upgradeType = player.UpgradeHit
+		case "3":
+			upgradeType = player.UpgradeHitChance
+		case "4":
+			upgradeType = player.UpgradeSpeed
+		case "5":
+			upgradeType = player.UpgradeCritChance
+		case "6":
+			upgradeType = player.UpgradeCritDamage
+		case "7":
+			upgradeType = player.UpgradeAutoHealer
+		case "8":
+			upgradeType = player.UpgradeLifesteal
+		case "9":
+			upgradeType = player.UpgradeDoubleHit
+		default:
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [B]ack to Logs, or menu key.")
+			return false
+		}
+
+		ok, msg := nf.Player.BuyUpgrade(upgradeType)
+		if ok {
+			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+		} else {
+			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+		}
+		return false
+	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
+
+	return nextView, quitGame
+}
+
+// =====================================================================
+// ZONE MENU
+// =====================================================================
+
+func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		availableZones := zone.GetAvailableZones(snap.Level)
+		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
+		}
+
+		idx, err := strconv.Atoi(choice)
+		if err != nil || idx < 1 || idx > len(availableZones) {
+			statusMsg = nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [B]ack to Logs, or menu key.", len(availableZones))
+			return false
+		}
+
+		targetZone := availableZones[idx-1]
+		ok, msg := nf.Player.SetZone(targetZone.ID)
+		if ok {
+			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+		} else {
+			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+		}
+		return false
+	}, 500*time.Millisecond) // Tick every 500ms so background XP/level changes update available zones live
+
+	return nextView, quitGame
 }
 
 // =====================================================================
 // STATISTICS & BESTIARY MENU
 // =====================================================================
 
-func (nf *Sneed) renderStatsMenu() {
+func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 	var (
 		statusMsg  string
 		currentTab = 1 // 1: Bestiary, 2: Player Records
@@ -614,8 +727,33 @@ func (nf *Sneed) renderStatsMenu() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
-			return true // Return to Game Home
+		if quit {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
 		}
 
 		switch {
@@ -642,17 +780,19 @@ func (nf *Sneed) renderStatsMenu() {
 				statusMsg = nf.Theme.Hint.Sprint("Already on the first page.")
 			}
 		default:
-			statusMsg = nf.Theme.Hint.Sprint("Press [1/2] to switch tabs, [N/P] to paginate, or [B] to return.")
+			statusMsg = nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, [B]ack to Logs, or menu key.")
 		}
 		return false
 	}, 500*time.Millisecond)
+
+	return nextView, quitGame
 }
 
 // =====================================================================
 // COVERT TOP MENU
 // =====================================================================
 
-func (nf *Sneed) renderCovertTopMenu() {
+func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		pSnap := nf.Player.Snapshot()
 
@@ -680,10 +820,30 @@ func (nf *Sneed) renderCovertTopMenu() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
-			return true // Exit covert menu back to Game Home
+		if quit {
+			quitGame = true
+			return true
 		}
-
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
 		if strings.EqualFold(choice, "c") {
 			nf.Player.ResetSessionStats()
 			return false
@@ -691,13 +851,15 @@ func (nf *Sneed) renderCovertTopMenu() {
 
 		return false
 	}, 150*time.Millisecond) // Refresh every 150ms for live combat ticks
+
+	return nextView, quitGame
 }
 
 // =====================================================================
 // THEMES MENU
 // =====================================================================
 
-func (nf *Sneed) renderThemeMenu() {
+func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 	var statusMsg string
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -714,8 +876,33 @@ func (nf *Sneed) renderThemeMenu() {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit || strings.EqualFold(choice, "b") || rawInput == "\x1b" {
-			return true // Return to Game Home
+		if quit {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
 		}
 
 		// Cycle theme hotkey
@@ -741,7 +928,7 @@ func (nf *Sneed) renderThemeMenu() {
 		case "4":
 			targetTheme = "tokyonight"
 		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, or [B]ack.")
+			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [B]ack to Logs, or menu key.")
 			return false
 		}
 
@@ -752,5 +939,65 @@ func (nf *Sneed) renderThemeMenu() {
 		statusMsg = nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme))
 		return false
 	}, 0)
+
+	return nextView, quitGame
 }
+
+// =====================================================================
+// HELP MENU
+// =====================================================================
+
+func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
+	var statusMsg string
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		var snap player.Snapshot
+		if nf.Player != nil {
+			snap = nf.Player.Snapshot()
+		}
+		frame := nf.Theme.FormatHelpMenu(Version, termWidth, statusMsg, snap)
+		nf.Renderer.RenderFrame(frame)
+		statusMsg = ""
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit {
+			quitGame = true
+			return true
+		}
+		if strings.EqualFold(choice, "b") || strings.EqualFold(choice, "l") || rawInput == "\x1b" {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
+		}
+
+		statusMsg = nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [Q] Quit.")
+		return false
+	}, 0)
+
+	return nextView, quitGame
+}
+
 

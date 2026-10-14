@@ -161,8 +161,8 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"N", "P", "1/2", "B"}
-	labels := []string{"Next Page", "Prev Page", "Switch Tab", "Back"}
+	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "B"}
+	labels := []string{"Tabs", "Page", "Logs", "Upgrades", "Zones", "Themes", "Help", "Back"}
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
@@ -313,8 +313,8 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"N", "P", "1/2", "B"}
-	labels := []string{"Next Page", "Prev Page", "Switch Tab", "Back"}
+	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "B"}
+	labels := []string{"Tabs", "Page", "Logs", "Upgrades", "Zones", "Themes", "Help", "Back"}
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 

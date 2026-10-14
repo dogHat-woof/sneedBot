@@ -82,6 +82,9 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
 			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)
 		}
+		if strings.Contains(lower, "remaining before revive") || strings.Contains(lower, "awaiting auto-healer") {
+			return t.Hint.Sprintf("⏳ %s", evt.SystemMsg)
+		}
 		if strings.Contains(lower, "saved") {
 			return t.Hint.Sprintf("💾 %s", evt.SystemMsg)
 		}
@@ -131,8 +134,8 @@ func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWid
 
 // FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
 func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
-	labels := []string{"Back / Quit"}
-	keys := []string{"Q"}
+	keys := []string{"U", "Z", "S", "C", "H", "Q"}
+	labels := []string{"Upgrades", "Zones", "Stats", "Themes", "Help", "Quit"}
 
 	var sb LineBuilder
 

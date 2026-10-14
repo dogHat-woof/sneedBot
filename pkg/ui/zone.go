@@ -15,16 +15,22 @@ import (
 // FormatZoneMenu returns a formatted string block of the world zones menu
 func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo) string {
 	numZones := len(availableZones)
-	var keys []string
-	switch {
-	case numZones == 1:
-		keys = []string{"1", "B"}
-	case numZones > 1:
-		keys = []string{fmt.Sprintf("1-%d", numZones), "B"}
-	default:
-		keys = []string{"B"}
+	var travelKey string
+	if numZones == 1 {
+		travelKey = "1"
+	} else if numZones > 1 {
+		travelKey = fmt.Sprintf("1-%d", numZones)
 	}
-	labels := []string{"Travel", "Back"}
+
+	var keys []string
+	var labels []string
+	if travelKey != "" {
+		keys = []string{travelKey, "L", "U", "S", "C", "H", "B"}
+		labels = []string{"Travel", "Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
+	} else {
+		keys = []string{"L", "U", "S", "C", "H", "B"}
+		labels = []string{"Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
+	}
 
 	var sb LineBuilder
 

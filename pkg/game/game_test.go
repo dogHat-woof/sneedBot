@@ -364,3 +364,67 @@ func TestActiveEnemy(t *testing.T) {
 	wg.Wait()
 }
 
+func TestAutoHealerReviveCountdownReporting(t *testing.T) {
+	data, err := bootstrap.InitGameData()
+	if err != nil {
+		t.Fatalf("InitGameData failed: %v", err)
+	}
+	for _, e := range data.Enemies.All() {
+		e.Interval = 5 * time.Millisecond
+		e.Hit = 100
+		e.Chance = 1.0
+	}
+
+	p := player.NewPlayer("DoomedHero")
+	saveData := p.SaveData()
+	saveData.Stats.HP = 1
+	saveData.Stats.MaxHP = 100
+	saveData.Stats.Hit = 0
+	saveData.Stats.ReviveDelay = 80 * time.Millisecond
+	weakHero := player.NewPlayerFromSave(saveData)
+
+	mgr := NewManager(weakHero, data, nil, 1)
+	mgr.ReviveIntervalOverride = 15 * time.Millisecond
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	mgr.StartAutoCombat(ctx)
+
+	var sawDefeat, sawCountdown, sawRestored bool
+	deadline := time.After(1 * time.Second)
+
+	for !sawRestored {
+		select {
+		case <-deadline:
+			t.Fatalf("Timed out waiting for revive cycle. sawDefeat=%v, sawCountdown=%v, sawRestored=%v",
+				sawDefeat, sawCountdown, sawRestored)
+		case evt := <-mgr.LogChan:
+			if evt.Type == LogSystem {
+				if strings.Contains(evt.SystemMsg, "was defeated! Awaiting Auto-Healer") {
+					sawDefeat = true
+				}
+				if strings.Contains(evt.SystemMsg, "remaining before revive...") {
+					sawCountdown = true
+				}
+				if strings.Contains(evt.SystemMsg, "Auto-Healer restored") {
+					sawRestored = true
+				}
+			}
+		}
+	}
+
+	if !sawDefeat {
+		t.Errorf("Expected defeat notification")
+	}
+	if !sawCountdown {
+		t.Errorf("Expected at least one remaining time countdown report before revive")
+	}
+	if !sawRestored {
+		t.Errorf("Expected Auto-Healer restored notification")
+	}
+	if weakHero.Snapshot().HP != 100 {
+		t.Errorf("Expected hero HP restored to 100, got %d", weakHero.Snapshot().HP)
+	}
+}
+

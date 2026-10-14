@@ -43,8 +43,9 @@ type Manager struct {
 	Player      *player.Player
 	Data        *bootstrap.GameData
 	SaveManager *save.Manager
-	ActiveSlot  int
-	LogChan     chan LogEvent
+	ActiveSlot             int
+	LogChan                chan LogEvent
+	ReviveIntervalOverride time.Duration
 
 	history     []LogEvent
 	historyCap  int
@@ -290,7 +291,42 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 					m.SetActiveEnemy(nil)
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
 					return
-				case <-time.After(reviveDelay):
+				default:
+				}
+
+				reportInterval := 5 * time.Second
+				if m.ReviveIntervalOverride > 0 {
+					reportInterval = m.ReviveIntervalOverride
+				}
+
+				reviveTimer := time.NewTimer(reviveDelay)
+				ticker := time.NewTicker(reportInterval)
+				reviveEnd := time.Now().Add(reviveDelay)
+
+			reviveWait:
+				for {
+					select {
+					case <-ctx.Done():
+						ticker.Stop()
+						reviveTimer.Stop()
+						m.SetActiveEnemy(nil)
+						m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
+						return
+					case <-ticker.C:
+						remaining := time.Until(reviveEnd).Round(time.Second)
+						if remaining <= 0 && m.ReviveIntervalOverride > 0 {
+							remaining = time.Until(reviveEnd).Round(time.Millisecond)
+						}
+						if remaining > 0 {
+							m.PushLog(LogEvent{
+								Type:      LogSystem,
+								SystemMsg: fmt.Sprintf("Auto-Healer: %v remaining before revive...", remaining),
+							})
+						}
+					case <-reviveTimer.C:
+						ticker.Stop()
+						break reviveWait
+					}
 				}
 
 				m.Player.ModifyHP(pSnap.MaxHP)
