@@ -568,3 +568,136 @@ func TestPlayerTheme(t *testing.T) {
 	}
 }
 
+func TestZoneMasteryCurves(t *testing.T) {
+	// 1. RequiredZoneXP tests
+	req1 := RequiredZoneXP(1)
+	if req1 != 67.0 {
+		t.Errorf("Expected Level 1 -> 2 required XP to be 67.0, got %f", req1)
+	}
+
+	prevReq := req1
+	for lvl := int64(2); lvl < MaxZoneLevel; lvl++ {
+		req := RequiredZoneXP(lvl)
+		if req <= prevReq {
+			t.Errorf("RequiredZoneXP not strictly monotonically increasing at level %d: %f <= %f", lvl, req, prevReq)
+		}
+		prevReq = req
+	}
+
+	// 2. ZoneBonusPercent tests
+	if bonus0 := ZoneBonusPercent(0); bonus0 != 0.0 {
+		t.Errorf("Expected Level 0 bonus to be 0.0, got %f", bonus0)
+	}
+	if bonus1 := ZoneBonusPercent(1); bonus1 != 0.0 {
+		t.Errorf("Expected Level 1 bonus to be 0.0, got %f", bonus1)
+	}
+	if bonus50 := ZoneBonusPercent(50); math.Abs(bonus50-0.10) > 1e-9 {
+		t.Errorf("Expected Level 50 bonus to be 0.10 (10%%), got %f", bonus50)
+	}
+	if bonus99 := ZoneBonusPercent(99); math.Abs(bonus99-0.20) > 1e-9 {
+		t.Errorf("Expected Level 99 bonus to be 0.20 (20%%), got %f", bonus99)
+	}
+	if bonusOver := ZoneBonusPercent(150); bonusOver != 0.20 {
+		t.Errorf("Expected Level > 99 bonus to be capped at 0.20, got %f", bonusOver)
+	}
+}
+
+func TestAddZoneXP(t *testing.T) {
+	p := NewPlayer("ZoneFarmer")
+
+	// Default unvisited zone
+	initProg := p.GetZoneProgress(zone.ProsperingGrounds)
+	if initProg.Level != 1 || initProg.XP != 0 {
+		t.Errorf("Expected initial zone progress Level 1, 0 XP, got %+v", initProg)
+	}
+	if bonus := p.ZoneBonus(zone.ProsperingGrounds); bonus != 0.0 {
+		t.Errorf("Expected initial zone bonus 0.0, got %f", bonus)
+	}
+
+	// Snapshot reflects default
+	snap := p.Snapshot()
+	snapProg := snap.GetZoneProgress(zone.ProsperingGrounds)
+	if snapProg.Level != 1 || snapProg.XP != 0 {
+		t.Errorf("Expected snapshot zone progress Level 1, 0 XP, got %+v", snapProg)
+	}
+	if bonus := snap.ZoneBonus(zone.ProsperingGrounds); bonus != 0.0 {
+		t.Errorf("Expected snapshot zone bonus 0.0, got %f", bonus)
+	}
+
+	// Add partial XP (no level up)
+	leveled, oldL, newL := p.AddZoneXP(zone.ProsperingGrounds, 50.0)
+	if leveled || oldL != 1 || newL != 1 {
+		t.Errorf("Expected no level up on 50 XP, got leveled=%v, old=%d, new=%d", leveled, oldL, newL)
+	}
+	prog := p.GetZoneProgress(zone.ProsperingGrounds)
+	if prog.Level != 1 || prog.XP != 50.0 {
+		t.Errorf("Expected Level 1, 50 XP, got %+v", prog)
+	}
+
+	// Add enough to reach Level 2 (50 + 20 = 70 XP >= 67 XP)
+	leveled, oldL, newL = p.AddZoneXP(zone.ProsperingGrounds, 20.0)
+	if !leveled || oldL != 1 || newL != 2 {
+		t.Errorf("Expected level up to 2, got leveled=%v, old=%d, new=%d", leveled, oldL, newL)
+	}
+	prog = p.GetZoneProgress(zone.ProsperingGrounds)
+	if prog.Level != 2 || prog.XP != 3.0 {
+		t.Errorf("Expected Level 2, 3 XP remaining, got %+v", prog)
+	}
+	if p.ZoneBonus(zone.ProsperingGrounds) <= 0 {
+		t.Errorf("Expected positive zone bonus at Level 2, got %f", p.ZoneBonus(zone.ProsperingGrounds))
+	}
+
+	// Zero or negative XP should do nothing
+	leveled, _, _ = p.AddZoneXP(zone.ProsperingGrounds, -10.0)
+	if leveled {
+		t.Errorf("Did not expect level up on negative XP")
+	}
+
+	// Multi-level jump to MaxZoneLevel (99)
+	p.AddZoneXP(zone.ProsperingGrounds, 100_000_000.0)
+	prog99 := p.GetZoneProgress(zone.ProsperingGrounds)
+	if prog99.Level != MaxZoneLevel {
+		t.Errorf("Expected Level %d, got %d", MaxZoneLevel, prog99.Level)
+	}
+	if prog99.XP != 0 {
+		t.Errorf("Expected 0 XP at MaxZoneLevel, got %f", prog99.XP)
+	}
+	if bonus := p.ZoneBonus(zone.ProsperingGrounds); math.Abs(bonus-0.20) > 1e-9 {
+		t.Errorf("Expected 20%% bonus at max level, got %f", bonus)
+	}
+
+	// Adding further XP at max level does not level up
+	leveled, oldL, newL = p.AddZoneXP(zone.ProsperingGrounds, 5000.0)
+	if leveled || oldL != 99 || newL != 99 {
+		t.Errorf("Expected no level up past max level, got leveled=%v, old=%d, new=%d", leveled, oldL, newL)
+	}
+}
+
+func TestZoneProgressPersistence(t *testing.T) {
+	p := NewPlayer("PersistHero")
+	p.AddZoneXP(zone.ProsperingGrounds, 500.0)
+	p.AddZoneXP(zone.Forest, 2000.0)
+
+	origPG := p.GetZoneProgress(zone.ProsperingGrounds)
+	origForest := p.GetZoneProgress(zone.Forest)
+
+	// Save
+	saveData := p.SaveData()
+	if len(saveData.ZoneProgress) != 2 {
+		t.Fatalf("Expected 2 zone entries in SaveData, got %d", len(saveData.ZoneProgress))
+	}
+
+	// Restore
+	p2 := NewPlayerFromSave(saveData)
+	p2PG := p2.GetZoneProgress(zone.ProsperingGrounds)
+	p2Forest := p2.GetZoneProgress(zone.Forest)
+
+	if p2PG.Level != origPG.Level || p2PG.XP != origPG.XP {
+		t.Errorf("ProsperingGrounds mismatch after restore: expected %+v, got %+v", origPG, p2PG)
+	}
+	if p2Forest.Level != origForest.Level || p2Forest.XP != origForest.XP {
+		t.Errorf("Forest mismatch after restore: expected %+v, got %+v", origForest, p2Forest)
+	}
+}
+
+

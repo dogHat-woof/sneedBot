@@ -207,14 +207,49 @@ type SessionStats struct {
 	UpgradesPurchased int64     `json:"upgrades_purchased"`
 }
 
+// ZoneProgress tracks player mastery level and accumulated XP within a specific zone.
+type ZoneProgress struct {
+	Level int64   `json:"level"`
+	XP    float64 `json:"xp"`
+}
+
+// MaxZoneLevel defines the maximum achievable mastery level for any zone.
+const MaxZoneLevel int64 = 99
+
+// MaxZoneBonusPercent is the maximum percentage bonus granted to XP and resource drops (20%).
+const MaxZoneBonusPercent float64 = 0.20
+
+// RequiredZoneXP returns the XP required for a zone to advance from level to level+1.
+// Scales smoothly where lower levels require modest XP and higher levels require significantly more.
+func RequiredZoneXP(level int64) float64 {
+	if level < 1 {
+		level = 1
+	}
+	L := float64(level)
+	return math.Floor(50.0*L + 15.0*L*L + 2.0*math.Pow(L, 2.5))
+}
+
+// ZoneBonusPercent calculates the percentage increase (0.0 to 0.20) for XP and drops based on zone level (1 to 99).
+// Level 1 = 0%, Level 50 = 10%, Level 99 = 20%.
+func ZoneBonusPercent(level int64) float64 {
+	if level <= 1 {
+		return 0.0
+	}
+	if level >= MaxZoneLevel {
+		return MaxZoneBonusPercent
+	}
+	return float64(level-1) / float64(MaxZoneLevel-1) * MaxZoneBonusPercent
+}
+
 // SaveData is the serialized format saved to disk
 type SaveData struct {
-	Base      BaseStats     `json:"base"`
-	Stats     CombatStats   `json:"stats"`
-	Resources Resources     `json:"resources"`
-	Upgrades  UpgradeLevels `json:"upgrades"`
-	Metadata  Metadata      `json:"metadata"`
-	Meta      MetaStats     `json:"meta"`
+	Base         BaseStats               `json:"base"`
+	Stats        CombatStats             `json:"stats"`
+	Resources    Resources               `json:"resources"`
+	Upgrades     UpgradeLevels           `json:"upgrades"`
+	Metadata     Metadata                `json:"metadata"`
+	Meta         MetaStats               `json:"meta"`
+	ZoneProgress map[string]ZoneProgress `json:"zone_progress,omitempty"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -222,23 +257,25 @@ type Snapshot struct {
 	BaseStats
 	CombatStats
 	Resources
-	Upgrades UpgradeLevels
-	Metadata Metadata
-	Meta     MetaStats
-	Session  SessionStats
+	Upgrades     UpgradeLevels
+	Metadata     Metadata
+	Meta         MetaStats
+	Session      SessionStats
+	ZoneProgress map[zone.ID]ZoneProgress
 }
 
 // Player is the dynamic, thread-safe actor in memory
 type Player struct {
 	mu sync.RWMutex
 
-	base      BaseStats
-	stats     CombatStats
-	resources Resources
-	upgrades  UpgradeLevels
-	metadata  Metadata
-	meta      MetaStats
-	session   SessionStats
+	base         BaseStats
+	stats        CombatStats
+	resources    Resources
+	upgrades     UpgradeLevels
+	metadata     Metadata
+	meta         MetaStats
+	session      SessionStats
+	zoneProgress map[zone.ID]ZoneProgress
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -282,6 +319,7 @@ func NewPlayer(name string) *Player {
 		session: SessionStats{
 			StartTime: time.Now(),
 		},
+		zoneProgress: make(map[zone.ID]ZoneProgress),
 	}
 }
 
@@ -335,16 +373,36 @@ func NewPlayerFromSave(data SaveData) *Player {
 		meta.EnemyDefeats = make(map[string]int64)
 	}
 
+	zoneProgress := make(map[zone.ID]ZoneProgress)
+	if data.ZoneProgress != nil {
+		for k, v := range data.ZoneProgress {
+			zID := zone.FromString(k)
+			if zID != zone.Unknown {
+				if v.Level <= 0 {
+					v.Level = 1
+				}
+				if v.Level > MaxZoneLevel {
+					v.Level = MaxZoneLevel
+				}
+				if v.Level == MaxZoneLevel {
+					v.XP = 0
+				}
+				zoneProgress[zID] = v
+			}
+		}
+	}
+
 	return &Player{
-		base:      base,
-		stats:     stats,
-		resources: data.Resources,
-		upgrades:  data.Upgrades,
-		metadata:  data.Metadata,
-		meta:      meta,
+		base:         base,
+		stats:        stats,
+		resources:    data.Resources,
+		upgrades:     data.Upgrades,
+		metadata:     data.Metadata,
+		meta:         meta,
 		session: SessionStats{
 			StartTime: time.Now(),
 		},
+		zoneProgress: zoneProgress,
 	}
 }
 
@@ -384,14 +442,22 @@ func (p *Player) Snapshot() Snapshot {
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
 
+	var zpCopy map[zone.ID]ZoneProgress
+	if p.zoneProgress != nil {
+		zpCopy = maps.Clone(p.zoneProgress)
+	} else {
+		zpCopy = make(map[zone.ID]ZoneProgress)
+	}
+
 	return Snapshot{
-		BaseStats:   p.base,
-		CombatStats: stats,
-		Resources:   p.resources,
-		Upgrades:    p.upgrades,
-		Metadata:    p.metadata,
-		Meta:        metaCopy,
-		Session:     p.session,
+		BaseStats:    p.base,
+		CombatStats:  stats,
+		Resources:    p.resources,
+		Upgrades:     p.upgrades,
+		Metadata:     p.metadata,
+		Meta:         metaCopy,
+		Session:      p.session,
+		ZoneProgress: zpCopy,
 	}
 }
 
@@ -403,13 +469,24 @@ func (p *Player) SaveData() SaveData {
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
 
+	var zp map[string]ZoneProgress
+	if len(p.zoneProgress) > 0 {
+		zp = make(map[string]ZoneProgress, len(p.zoneProgress))
+		for k, v := range p.zoneProgress {
+			if k != zone.Unknown {
+				zp[k.Key()] = v
+			}
+		}
+	}
+
 	return SaveData{
-		Base:      p.base,
-		Stats:     p.stats,
-		Resources: p.resources,
-		Upgrades:  p.upgrades,
-		Metadata:  p.metadata,
-		Meta:      metaCopy,
+		Base:         p.base,
+		Stats:        p.stats,
+		Resources:    p.resources,
+		Upgrades:     p.upgrades,
+		Metadata:     p.metadata,
+		Meta:         metaCopy,
+		ZoneProgress: zp,
 	}
 }
 
@@ -577,6 +654,89 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.stats.XP = 0
 	}
 	return leveledUp
+}
+
+// GetZoneProgress returns the mastery progress for a given zone. Defaults to Level 1, 0 XP if unvisited.
+func (p *Player) GetZoneProgress(id zone.ID) ZoneProgress {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.zoneProgress == nil {
+		return ZoneProgress{Level: 1, XP: 0.0}
+	}
+	prog, ok := p.zoneProgress[id]
+	if !ok || prog.Level <= 0 {
+		return ZoneProgress{Level: 1, XP: 0.0}
+	}
+	return prog
+}
+
+// ZoneBonus returns the current percentage bonus (0.0 to 0.20) for the given zone.
+func (p *Player) ZoneBonus(id zone.ID) float64 {
+	return ZoneBonusPercent(p.GetZoneProgress(id).Level)
+}
+
+// AddZoneXP awards base XP to the specified zone, leveling it up if threshold is reached.
+// Returns whether the zone leveled up, its previous level, and its new level.
+func (p *Player) AddZoneXP(zID zone.ID, xp float64) (leveledUp bool, oldLvl, newLvl int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.zoneProgress == nil {
+		p.zoneProgress = make(map[zone.ID]ZoneProgress)
+	}
+
+	prog := p.zoneProgress[zID]
+	if prog.Level <= 0 {
+		prog.Level = 1
+	}
+
+	oldLvl = prog.Level
+	if prog.Level >= MaxZoneLevel {
+		prog.Level = MaxZoneLevel
+		prog.XP = 0
+		p.zoneProgress[zID] = prog
+		return false, oldLvl, MaxZoneLevel
+	}
+
+	if xp <= 0 {
+		return false, oldLvl, oldLvl
+	}
+
+	prog.XP += xp
+	for prog.Level < MaxZoneLevel {
+		req := RequiredZoneXP(prog.Level)
+		if prog.XP < req {
+			break
+		}
+		prog.XP -= req
+		prog.Level++
+		leveledUp = true
+	}
+
+	if prog.Level >= MaxZoneLevel {
+		prog.Level = MaxZoneLevel
+		prog.XP = 0
+	}
+
+	p.zoneProgress[zID] = prog
+	return leveledUp, oldLvl, prog.Level
+}
+
+// GetZoneProgress returns the mastery progress for a given zone from a point-in-time snapshot.
+func (s Snapshot) GetZoneProgress(id zone.ID) ZoneProgress {
+	if s.ZoneProgress == nil {
+		return ZoneProgress{Level: 1, XP: 0.0}
+	}
+	prog, ok := s.ZoneProgress[id]
+	if !ok || prog.Level <= 0 {
+		return ZoneProgress{Level: 1, XP: 0.0}
+	}
+	return prog
+}
+
+// ZoneBonus returns the current percentage bonus (0.0 to 0.20) for the given zone from a snapshot.
+func (s Snapshot) ZoneBonus(id zone.ID) float64 {
+	return ZoneBonusPercent(s.GetZoneProgress(id).Level)
 }
 
 // BuyMaxHPUpgrade allows spending XP on permanent stats

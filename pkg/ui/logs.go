@@ -70,6 +70,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 	case combat.EventDefeat:
 		return t.Error.Sprintf("💀 DEFEAT: %s", ce.Message)
 
+	case combat.EventZoneLevelUp:
+		return t.Success.Sprintf("🌟 %s", ce.Message)
+
 	default:
 		return ce.Message
 	}
@@ -79,6 +82,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 	if evt.Type == game.LogSystem {
 		lower := strings.ToLower(evt.SystemMsg)
+		if strings.Contains(lower, "zone level up") {
+			return t.Success.Sprintf("🌟 %s", evt.SystemMsg)
+		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
 			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)
 		}

@@ -199,6 +199,10 @@ func (t *Theme) FormatCovertTopMenu(
 			case combat.EventDefeat:
 				cpu = 0.0
 				state = "killed"
+			case combat.EventZoneLevelUp:
+				cpu = 5.0
+				cmd = "zone_mastery"
+				state = "lvl_up"
 			}
 		} else {
 			if strings.Contains(evt.SystemMsg, "Auto-Healer") || strings.Contains(evt.SystemMsg, "regen") {

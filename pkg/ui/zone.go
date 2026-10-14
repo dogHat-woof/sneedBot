@@ -52,6 +52,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	type zoneRow struct {
 		titleLine string
 		descLine  string
+		progLine  string
 	}
 	var rows []zoneRow
 	maxWidth := 0
@@ -69,11 +70,43 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 		titleLine := fmt.Sprintf("%s %s %s%s", keyBadge, nameBadge, lvlBadge, activeBadge)
 		descLine := "    " + t.TextItalic.Sprint(z.Description)
 
+		prog := pSnap.GetZoneProgress(z.ID)
+		bonusPct := player.ZoneBonusPercent(prog.Level) * 100.0
+
+		var progLine string
+		if prog.Level >= player.MaxZoneLevel {
+			progLine = fmt.Sprintf("    %s  %s",
+				t.Gold.Sprint("★ Mastered (Lvl 99)"),
+				t.Success.Sprintf("+%.1f%% XP & Drops", bonusPct),
+			)
+		} else if termWidth < 65 {
+			reqXP := player.RequiredZoneXP(prog.Level)
+			pct := (prog.XP / reqXP) * 100.0
+			progLine = fmt.Sprintf("    %s %s  %s  %s",
+				t.Hint.Sprint("Mastery:"),
+				t.TextBold.Sprintf("Lvl %d", prog.Level),
+				t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
+				t.Success.Sprintf("+%.1f%% Buff", bonusPct),
+			)
+		} else {
+			reqXP := player.RequiredZoneXP(prog.Level)
+			pct := (prog.XP / reqXP) * 100.0
+			progLine = fmt.Sprintf("    %s %s  %s %s  %s %s",
+				t.Hint.Sprint("Mastery:"),
+				t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
+				t.Hint.Sprint("XP:"),
+				t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
+				t.Hint.Sprint("Buff:"),
+				t.Success.Sprintf("+%.1f%% XP & Drops", bonusPct),
+			)
+		}
+
 		visTitle := renderer.VisibleLen(titleLine)
 		visDesc := renderer.VisibleLen(descLine)
-		maxWidth = max(maxWidth, visTitle, visDesc)
+		visProg := renderer.VisibleLen(progLine)
+		maxWidth = max(maxWidth, visTitle, visDesc, visProg)
 
-		rows = append(rows, zoneRow{titleLine: titleLine, descLine: descLine})
+		rows = append(rows, zoneRow{titleLine: titleLine, descLine: descLine, progLine: progLine})
 	}
 
 	// Calculate left indent for center alignment
@@ -86,6 +119,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 		for _, r := range rows {
 			sb.WriteLine(leftIndent + r.titleLine)
 			sb.WriteLine(leftIndent + r.descLine)
+			sb.WriteLine(leftIndent + r.progLine)
 			sb.WriteByte('\n')
 		}
 	}

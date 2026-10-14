@@ -233,12 +233,16 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 		kd = fmt.Sprintf("%d.00 (Flawless)", pSnap.Meta.TotalEnemiesDefeated)
 	}
 
+	activeZoneProg := pSnap.GetZoneProgress(pSnap.CurrentZone)
+	activeZoneBonus := player.ZoneBonusPercent(activeZoneProg.Level) * 100.0
+
 	rows = append(rows,
 		PlayerStatRow{"Combat", "Total Enemies Defeated", fmt.Sprintf("%d foes", pSnap.Meta.TotalEnemiesDefeated)},
 		PlayerStatRow{"Combat", "Total Times Fallen (Deaths)", fmt.Sprintf("%d deaths", pSnap.Meta.TotalTimesFallen)},
 		PlayerStatRow{"Combat", "Encounter K/D Ratio", kd},
 		PlayerStatRow{"Progression", "Current Level XP", fmt.Sprintf("%.0f / %.0f XP (%.1f%%)", pSnap.XP, reqXP, (pSnap.XP/reqXP)*100)},
 		PlayerStatRow{"Progression", "XP Required to Next Level", fmt.Sprintf("%.0f XP needed", xpNeeded)},
+		PlayerStatRow{"Progression", "Active Zone Mastery", fmt.Sprintf("Level %d/99 (+%.1f%% XP & Drops)", activeZoneProg.Level, activeZoneBonus)},
 		PlayerStatRow{"Progression", "Lifetime Total XP Gained", fmt.Sprintf("%.0f XP", pSnap.Meta.TotalXPGained)},
 	)
 

@@ -117,6 +117,70 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// Key returns the canonical lowercase snake_case string for the zone.
+func (z ID) Key() string {
+	switch z {
+	case ProsperingGrounds:
+		return "prospering_grounds"
+	case Grasslands:
+		return "grasslands"
+	case Forest:
+		return "forest"
+	case Dungeon:
+		return "dungeon"
+	case Arena:
+		return "arena"
+	case CosmosCanyon:
+		return "cosmos_canyon"
+	case PolarDesert:
+		return "polar_desert"
+	case CoralJungle:
+		return "coral_jungle"
+	case SusurrousCave:
+		return "susurrous_cave"
+	default:
+		return "unknown"
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler for map key serialization.
+func (z ID) MarshalText() ([]byte, error) {
+	return []byte(z.Key()), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler for map key deserialization.
+func (z *ID) UnmarshalText(text []byte) error {
+	*z = FromString(string(text))
+	return nil
+}
+
+// FromString resolves a string name or identifier back to its zone ID.
+func FromString(s string) ID {
+	norm := strings.ToLower(strings.ReplaceAll(s, "_", ""))
+	switch norm {
+	case "prosperinggrounds":
+		return ProsperingGrounds
+	case "grasslands":
+		return Grasslands
+	case "forest":
+		return Forest
+	case "dungeon":
+		return Dungeon
+	case "arena":
+		return Arena
+	case "cosmoscanyon":
+		return CosmosCanyon
+	case "polardesert":
+		return PolarDesert
+	case "coraljungle":
+		return CoralJungle
+	case "susurrouscave", "sussorouscave":
+		return SusurrousCave
+	default:
+		return Unknown
+	}
+}
+
 // ZoneInfo defines world region metadata, display names, and entry level gates.
 type ZoneInfo struct {
 	ID          ID     `json:"id"`

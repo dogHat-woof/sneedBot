@@ -843,4 +843,104 @@ func TestInputBufferFormatting(t *testing.T) {
 	}
 }
 
+func TestFormatZoneMenuWithMastery(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("ZoneExplorer")
+	p.AddZoneXP(zone.ProsperingGrounds, 50.0) // Lvl 1, 50 XP
+	p.AddZoneXP(zone.Grasslands, 100_000_000.0) // Maxed out Lvl 99
+
+	snap := p.Snapshot()
+	zones := zone.GetAvailableZones(1)
+
+	// Wide terminal test
+	menu := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)
+	if !strings.Contains(menu, "World Zones") {
+		t.Errorf("FormatZoneMenu missing title")
+	}
+	if !strings.Contains(menu, "Mastery:") {
+		t.Errorf("FormatZoneMenu missing Mastery label")
+	}
+	if !strings.Contains(menu, "Lvl 1/99") {
+		t.Errorf("FormatZoneMenu missing Lvl 1/99 for Prospering Grounds")
+	}
+	if !strings.Contains(menu, "50/67") {
+		t.Errorf("FormatZoneMenu missing XP progress 50/67")
+	}
+	if !strings.Contains(menu, "★ Mastered (Lvl 99)") {
+		t.Errorf("FormatZoneMenu missing Mastered badge for maxed Grasslands")
+	}
+	if !strings.Contains(menu, "+20.0% XP & Drops") {
+		t.Errorf("FormatZoneMenu missing +20.0%% XP & Drops for maxed Grasslands")
+	}
+
+	// Narrow terminal test (< 65 cols)
+	narrowMenu := thm.FormatZoneMenu("v1.0.0", 60, "", snap, zones)
+	if !strings.Contains(narrowMenu, "World Zones") {
+		t.Errorf("FormatZoneMenu missing title in narrow layout")
+	}
+	if !strings.Contains(narrowMenu, "Lvl 1") {
+		t.Errorf("FormatZoneMenu missing Lvl 1 in narrow layout")
+	}
+}
+
+func TestFormatCombatEventZoneLevelUp(t *testing.T) {
+	thm := NewTheme("pastel")
+	evt := &combat.CombatEvent{
+		Type:    combat.EventZoneLevelUp,
+		Message: "ZONE LEVEL UP: Prospering Grounds reached Level 2 (+0.2% XP & Resources)!",
+	}
+
+	res := thm.FormatCombatEvent(evt)
+	if !strings.Contains(res, "🌟") || !strings.Contains(res, "ZONE LEVEL UP") {
+		t.Errorf("Expected star icon and level up message, got %q", res)
+	}
+
+	// Also verify FormatLogEvent
+	logEvt := game.LogEvent{
+		Type:        game.LogCombat,
+		CombatEvent: evt,
+	}
+	logRes := thm.FormatLogEvent(logEvt)
+	if !strings.Contains(logRes, "🌟") || !strings.Contains(logRes, "ZONE LEVEL UP") {
+		t.Errorf("Expected star icon in FormatLogEvent, got %q", logRes)
+	}
+
+	// System log variant
+	sysEvt := game.LogEvent{
+		Type:      game.LogSystem,
+		SystemMsg: "ZONE LEVEL UP: Grasslands reached Level 50 (+10.0% XP & Resources)!",
+	}
+	sysRes := thm.FormatLogEvent(sysEvt)
+	if !strings.Contains(sysRes, "🌟") || !strings.Contains(sysRes, "ZONE LEVEL UP") {
+		t.Errorf("Expected star icon in system FormatLogEvent, got %q", sysRes)
+	}
+}
+
+func TestFormatPlayerStatsZoneMastery(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("MasteryHero")
+	p.AddZoneXP(zone.ProsperingGrounds, 500_000.0) // Reach level 50+
+	snap := p.Snapshot()
+
+	rows := BuildPlayerStats(snap, nil)
+	var foundMastery bool
+	for _, r := range rows {
+		if r.Label == "Active Zone Mastery" {
+			foundMastery = true
+			if !strings.Contains(r.Value, "Level") || !strings.Contains(r.Value, "%") {
+				t.Errorf("Expected Level and %% in Active Zone Mastery, got %q", r.Value)
+			}
+		}
+	}
+	if !foundMastery {
+		t.Errorf("Active Zone Mastery row not found in BuildPlayerStats")
+	}
+
+	menu, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 40, 0, "", snap, nil)
+	if !strings.Contains(menu, "Active Zone Mastery") {
+		t.Errorf("FormatPlayerStatsMenu missing Active Zone Mastery row")
+	}
+}
+
+
 

@@ -41,6 +41,13 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
   - **Polar Desert** (Level 20+): Frozen dunes and glacial wastelands prowled by hardened apex predators.
   - **Coral Jungle** (Level 25+): Submerged labyrinth of calcified reefs and titan aquatic behemoths.
   - **Susurrous Cave** (Level 30+): Perilous subterranean sanctum whispering with forbidden arcane sorcery.
+- **Zone Mastery Progression (Levels 1–99)**:
+  - Slain monsters award dedicated zone XP equal to their base unbuffed XP drop.
+  - As zones level up, they grant an increasing percentage buff to both player character XP and all currency drops (Iron, Silver, Gold).
+  - Scales smoothly from +0.0% at Level 1, to +10.0% at Level 50, up to a maximum cap of +20.0% at Level 99.
+  - Required XP scales smoothly where lower levels require modest XP and higher levels require significantly more.
+  - Real-time progress (Mastery Level, Current / Required XP, and active Buff %) is visible on every zone card in the Zones Menu (`[Z]`) and tracked under Player Records in the Stats Menu (`[S]`).
+  - Zone level ups emit celebratory combat log announcements (`🌟 ZONE LEVEL UP: <Zone> reached Level <N> (+X.X% XP & Resources)!`).
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 

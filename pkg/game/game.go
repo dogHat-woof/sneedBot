@@ -121,6 +121,8 @@ func formatLogEvent(evt LogEvent) string {
 		return "VICTORY: " + ce.Message
 	case combat.EventDefeat:
 		return "DEFEAT: " + ce.Message
+	case combat.EventZoneLevelUp:
+		return ce.Message
 	default:
 		return ""
 	}

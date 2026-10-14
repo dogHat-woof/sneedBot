@@ -4,11 +4,14 @@ package combat
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"math/rand/v2"
 	"time"
 
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
+	"sneeder/pkg/zone"
 )
 
 // EventType identifies the classification of an outcome generated during combat ticks.
@@ -19,6 +22,7 @@ const (
 	EventMiss
 	EventDefeat
 	EventVictory
+	EventZoneLevelUp
 )
 
 // CombatEvent encapsulates the outcome and context of an action round or combat conclusion.
@@ -125,16 +129,54 @@ func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot
 
 	if s.Enemy.HP() <= 0 {
 		s.Player.RecordEnemyDefeat(eSnap.ID)
-		s.Player.AddXP(eSnap.XP)
+
+		curZone := s.Player.CurrentZone()
+		zoneBonus := s.Player.ZoneBonus(curZone)
+
+		// Base XP goes to current zone mastery
+		leveledUp, _, newZoneLvl := s.Player.AddZoneXP(curZone, eSnap.XP)
+
+		// Player receives buffed XP & resource drops
+		playerXP := eSnap.XP * (1.0 + zoneBonus)
+		s.Player.AddXP(playerXP)
+
 		if eSnap.Iron > 0 {
-			s.Player.AddIron(eSnap.Iron)
+			iron := int64(math.Round(float64(eSnap.Iron) * (1.0 + zoneBonus)))
+			if iron < eSnap.Iron {
+				iron = eSnap.Iron
+			}
+			s.Player.AddIron(iron)
 		}
 		if eSnap.Silver > 0 {
-			s.Player.AddSilver(eSnap.Silver)
+			silver := int64(math.Round(float64(eSnap.Silver) * (1.0 + zoneBonus)))
+			if silver < eSnap.Silver {
+				silver = eSnap.Silver
+			}
+			s.Player.AddSilver(silver)
 		}
 		if eSnap.Gold > 0 {
-			s.Player.AddGold(eSnap.Gold)
+			gold := int64(math.Round(float64(eSnap.Gold) * (1.0 + zoneBonus)))
+			if gold < eSnap.Gold {
+				gold = eSnap.Gold
+			}
+			s.Player.AddGold(gold)
 		}
+
+		if leveledUp {
+			zInfo, ok := zone.GetZoneInfo(curZone)
+			zoneName := curZone.String()
+			if ok {
+				zoneName = zInfo.Name
+			}
+			newBonusPct := player.ZoneBonusPercent(newZoneLvl) * 100.0
+			lvlMsg := fmt.Sprintf("ZONE LEVEL UP: %s reached Level %d (+%.1f%% XP & Resources)!", zoneName, newZoneLvl, newBonusPct)
+			select {
+			case <-ctx.Done():
+				return true
+			case s.Events <- CombatEvent{Type: EventZoneLevelUp, Message: lvlMsg}:
+			}
+		}
+
 		select {
 		case <-ctx.Done():
 		case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:

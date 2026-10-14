@@ -601,3 +601,131 @@ func TestDoubleHitIndependentCrit(t *testing.T) {
 	}
 }
 
+func TestZoneMasteryCombatRewards(t *testing.T) {
+	p := player.NewPlayer("BuffedHero")
+	// Level up Prospering Grounds to Level 50 (gives 10% bonus)
+	p.AddZoneXP(zone.ProsperingGrounds, 500_000.0)
+	for p.GetZoneProgress(zone.ProsperingGrounds).Level < 50 {
+		p.AddZoneXP(zone.ProsperingGrounds, 50_000.0)
+	}
+	// Reset player resources and XP for clean assertions
+	p.AddXP(-p.Snapshot().XP)
+
+	saveData := p.SaveData()
+	saveData.Stats.HP = 500
+	saveData.Stats.MaxHP = 500
+	saveData.Stats.Interval = 10 * time.Millisecond
+	saveData.Stats.Hit = 100
+	saveData.Stats.Chance = 1.0
+	saveData.Resources = player.Resources{}
+	testPlayer := player.NewPlayerFromSave(saveData)
+
+	// Enemy with 10 Iron, 20 Silver, 30 Gold, 100 XP
+	e := &enemy.Enemy{
+		ID:       "dummy_goblin",
+		Name:     "Dummy Goblin",
+		MaxHP:    10,
+		Hit:      1,
+		Chance:   1.0,
+		Interval: 1 * time.Second,
+		XP:       100.0,
+		Iron:     10,
+		Silver:   20,
+		Gold:     30,
+	}
+	eInst := e.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(testPlayer, eInst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	for range events {
+	}
+
+	snap := testPlayer.Snapshot()
+	// Level 50 bonus is 10%
+	// Iron: 10 * 1.10 = 11
+	// Silver: 20 * 1.10 = 22
+	// Gold: 30 * 1.10 = 33
+	// Player XP: 100 * 1.10 = 110 (which triggers player level up with 10 leftover XP)
+	if snap.Iron != 11 {
+		t.Errorf("Expected 11 Iron with 10%% zone bonus, got %d", snap.Iron)
+	}
+	if snap.Silver != 22 {
+		t.Errorf("Expected 22 Silver with 10%% zone bonus, got %d", snap.Silver)
+	}
+	if snap.Gold != 33 {
+		t.Errorf("Expected 33 Gold with 10%% zone bonus, got %d", snap.Gold)
+	}
+	if snap.Meta.TotalXPGained < 110.0 {
+		t.Errorf("Expected at least 110 XP gained with 10%% zone bonus, got %f", snap.Meta.TotalXPGained)
+	}
+}
+
+func TestZoneLevelUpEvent(t *testing.T) {
+	p := player.NewPlayer("LevelUpHero")
+	// Set zone XP to 60 (Level 1 requires 67 XP, so 7 more needed to reach Level 2)
+	p.AddZoneXP(zone.ProsperingGrounds, 60.0)
+
+	saveData := p.SaveData()
+	saveData.Stats.HP = 500
+	saveData.Stats.MaxHP = 500
+	saveData.Stats.Interval = 10 * time.Millisecond
+	saveData.Stats.Hit = 100
+	saveData.Stats.Chance = 1.0
+	testPlayer := player.NewPlayerFromSave(saveData)
+
+	e := &enemy.Enemy{
+		ID:       "level_rat",
+		Name:     "Level Rat",
+		MaxHP:    10,
+		Hit:      1,
+		Chance:   1.0,
+		Interval: 1 * time.Second,
+		XP:       10.0, // Grants 10 XP, bringing zone to 70 XP >= 67 XP (Level 2)
+	}
+	eInst := e.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(testPlayer, eInst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		zoneLevelUpEvt *CombatEvent
+		victoryEvt     *CombatEvent
+	)
+
+	for evt := range events {
+		if evt.Type == EventZoneLevelUp {
+			evtCopy := evt
+			zoneLevelUpEvt = &evtCopy
+		}
+		if evt.Type == EventVictory {
+			evtCopy := evt
+			victoryEvt = &evtCopy
+		}
+	}
+
+	if zoneLevelUpEvt == nil {
+		t.Fatalf("Expected EventZoneLevelUp event when zone leveled up, but none was received")
+	}
+	if victoryEvt == nil {
+		t.Fatalf("Expected EventVictory event, but none was received")
+	}
+	if zoneLevelUpEvt.Message == "" {
+		t.Errorf("Expected non-empty message in EventZoneLevelUp")
+	}
+	if testPlayer.GetZoneProgress(zone.ProsperingGrounds).Level != 2 {
+		t.Errorf("Expected zone to reach Level 2, got %d", testPlayer.GetZoneProgress(zone.ProsperingGrounds).Level)
+	}
+}
+
+
