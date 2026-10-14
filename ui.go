@@ -58,6 +58,53 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 }
 
 // =====================================================================
+// STATUS BANNER
+// =====================================================================
+
+const defaultStatusDuration = 3 * time.Second
+
+// statusBanner manages status notifications with an automatic expiration time.
+type statusBanner struct {
+	text      string
+	expiresAt time.Time
+}
+
+// Set sets the status message with the default display duration (3 seconds).
+func (s *statusBanner) Set(msg string) {
+	s.SetWithDuration(msg, defaultStatusDuration)
+}
+
+// SetWithDuration sets the status message with a custom display duration.
+// If duration <= 0, the message persists until explicitly Cleared or replaced.
+func (s *statusBanner) SetWithDuration(msg string, d time.Duration) {
+	s.text = msg
+	if d > 0 {
+		s.expiresAt = time.Now().Add(d)
+	} else {
+		s.expiresAt = time.Time{}
+	}
+}
+
+// Clear removes the current status message and resets expiration.
+func (s *statusBanner) Clear() {
+	s.text = ""
+	s.expiresAt = time.Time{}
+}
+
+// Get returns the current status message if it has not expired, or empty string if expired.
+func (s *statusBanner) Get() string {
+	if s.text == "" {
+		return ""
+	}
+	if !s.expiresAt.IsZero() && time.Now().After(s.expiresAt) {
+		s.text = ""
+		s.expiresAt = time.Time{}
+		return ""
+	}
+	return s.text
+}
+
+// =====================================================================
 // MENU HANDLER
 // =====================================================================
 
@@ -144,7 +191,7 @@ const (
 // renderCharacterSelectionMenu displays slots 1-3 and handles routing of selection, creation and deleting characters
 func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 	var (
-		statusMsg       string
+		status          statusBanner
 		currentState    = stateSelect
 		pendingSlot     int
 		nameInputBuffer string
@@ -153,9 +200,9 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		slots := nf.Save.ScanSaveSlots()
 
+		statusMsg := status.Get()
 		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg)
 		nf.Renderer.RenderFrame(frame)
-		statusMsg = ""
 
 		if rawInput == "" {
 			return false
@@ -173,34 +220,34 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		case stateSelect:
 			if strings.EqualFold(choice, "d") {
 				currentState = stateDeletePromptSlot
-				statusMsg = nf.Theme.Hint.Sprint("Which save slot do you want to delete? (1-3, or 'c' to cancel):")
+				status.SetWithDuration(nf.Theme.Hint.Sprint("Which save slot do you want to delete? (1-3, or 'c' to cancel):"), 0)
 				return false
 			}
 
 			if strings.EqualFold(choice, "c") || choice == "\t" {
 				next := ui.NextTheme(nf.Theme.Name)
 				nf.Theme = ui.NewTheme(next)
-				statusMsg = nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next))
+				status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next)))
 				return false
 			}
 
 			idInput, err := strconv.Atoi(choice)
 			if err != nil || idInput < 1 || idInput > 3 {
-				statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, [C]ycle theme, or [Q]uit.")
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, [C]ycle theme, or [Q]uit."))
 				return false
 			}
 
 			targetSlot := slots[idInput-1]
 			if targetSlot.Exists {
 				if targetSlot.IsCorrupt {
-					statusMsg = nf.Theme.Error.Sprintf("Slot %d is corrupt or tampered with! Use [D] to delete and reset it.", idInput)
+					status.Set(nf.Theme.Error.Sprintf("Slot %d is corrupt or tampered with! Use [D] to delete and reset it.", idInput))
 					return false
 				}
 
 				// LOAD EXISTING CHARACTER
 				loadedPlayer, err := nf.Save.LoadFromFile(idInput)
 				if err != nil {
-					statusMsg = nf.Theme.Error.Sprintf("Failed to load character: %v", err)
+					status.Set(nf.Theme.Error.Sprintf("Failed to load character: %v", err))
 					return false
 				}
 
@@ -210,13 +257,14 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				nf.Player = loadedPlayer
 				nf.gameManagerStart(idInput)
 				nf.runGameSession()
+				status.Clear()
 				return false // Keep menu loop available after exiting game session
 			} else {
 				// START CHARACTER CREATION FOR THIS SLOT
 				pendingSlot = idInput
 				currentState = stateCreate
 				nameInputBuffer = ""
-				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput), 0)
 				return false
 			}
 
@@ -227,7 +275,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				currentState = stateSelect
 				pendingSlot = 0
 				nameInputBuffer = ""
-				statusMsg = nf.Theme.Hint.Sprint("Character creation cancelled.")
+				status.Set(nf.Theme.Hint.Sprint("Character creation cancelled."))
 				return false
 			}
 
@@ -237,7 +285,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					runes := []rune(nameInputBuffer)
 					nameInputBuffer = string(runes[:len(runes)-1])
 				}
-				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer), 0)
 				return false
 			}
 
@@ -250,7 +298,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					}
 					return -1
 				}, rawInput)
-				statusMsg = nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer), 0)
 				return false
 			}
 
@@ -268,12 +316,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				currentState = stateSelect
 				pendingSlot = 0
 				nameInputBuffer = ""
-				statusMsg = nf.Theme.Hint.Sprint("Character creation cancelled.")
+				status.Set(nf.Theme.Hint.Sprint("Character creation cancelled."))
 				return false
 			}
 
 			if name == "" {
-				statusMsg = nf.Theme.Error.Sprint("Name cannot be blank! Enter name (or 'c' to cancel):")
+				status.SetWithDuration(nf.Theme.Error.Sprint("Name cannot be blank! Enter name (or 'c' to cancel):"), 0)
 				return false
 			}
 
@@ -283,7 +331,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			// 2. Perform initial save to the chosen pendingSlot
 			if err := nf.Save.SaveAtomic(pendingSlot, nf.Player); err != nil {
-				statusMsg = nf.Theme.Error.Sprintf("Failed to create save file: %v", err)
+				status.Set(nf.Theme.Error.Sprintf("Failed to create save file: %v", err))
 				return false
 			}
 
@@ -297,49 +345,50 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			// 4. Launch Game Session directly into Log Viewer
 			nf.runGameSession()
+			status.Clear()
 			return false
 
 		// MODE 2: Delete - Select Target Slot
 		case stateDeletePromptSlot:
 			if strings.EqualFold(choice, "c") || choice == "\x1b" {
 				currentState = stateSelect
-				statusMsg = nf.Theme.Hint.Sprint("Deletion cancelled.")
+				status.Set(nf.Theme.Hint.Sprint("Deletion cancelled."))
 				return false
 			}
 
 			idInput, err := strconv.Atoi(choice)
 			if err != nil || idInput < 1 || idInput > 3 {
-				statusMsg = nf.Theme.Error.Sprint("Invalid slot. Select 1-3 (or 'c' to cancel):")
+				status.SetWithDuration(nf.Theme.Error.Sprint("Invalid slot. Select 1-3 (or 'c' to cancel):"), 0)
 				return false
 			}
 
 			targetSlot := slots[idInput-1]
 			if !targetSlot.Exists {
-				statusMsg = nf.Theme.Error.Sprint("That slot is already empty! Select 1-3 (or 'c' to cancel):")
+				status.SetWithDuration(nf.Theme.Error.Sprint("That slot is already empty! Select 1-3 (or 'c' to cancel):"), 0)
 				return false
 			}
 
 			pendingSlot = idInput
 			currentState = stateDeleteConfirm
-			statusMsg = nf.Theme.Error.Sprintf("⚠️️ WARNING: Permanently delete %s (Slot %d)? [y/N]:", targetSlot.Name, idInput)
+			status.SetWithDuration(nf.Theme.Error.Sprintf("⚠️️ WARNING: Permanently delete %s (Slot %d)? [y/N]:", targetSlot.Name, idInput), 0)
 
 		// MODE 3: Delete - Confirm Action
 		case stateDeleteConfirm:
 			if strings.EqualFold(choice, "y") {
 				if err := nf.Save.DeleteSave(pendingSlot); err != nil {
-					statusMsg = nf.Theme.Error.Sprintf("Failed to delete save: %v", err)
+					status.Set(nf.Theme.Error.Sprintf("Failed to delete save: %v", err))
 				} else {
-					statusMsg = nf.Theme.Notify.Sprintf("Slot %d was wiped successfully.", pendingSlot)
+					status.Set(nf.Theme.Notify.Sprintf("Slot %d was wiped successfully.", pendingSlot))
 				}
 			} else {
-				statusMsg = nf.Theme.Hint.Sprint("Deletion cancelled.")
+				status.Set(nf.Theme.Hint.Sprint("Deletion cancelled."))
 			}
 			currentState = stateSelect
 			pendingSlot = 0
 		}
 
 		return false
-	}, 0)
+	}, 500*time.Millisecond)
 
 	return quitWholeGame
 }
@@ -554,10 +603,11 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
-	var statusMsg string
+	var status statusBanner
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
+		statusMsg := status.Get()
 		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap)
 		nf.Renderer.RenderFrame(frame)
 
@@ -616,15 +666,15 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		case "9":
 			upgradeType = player.UpgradeDoubleHit
 		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [B]ack to Logs, or menu key.")
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [B]ack to Logs, or menu key."))
 			return false
 		}
 
 		ok, msg := nf.Player.BuyUpgrade(upgradeType)
 		if ok {
-			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+			status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 		} else {
-			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+			status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
@@ -637,11 +687,12 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
-	var statusMsg string
+	var status statusBanner
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
 		availableZones := zone.GetAvailableZones(snap.Level)
+		statusMsg := status.Get()
 		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones)
 		nf.Renderer.RenderFrame(frame)
 
@@ -681,16 +732,16 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 
 		idx, err := strconv.Atoi(choice)
 		if err != nil || idx < 1 || idx > len(availableZones) {
-			statusMsg = nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [B]ack to Logs, or menu key.", len(availableZones))
+			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [B]ack to Logs, or menu key.", len(availableZones)))
 			return false
 		}
 
 		targetZone := availableZones[idx-1]
 		ok, msg := nf.Player.SetZone(targetZone.ID)
 		if ok {
-			statusMsg = nf.Theme.Success.Sprint("✔ " + msg)
+			status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 		} else {
-			statusMsg = nf.Theme.Error.Sprint("✖ " + msg)
+			status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 		}
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so background XP/level changes update available zones live
@@ -704,7 +755,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 
 func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 	var (
-		statusMsg  string
+		status     statusBanner
 		currentTab = 1 // 1: Bestiary, 2: Player Records
 		page       = 0
 		totalPages = 1
@@ -713,6 +764,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
 
+		statusMsg := status.Get()
 		var frame string
 		if currentTab == 1 {
 			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
@@ -720,7 +772,6 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
 		}
 		nf.Renderer.RenderFrame(frame)
-		statusMsg = ""
 
 		if rawInput == "" {
 			return false
@@ -761,26 +812,30 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			if currentTab != 1 {
 				currentTab = 1
 				page = 0
+				status.Clear()
 			}
 		case choice == "2":
 			if currentTab != 2 {
 				currentTab = 2
 				page = 0
+				status.Clear()
 			}
 		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
 			if page < totalPages-1 {
 				page++
+				status.Clear()
 			} else {
-				statusMsg = nf.Theme.Hint.Sprint("Already on the last page.")
+				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
 			}
 		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
 			if page > 0 {
 				page--
+				status.Clear()
 			} else {
-				statusMsg = nf.Theme.Hint.Sprint("Already on the first page.")
+				status.Set(nf.Theme.Hint.Sprint("Already on the first page."))
 			}
 		default:
-			statusMsg = nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, [B]ack to Logs, or menu key.")
+			status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, [B]ack to Logs, or menu key."))
 		}
 		return false
 	}, 500*time.Millisecond)
@@ -860,16 +915,16 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
-	var statusMsg string
+	var status statusBanner
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		var snap player.Snapshot
 		if nf.Player != nil {
 			snap = nf.Player.Snapshot()
 		}
+		statusMsg := status.Get()
 		frame := nf.Theme.FormatThemeMenu(Version, termWidth, statusMsg, nf.Theme.Name, snap)
 		nf.Renderer.RenderFrame(frame)
-		statusMsg = ""
 
 		if rawInput == "" {
 			return false
@@ -912,7 +967,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			if nf.Player != nil {
 				nf.Player.SetTheme(next)
 			}
-			statusMsg = nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next))
+			status.Set(nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next)))
 			return false
 		}
 
@@ -928,7 +983,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		case "4":
 			targetTheme = "tokyonight"
 		default:
-			statusMsg = nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [B]ack to Logs, or menu key.")
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [B]ack to Logs, or menu key."))
 			return false
 		}
 
@@ -936,9 +991,9 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		if nf.Player != nil {
 			nf.Player.SetTheme(targetTheme)
 		}
-		statusMsg = nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme))
+		status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme)))
 		return false
-	}, 0)
+	}, 500*time.Millisecond)
 
 	return nextView, quitGame
 }
@@ -948,16 +1003,16 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
-	var statusMsg string
+	var status statusBanner
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		var snap player.Snapshot
 		if nf.Player != nil {
 			snap = nf.Player.Snapshot()
 		}
+		statusMsg := status.Get()
 		frame := nf.Theme.FormatHelpMenu(Version, termWidth, statusMsg, snap)
 		nf.Renderer.RenderFrame(frame)
-		statusMsg = ""
 
 		if rawInput == "" {
 			return false
@@ -993,9 +1048,9 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		statusMsg = nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [Q] Quit.")
+		status.Set(nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [Q] Quit."))
 		return false
-	}, 0)
+	}, 500*time.Millisecond)
 
 	return nextView, quitGame
 }

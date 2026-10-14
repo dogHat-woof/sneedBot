@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 )
 
 func TestMainVersion(t *testing.T) {
@@ -56,5 +57,57 @@ func TestProcessInputString(t *testing.T) {
 	if cleaned != "c" {
 		t.Errorf("Expected cleaned string 'c', got %q", cleaned)
 	}
+}
+
+func TestStatusBanner(t *testing.T) {
+	t.Run("empty initially", func(t *testing.T) {
+		var s statusBanner
+		if got := s.Get(); got != "" {
+			t.Errorf("Expected empty string, got %q", got)
+		}
+	})
+
+	t.Run("default duration retains message and expires", func(t *testing.T) {
+		var s statusBanner
+		s.Set("Already on the last page.")
+		if got := s.Get(); got != "Already on the last page." {
+			t.Errorf("Expected active message, got %q", got)
+		}
+		// Manually expire
+		s.expiresAt = time.Now().Add(-1 * time.Second)
+		if got := s.Get(); got != "" {
+			t.Errorf("Expected empty string after expiration, got %q", got)
+		}
+	})
+
+	t.Run("persistent duration 0 does not expire by time", func(t *testing.T) {
+		var s statusBanner
+		s.SetWithDuration("Persistent Prompt", 0)
+		if got := s.Get(); got != "Persistent Prompt" {
+			t.Errorf("Expected active message, got %q", got)
+		}
+		time.Sleep(10 * time.Millisecond)
+		if got := s.Get(); got != "Persistent Prompt" {
+			t.Errorf("Expected persistent message to remain, got %q", got)
+		}
+	})
+
+	t.Run("clear immediately wipes message", func(t *testing.T) {
+		var s statusBanner
+		s.Set("Temporary warning")
+		s.Clear()
+		if got := s.Get(); got != "" {
+			t.Errorf("Expected empty string after clear, got %q", got)
+		}
+	})
+
+	t.Run("overwrite replaces message and resets expiration", func(t *testing.T) {
+		var s statusBanner
+		s.Set("First message")
+		s.Set("Second message")
+		if got := s.Get(); got != "Second message" {
+			t.Errorf("Expected overwritten message, got %q", got)
+		}
+	})
 }
 
