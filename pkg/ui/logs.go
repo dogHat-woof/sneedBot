@@ -134,7 +134,7 @@ func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWid
 
 // FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
 func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
-	keys := []string{"U", "Z", "S", "C", "H", "Q"}
+	keys := []string{"U", "Z", "S", "C", "H", "qa"}
 	labels := []string{"Upgrades", "Zones", "Stats", "Themes", "Help", "Quit"}
 
 	var sb LineBuilder
@@ -171,7 +171,7 @@ func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string
 
 	// Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	sb.WriteString(t.inputFormatter(">>"))

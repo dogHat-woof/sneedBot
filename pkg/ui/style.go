@@ -134,8 +134,17 @@ func (t *Theme) formatRainbowHeader(header string, length int) string {
 	return t.FormatRainbow(sb.String())
 }
 
-// formatTextCenter calculates the real length of a themed string and centers it based on an input of width
+// formatTextCenter calculates the real length of a themed string and centers it based on an input of width.
+// If the input string contains newlines, each line is centered independently.
 func (t *Theme) formatTextCenter(text string, width int) string {
+	if strings.Contains(text, "\n") {
+		lines := strings.Split(text, "\n")
+		for i, line := range lines {
+			lines[i] = t.formatTextCenter(line, width)
+		}
+		return strings.Join(lines, "\n")
+	}
+
 	visLen := renderer.VisibleLen(text)
 	leftPadding := (width - visLen) / 2
 	leftPadding = max(0, leftPadding)
@@ -150,16 +159,162 @@ func (t *Theme) inputFormatter(msg string) string {
 	return " " + t.OpenBracket + message + t.CloseBracket + t.Colon + " "
 }
 
-// MenuRowFormatter sits on top of the menuFormatter for a slice of keys and labels
-func (t *Theme) menuRowFormatter(keys, labels []string) string {
-	var parts []string
+type menuItem struct {
+	text  string
+	width int
+}
+
+// menuRowFormatter formats menu options for a universal theme, wrapping and stacking across
+// multiple balanced lines if the rendered row exceeds the available menuWidth.
+func (t *Theme) menuRowFormatter(keys, labels []string, menuWidth ...int) string {
+	if len(keys) == 0 {
+		return ""
+	}
+
+	targetWidth := 80
+	if len(menuWidth) > 0 && menuWidth[0] > 0 {
+		targetWidth = menuWidth[0]
+	}
+
+	maxLineWidth := targetWidth - 4
+	if maxLineWidth < 20 {
+		maxLineWidth = targetWidth
+	}
+	if maxLineWidth <= 0 {
+		maxLineWidth = 80
+	}
+
+	sep := t.YellowBold.Sprint(" | ")
+	sepWidth := renderer.VisibleLen(sep)
+
+	items := make([]menuItem, len(keys))
+	singleLineWidth := 0
+	var singleLineParts []string
 
 	for i := range keys {
-		formattedOption := t.menuFormatter(keys[i], labels[i])
-		parts = append(parts, formattedOption)
+		lbl := ""
+		if i < len(labels) {
+			lbl = labels[i]
+		}
+		formatted := t.menuFormatter(keys[i], lbl)
+		w := renderer.VisibleLen(formatted)
+		items[i] = menuItem{text: formatted, width: w}
+		singleLineParts = append(singleLineParts, formatted)
+		singleLineWidth += w
+		if i > 0 {
+			singleLineWidth += sepWidth
+		}
 	}
-	sep := t.YellowBold.Sprint(" | ")
-	return strings.Join(parts, sep)
+
+	// If all items fit comfortably on a single line, return directly
+	if singleLineWidth <= maxLineWidth {
+		return strings.Join(singleLineParts, sep)
+	}
+
+	// Otherwise, find the minimal number of lines L (>= 2) with balanced widths
+	n := len(items)
+	calcLineWidth := func(start, end int) int {
+		if start >= end {
+			return 0
+		}
+		w := 0
+		for i := start; i < end; i++ {
+			w += items[i].width
+		}
+		return w + (end-start-1)*sepWidth
+	}
+
+	for L := 2; L <= n; L++ {
+		bestSplits, found := findBalancedPartition(items, sepWidth, maxLineWidth, L, calcLineWidth)
+		if found {
+			var lines []string
+			start := 0
+			for _, split := range bestSplits {
+				var lineParts []string
+				for i := start; i < split; i++ {
+					lineParts = append(lineParts, items[i].text)
+				}
+				lines = append(lines, strings.Join(lineParts, sep))
+				start = split
+			}
+			return strings.Join(lines, "\n")
+		}
+	}
+
+	// Fallback greedy wrapping
+	var lines []string
+	var current []string
+	curW := 0
+	for _, it := range items {
+		if len(current) == 0 {
+			current = append(current, it.text)
+			curW = it.width
+		} else if curW+sepWidth+it.width <= maxLineWidth {
+			current = append(current, it.text)
+			curW += sepWidth + it.width
+		} else {
+			lines = append(lines, strings.Join(current, sep))
+			current = []string{it.text}
+			curW = it.width
+		}
+	}
+	if len(current) > 0 {
+		lines = append(lines, strings.Join(current, sep))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func findBalancedPartition(items []menuItem, sepWidth, maxLineWidth, L int, lineWidth func(int, int) int) ([]int, bool) {
+	n := len(items)
+	if L == 1 {
+		if lineWidth(0, n) <= maxLineWidth {
+			return []int{n}, true
+		}
+		return nil, false
+	}
+
+	var bestSplits []int
+	minMaxDiff := 1 << 30
+	found := false
+
+	var backtrack func(start, remainingLines int, splits []int)
+	backtrack = func(start, remainingLines int, splits []int) {
+		if remainingLines == 1 {
+			if lineWidth(start, n) <= maxLineWidth {
+				allSplits := append(append([]int(nil), splits...), n)
+				maxW := 0
+				minW := 1 << 30
+				prev := 0
+				for _, sp := range allSplits {
+					w := lineWidth(prev, sp)
+					if w > maxW {
+						maxW = w
+					}
+					if w < minW {
+						minW = w
+					}
+					prev = sp
+				}
+				diff := maxW - minW
+				if diff < minMaxDiff {
+					minMaxDiff = diff
+					bestSplits = allSplits
+					found = true
+				}
+			}
+			return
+		}
+
+		for next := start + 1; next <= n-(remainingLines-1); next++ {
+			if lineWidth(start, next) > maxLineWidth {
+				break
+			}
+			backtrack(next, remainingLines-1, append(splits, next))
+		}
+	}
+
+	backtrack(0, L, nil)
+	return bestSplits, found
 }
 
 // MenuFormatter formats menu options for a universal theme

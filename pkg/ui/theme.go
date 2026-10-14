@@ -505,7 +505,7 @@ func setThemes(name string, p Palette) *Theme {
 
 // FormatThemeMenu returns a formatted string block for the theme switcher menu.
 func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	keys := []string{"1-4", "C", "L", "U", "Z", "S", "H", "B"}
+	keys := []string{"1-4", "C", "L", "U", "Z", "S", "H", "Esc"}
 	labels := []string{"Select", "Cycle", "Logs", "Upgrades", "Zones", "Stats", "Help", "Back"}
 
 	var sb LineBuilder
@@ -580,13 +580,13 @@ func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string,
 	sb.WriteLine(t.formatTextCenter(sampleTitle+sampleBadges, termWidth))
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [B] to return"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [Esc] to return"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

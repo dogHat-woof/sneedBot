@@ -13,7 +13,7 @@ import (
 // FormatHelpMenu renders a comprehensive guide explaining universal navigation
 // and the core idle incremental combat loop (Fight, Upgrade, Travel, Repeat).
 func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
-	keys := []string{"L", "U", "Z", "S", "C", "Q"}
+	keys := []string{"L", "U", "Z", "S", "C", "qa"}
 	labels := []string{"Logs", "Upgrades", "Zones", "Stats", "Themes", "Quit"}
 
 	var sb LineBuilder
@@ -46,7 +46,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, 
 				t.TextBold.Sprint("[C] Themes") + t.Hint.Sprint("   - Switch color schemes (Pastel, Neon, Catppuccin, Tokyo)."),
 				t.TextBold.Sprint("[H] Help") + t.Hint.Sprint("     - View this guide anytime from any screen."),
 				t.TextBold.Sprint("[T] Top") + t.Hint.Sprint("      - Covert Unix top-style disguise monitor."),
-				t.TextBold.Sprint("[Q] Quit") + t.Hint.Sprint("     - Atomically save game and return to Character Select."),
+				t.TextBold.Sprint("[Esc] Back") + t.Hint.Sprint("    - Return to previous view / Live battle feed."),
+				t.TextBold.Sprint("[qa] Quit") + t.Hint.Sprint("     - Atomically save game and return to Character Select."),
 			},
 		},
 		{
@@ -98,7 +99,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, 
 
 	// Footer Navigation
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

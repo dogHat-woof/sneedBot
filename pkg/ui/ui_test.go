@@ -492,13 +492,20 @@ func TestFormatBestiaryMenu(t *testing.T) {
 		t.Errorf("Expected discovered Meadow Slime on Page 1")
 	}
 
-	// 2. Tall Height (60 lines): Fits all items
+	if !strings.Contains(frame24Page0, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination control when totalPages > 1")
+	}
+
+	// 2. Tall Height (60 lines): Fits all items on 1 page (N/P omitted)
 	frame60, totalPages60 := thm.FormatBestiaryMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
 	if !strings.Contains(frame60, "Piglet") || !strings.Contains(frame60, "Goblin Scout") {
 		t.Errorf("Tall frame missing enemies: %s", frame60)
+	}
+	if strings.Contains(frame60, "[N/P]") {
+		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
 	}
 }
 
@@ -531,6 +538,9 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 	if totalPages < 2 {
 		t.Errorf("Expected at least 2 pages on 24-line terminal, got %d", totalPages)
 	}
+	if !strings.Contains(frameP0, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination control when totalPages > 1")
+	}
 
 	// 2. Second page (Page 1) contains resource economy stats
 	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
@@ -538,13 +548,66 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 		t.Errorf("Expected iron gained on PlayerStatsMenu Page 1")
 	}
 
-	// 3. Tall terminal (60 lines): Fits all stats on a single page
+	// 3. Tall terminal (60 lines): Fits all stats on a single page (N/P omitted)
 	frameTall, totalPagesTall := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
 	if totalPagesTall != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPagesTall)
 	}
 	if !strings.Contains(frameTall, "Total Iron Gained") {
 		t.Errorf("Expected iron gained on tall terminal frame")
+	}
+	if strings.Contains(frameTall, "[N/P]") {
+		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
+	}
+}
+
+func TestMenuRowFormatterStacking(t *testing.T) {
+	thm := NewTheme("pastel")
+	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "Esc"}
+	labels := []string{"Tabs", "Page", "Logs", "Upgrades", "Zones", "Themes", "Help", "Back"}
+
+	// Wide terminal (120 cols): fits on 1 line
+	wideMenu := thm.menuRowFormatter(keys, labels, 120)
+	if strings.Contains(wideMenu, "\n") {
+		t.Errorf("Expected single line on 120 width terminal, got multiple lines: %q", wideMenu)
+	}
+
+	// Standard terminal (80 cols): stacks onto 2 lines
+	stdMenu := thm.menuRowFormatter(keys, labels, 80)
+	if !strings.Contains(stdMenu, "\n") {
+		t.Errorf("Expected stacking onto multiple lines on 80 width terminal, got single line: %q", stdMenu)
+	}
+	lines80 := strings.Split(stdMenu, "\n")
+	if len(lines80) != 2 {
+		t.Errorf("Expected exactly 2 lines on 80 width, got %d", len(lines80))
+	}
+	for i, l := range lines80 {
+		w := renderer.VisibleLen(l)
+		if w > 76 {
+			t.Errorf("Line %d width %d exceeds maxLineWidth 76: %s", i, w, l)
+		}
+	}
+
+	// Narrow terminal (50 cols): stacks onto 3 lines
+	narrowMenu := thm.menuRowFormatter(keys, labels, 50)
+	lines50 := strings.Split(narrowMenu, "\n")
+	if len(lines50) < 3 {
+		t.Errorf("Expected at least 3 lines on 50 width terminal, got %d", len(lines50))
+	}
+	for i, l := range lines50 {
+		w := renderer.VisibleLen(l)
+		if w > 46 {
+			t.Errorf("Narrow line %d width %d exceeds maxLineWidth 46: %s", i, w, l)
+		}
+	}
+
+	// Centering multi-line output
+	centered := thm.formatTextCenter(stdMenu, 80)
+	centeredLines := strings.Split(centered, "\n")
+	for i, l := range centeredLines {
+		if renderer.VisibleLen(l) != 80 {
+			t.Errorf("Expected centered line %d to have visual width 80, got %d", i, renderer.VisibleLen(l))
+		}
 	}
 }
 
@@ -736,7 +799,7 @@ func TestFormatHelpMenu(t *testing.T) {
 	if !strings.Contains(frame, "[L] Logs") || !strings.Contains(frame, "[U] Upgrades") ||
 		!strings.Contains(frame, "[Z] Zones") || !strings.Contains(frame, "[S] Stats") ||
 		!strings.Contains(frame, "[C] Themes") || !strings.Contains(frame, "[H] Help") ||
-		!strings.Contains(frame, "[Q] Quit") {
+		!strings.Contains(frame, "[Esc] Back") || !strings.Contains(frame, "[qa] Quit") {
 		t.Errorf("FormatHelpMenu missing navigation hotkey explanations")
 	}
 	if !strings.Contains(frame, "Auto-Combat") || !strings.Contains(frame, "Upgrades") ||

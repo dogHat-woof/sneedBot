@@ -25,10 +25,10 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	var keys []string
 	var labels []string
 	if travelKey != "" {
-		keys = []string{travelKey, "L", "U", "S", "C", "H", "B"}
+		keys = []string{travelKey, "L", "U", "S", "C", "H", "Esc"}
 		labels = []string{"Travel", "Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
 	} else {
-		keys = []string{"L", "U", "S", "C", "H", "B"}
+		keys = []string{"L", "U", "S", "C", "H", "Esc"}
 		labels = []string{"Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
 	}
 
@@ -91,7 +91,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

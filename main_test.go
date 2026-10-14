@@ -41,22 +41,98 @@ func TestStartGameThemes(t *testing.T) {
 }
 
 func TestProcessInputString(t *testing.T) {
-	nf := &Sneed{}
-	cleaned, quit := nf.processInputString("  q  ")
-	if !quit {
-		t.Errorf("Expected 'q' to be quit command")
-	}
-	if cleaned != "" {
-		t.Errorf("Expected cleaned string to be empty on quit, got %q", cleaned)
-	}
+	t.Run("direct qa, :qa, and quit", func(t *testing.T) {
+		nf := &Sneed{}
+		cleaned, quit := nf.processInputString("  qa  ")
+		if !quit {
+			t.Errorf("Expected 'qa' to be quit command")
+		}
+		if cleaned != "" {
+			t.Errorf("Expected empty cleaned string on quit, got %q", cleaned)
+		}
 
-	cleaned, quit = nf.processInputString("  c  ")
-	if quit {
-		t.Errorf("Did not expect 'c' to be quit command")
-	}
-	if cleaned != "c" {
-		t.Errorf("Expected cleaned string 'c', got %q", cleaned)
-	}
+		cleaned, quit = nf.processInputString(":qa")
+		if !quit {
+			t.Errorf("Expected ':qa' to be quit command")
+		}
+
+		cleaned, quit = nf.processInputString("  QUIT  ")
+		if !quit {
+			t.Errorf("Expected 'QUIT' to be quit command")
+		}
+	})
+
+	t.Run("single q primes pending quit without quitting", func(t *testing.T) {
+		nf := &Sneed{}
+		cleaned, quit := nf.processInputString("  q  ")
+		if quit {
+			t.Errorf("Expected single 'q' not to quit immediately")
+		}
+		if cleaned != "q" {
+			t.Errorf("Expected cleaned string 'q', got %q", cleaned)
+		}
+		if !nf.pendingQuit {
+			t.Errorf("Expected pendingQuit to be true after 'q'")
+		}
+	})
+
+	t.Run("sequential q then a quits within window", func(t *testing.T) {
+		nf := &Sneed{}
+		_, quit1 := nf.processInputString("q")
+		if quit1 {
+			t.Fatalf("First keystroke 'q' should not quit")
+		}
+		cleaned2, quit2 := nf.processInputString("a")
+		if !quit2 {
+			t.Errorf("Second keystroke 'a' should confirm quit")
+		}
+		if cleaned2 != "" {
+			t.Errorf("Expected empty cleaned string on quit, got %q", cleaned2)
+		}
+		if nf.pendingQuit {
+			t.Errorf("Expected pendingQuit to be cleared after quit confirmation")
+		}
+	})
+
+	t.Run("sequential q then other key cancels pending quit", func(t *testing.T) {
+		nf := &Sneed{}
+		_, _ = nf.processInputString("q")
+		cleaned, quit := nf.processInputString("c")
+		if quit {
+			t.Errorf("Did not expect 'c' to quit")
+		}
+		if cleaned != "c" {
+			t.Errorf("Expected cleaned 'c', got %q", cleaned)
+		}
+		if nf.pendingQuit {
+			t.Errorf("Expected pendingQuit to be disarmed on key 'c'")
+		}
+	})
+
+	t.Run("sequential q expires after window", func(t *testing.T) {
+		nf := &Sneed{}
+		_, _ = nf.processInputString("q")
+		// Artificially expire the pending quit window
+		nf.pendingQuitTime = time.Now().Add(-5 * time.Second)
+		cleaned, quit := nf.processInputString("a")
+		if quit {
+			t.Errorf("Expected 'a' after timeout not to confirm quit")
+		}
+		if cleaned != "a" {
+			t.Errorf("Expected cleaned 'a', got %q", cleaned)
+		}
+	})
+
+	t.Run("ordinary keys do not quit", func(t *testing.T) {
+		nf := &Sneed{}
+		cleaned, quit := nf.processInputString("  c  ")
+		if quit {
+			t.Errorf("Did not expect 'c' to be quit command")
+		}
+		if cleaned != "c" {
+			t.Errorf("Expected cleaned string 'c', got %q", cleaned)
+		}
+	})
 }
 
 func TestStatusBanner(t *testing.T) {

@@ -161,9 +161,15 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "B"}
-	labels := []string{"Tabs", "Page", "Logs", "Upgrades", "Zones", "Themes", "Help", "Back"}
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	keys := []string{"1/2"}
+	labels := []string{"Tabs"}
+	if totalPages > 1 {
+		keys = append(keys, "N/P")
+		labels = append(labels, "Page")
+	}
+	keys = append(keys, "L", "U", "Z", "C", "H", "Esc")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help", "Back")
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -313,9 +319,15 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "B"}
-	labels := []string{"Tabs", "Page", "Logs", "Upgrades", "Zones", "Themes", "Help", "Back"}
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	keys := []string{"1/2"}
+	labels := []string{"Tabs"}
+	if totalPages > 1 {
+		keys = append(keys, "N/P")
+		labels = append(labels, "Page")
+	}
+	keys = append(keys, "L", "U", "Z", "C", "H", "Esc")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help", "Back")
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

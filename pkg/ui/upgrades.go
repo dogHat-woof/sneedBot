@@ -58,7 +58,7 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
-	keys := []string{"1-9", "L", "Z", "S", "C", "H", "B"}
+	keys := []string{"1-9", "L", "Z", "S", "C", "H", "Esc"}
 	labels := []string{"Buy Upgrade", "Logs", "Zones", "Stats", "Themes", "Help", "Back"}
 
 	var sb LineBuilder
@@ -192,7 +192,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

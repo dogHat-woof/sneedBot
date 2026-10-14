@@ -101,7 +101,7 @@ func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 // FormatGameHomeMenu returns a formatted string block of the game home menu including recent battle outcome
 func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg string, outcome *combat.CombatEvent, pSnap player.Snapshot) string {
 	labels := []string{"Logs", "Upgrades", "Zones", "Stats", "Themes", "Quit"}
-	keys := []string{"L", "U", "Z", "S", "C", "Q"}
+	keys := []string{"L", "U", "Z", "S", "C", "qa"}
 
 	var sb LineBuilder
 
@@ -131,7 +131,7 @@ func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	// Menu controls
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

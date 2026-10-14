@@ -38,6 +38,10 @@ type Sneed struct {
 
 	InputChan chan string
 
+	// Two-stroke quit state
+	pendingQuit     bool
+	pendingQuitTime time.Time
+
 	// Long-lived context for background routines (combat, regen, autosave)
 	gameCtx    context.Context
 	gameCancel context.CancelFunc

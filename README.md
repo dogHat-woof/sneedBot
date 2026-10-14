@@ -92,7 +92,7 @@ Costs scale organically across 5 idle progression tiers:
 ### 🖥️ Custom Terminal UI & Renderer
 - **Universal Flat Navigation**: Seamless single-keystroke navigation between all views without backing out into a main menu. Players are immediately dropped into the live Log Viewer upon starting/loading, and can navigate directly between Logs (`[L]`), Upgrades (`[U]`), Zones (`[Z]`), Stats (`[S]`), Themes (`[C]`), Help (`[H]`), and Covert Top (`[T]`).
 - **Interactive Help Guide (`[H]`)**: In-game guide explaining hotkey shortcuts, universal navigation, and the core incremental gameplay loop (fighting, upgrading, traveling to new zones, and repeating).
-- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for themes, `H` for help, `B` to return to logs, `Q` to save & quit, `Esc`).
+- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for themes, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
   - Dynamically packs character stats and resource badges into balanced rows.
@@ -191,21 +191,19 @@ make build-all
 | **Character Select** | `1` - `3` | Select or create character slot |
 | | `D` | Delete a save slot |
 | | `C` / `Tab` | Cycle UI color theme |
-| | `Q` | Quit game |
-| **Game Home** | `L` | Open Live Combat Log Viewer |
-| | `U` | Open Permanent Upgrades Menu |
-| | `Z` | Open World Zones Menu |
-| | `S` | Open Statistics & Bestiary Menu |
-| | `C` | Open Color Themes Menu |
-| | `Q` / `Esc` | Save and return to Character Select |
+| | `qa` / `q` then `a` | Quit game (single `q` prompts confirmation) |
+| **Universal Navigation** | `L` | Switch to Live Combat Log Viewer |
+| | `U` | Switch to Permanent Upgrades Menu |
+| | `Z` | Switch to World Zones Menu |
+| | `S` | Switch to Lifetime Statistics & Bestiary |
+| | `C` | Switch to Color Themes Menu |
+| | `H` / `?` | Open Game Guide & Navigation Help |
+| | `T` | Toggle Covert Top Disguise |
+| | `Esc` | Return to Live Combat Log Viewer |
+| | `qa` / `q` then `a` | Save and return to Character Select |
+| **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
+| **Zones Menu** | `1` - `N` | Travel to unlocked world zone |
 | **Color Themes Menu** | `1` - `4` | Select corresponding color theme |
 | | `C` / `Tab` | Cycle to next theme |
-| | `B` / `Q` / `Esc` | Return to Game Home |
-| **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
-| | `B` / `Q` / `Esc` | Return to Game Home |
-| **Zones Menu** | `1` - `N` | Travel to unlocked zone |
-| | `B` / `Q` / `Esc` | Return to Game Home |
 | **Statistics & Bestiary** | `1` / `2` | Switch between Bestiary (1) and Player Records (2) |
-| | `N` / `P` | Next / Previous page (also `>` / `<` or arrow keys) |
-| | `B` / `Q` / `Esc` | Return to Game Home |
-| **Log Viewer** | `Q` / `B` / `Esc` | Return to Game Home |
+| | `N` / `P` | Next / Previous page (if multiple pages available) |
