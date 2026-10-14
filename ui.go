@@ -150,6 +150,10 @@ func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 
 		case <-tickChan:
 			// Tick interval reached! Re-evaluate handler to drain new logs & redraw.
+			if nf.pendingQuit && time.Since(nf.pendingQuitTime) > 6*time.Second {
+				nf.pendingQuit = false
+				nf.clearInputBuffer()
+			}
 			continue
 
 		case rawInput := <-nf.InputChan:
@@ -174,13 +178,24 @@ func (nf *Sneed) processInputString(raw string) (cleaned string, isQuit bool) {
 	// Direct two-stroke or word quit
 	if lower == "qa" || lower == ":qa" || lower == "quit" {
 		nf.pendingQuit = false
+		nf.clearInputBuffer()
 		return "", true
 	}
 
-	// Check if this fulfills a pending 'q' -> 'a' sequence within 3 seconds
-	if nf.pendingQuit && time.Since(nf.pendingQuitTime) <= 3*time.Second {
-		nf.pendingQuit = false
+	// Backspace or Escape cancels pending quit and clears buffer
+	if raw == "\x7f" || raw == "\b" || raw == "\x1b" {
+		if nf.pendingQuit {
+			nf.pendingQuit = false
+			nf.clearInputBuffer()
+			return "", false
+		}
+	}
+
+	// Check if this fulfills a pending 'q' -> 'a' sequence within 6 seconds
+	if nf.pendingQuit && time.Since(nf.pendingQuitTime) <= 6*time.Second {
 		if lower == "a" {
+			nf.pendingQuit = false
+			nf.clearInputBuffer()
 			return "", true
 		}
 	}
@@ -189,11 +204,13 @@ func (nf *Sneed) processInputString(raw string) (cleaned string, isQuit bool) {
 	if lower == "q" {
 		nf.pendingQuit = true
 		nf.pendingQuitTime = time.Now()
+		nf.setInputBuffer("q")
 		return "q", false
 	}
 
-	// Any other key clears pending quit
+	// Any other key clears pending quit and buffer
 	nf.pendingQuit = false
+	nf.clearInputBuffer()
 	return cleaned, false
 }
 
@@ -241,7 +258,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		// MODE 0: Main Slot Selection
 		case stateSelect:
 			if choice == "q" {
-				status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+				status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 				return false
 			}
 
@@ -254,6 +271,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			if strings.EqualFold(choice, "c") || choice == "\t" {
 				next := ui.NextTheme(nf.Theme.Name)
 				nf.Theme = ui.NewTheme(next)
+				nf.Theme.InputBuffer = nf.inputBuffer
 				status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next)))
 				return false
 			}
@@ -302,6 +320,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				currentState = stateSelect
 				pendingSlot = 0
 				nameInputBuffer = ""
+				nf.clearInputBuffer()
 				status.Set(nf.Theme.Hint.Sprint("Character creation cancelled."))
 				return false
 			}
@@ -312,6 +331,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					runes := []rune(nameInputBuffer)
 					nameInputBuffer = string(runes[:len(runes)-1])
 				}
+				nf.setInputBuffer(nameInputBuffer)
 				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer), 0)
 				return false
 			}
@@ -325,6 +345,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					}
 					return -1
 				}, rawInput)
+				nf.setInputBuffer(nameInputBuffer)
 				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name: %s", pendingSlot, nameInputBuffer), 0)
 				return false
 			}
@@ -343,6 +364,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				currentState = stateSelect
 				pendingSlot = 0
 				nameInputBuffer = ""
+				nf.clearInputBuffer()
 				status.Set(nf.Theme.Hint.Sprint("Character creation cancelled."))
 				return false
 			}
@@ -369,6 +391,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			currentState = stateSelect
 			pendingSlot = 0
 			nameInputBuffer = ""
+			nf.clearInputBuffer()
 
 			// 4. Launch Game Session directly into Log Viewer
 			nf.runGameSession()
@@ -440,8 +463,12 @@ const (
 // immediately dropping the player into the log viewer upon entry.
 func (nf *Sneed) runGameSession() {
 	currentView := viewLogs
+	nf.clearInputBuffer()
+	nf.pendingQuit = false
 
 	for {
+		nf.clearInputBuffer()
+		nf.pendingQuit = false
 		switch currentView {
 		case viewLogs:
 			next, quit := nf.renderLogViewer()
@@ -582,7 +609,15 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		}
 
 		// 3. Render frame with maxLogs passed down for consistent padding
-		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, logs, maxLogs, snap)
+		displayLogs := logs
+		if nf.pendingQuit {
+			displayLogs = append([]string(nil), logs...)
+			displayLogs = append(displayLogs, nf.Theme.Hint.Sprint("⚠️  Press 'a' to confirm quit (qa), or any other key to cancel."))
+			if len(displayLogs) > maxLogs {
+				displayLogs = displayLogs[len(displayLogs)-maxLogs:]
+			}
+		}
+		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -595,7 +630,6 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			logs = append(logs, nf.Theme.Hint.Sprint("⚠️  Press 'a' to confirm quit (qa), or any other key to cancel."))
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "b") {
@@ -656,7 +690,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
@@ -749,7 +783,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
@@ -834,7 +868,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
@@ -842,7 +876,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
+			status.Set(nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [C] Themes, or [H] Help."))
 			return false
 		}
 		if strings.EqualFold(choice, "u") {
@@ -899,9 +933,9 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			}
 		default:
 			if totalPages > 1 {
-				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, [Esc] Back, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, or menu key."))
 			} else {
-				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, [Esc] Back, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, or menu key."))
 			}
 		}
 		return false
@@ -1006,7 +1040,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
@@ -1042,6 +1076,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		if strings.EqualFold(choice, "c") || choice == "\t" {
 			next := ui.NextTheme(nf.Theme.Name)
 			nf.Theme = ui.NewTheme(next)
+			nf.Theme.InputBuffer = nf.inputBuffer
 			if nf.Player != nil {
 				nf.Player.SetTheme(next)
 			}
@@ -1066,6 +1101,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		}
 
 		nf.Theme = ui.NewTheme(targetTheme)
+		nf.Theme.InputBuffer = nf.inputBuffer
 		if nf.Player != nil {
 			nf.Player.SetTheme(targetTheme)
 		}
@@ -1102,7 +1138,7 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if choice == "q" {
-			status.Set(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."))
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {

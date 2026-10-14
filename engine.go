@@ -41,10 +41,25 @@ type Sneed struct {
 	// Two-stroke quit state
 	pendingQuit     bool
 	pendingQuitTime time.Time
+	inputBuffer     string
 
 	// Long-lived context for background routines (combat, regen, autosave)
 	gameCtx    context.Context
 	gameCancel context.CancelFunc
+}
+
+func (nf *Sneed) setInputBuffer(buf string) {
+	nf.inputBuffer = buf
+	if nf.Theme != nil {
+		nf.Theme.InputBuffer = buf
+	}
+}
+
+func (nf *Sneed) clearInputBuffer() {
+	nf.inputBuffer = ""
+	if nf.Theme != nil {
+		nf.Theme.InputBuffer = ""
+	}
 }
 
 func (nf *Sneed) stopGame() {

@@ -820,4 +820,27 @@ func TestFormatHelpMenu(t *testing.T) {
 	}
 }
 
+func TestInputBufferFormatting(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Default empty buffer
+	emptyPrompt := thm.inputFormatter(">>")
+	if strings.Contains(emptyPrompt, "q") {
+		t.Errorf("Expected empty prompt not to contain 'q', got %q", emptyPrompt)
+	}
+
+	// Non-empty buffer
+	thm.InputBuffer = "q"
+	bufferedPrompt := thm.inputFormatter(">>")
+	if !strings.Contains(bufferedPrompt, "q") {
+		t.Errorf("Expected buffered prompt to contain 'q', got %q", bufferedPrompt)
+	}
+
+	// Verify menu frame contains input buffer
+	frame := thm.FormatLogViewerMenu("v1.0.0", 80, nil, 5, player.Snapshot{})
+	if !strings.Contains(frame, "q") {
+		t.Errorf("Expected menu frame to include active input buffer 'q'")
+	}
+}
+
 

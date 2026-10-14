@@ -139,6 +139,7 @@ type Theme struct {
 	Pipe         string
 	Colon        string
 	Tilde        string
+	InputBuffer  string
 	// Rarities
 	RarityCommon   *color.Color
 	RarityUncommon *color.Color

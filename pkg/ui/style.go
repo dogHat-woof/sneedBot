@@ -156,7 +156,11 @@ func (t *Theme) formatTextCenter(text string, width int) string {
 // inputFormatter formats the input prompt string with themed brackets
 func (t *Theme) inputFormatter(msg string) string {
 	message := t.InputMessage.Sprint(msg)
-	return " " + t.OpenBracket + message + t.CloseBracket + t.Colon + " "
+	prompt := " " + t.OpenBracket + message + t.CloseBracket + t.Colon + " "
+	if t.InputBuffer != "" {
+		prompt += t.TextBold.Sprint(t.InputBuffer)
+	}
+	return prompt
 }
 
 type menuItem struct {

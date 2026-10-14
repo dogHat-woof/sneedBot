@@ -74,6 +74,9 @@ func TestProcessInputString(t *testing.T) {
 		if !nf.pendingQuit {
 			t.Errorf("Expected pendingQuit to be true after 'q'")
 		}
+		if nf.inputBuffer != "q" {
+			t.Errorf("Expected inputBuffer to be 'q', got %q", nf.inputBuffer)
+		}
 	})
 
 	t.Run("sequential q then a quits within window", func(t *testing.T) {
@@ -92,6 +95,9 @@ func TestProcessInputString(t *testing.T) {
 		if nf.pendingQuit {
 			t.Errorf("Expected pendingQuit to be cleared after quit confirmation")
 		}
+		if nf.inputBuffer != "" {
+			t.Errorf("Expected inputBuffer to be empty after quit confirmation, got %q", nf.inputBuffer)
+		}
 	})
 
 	t.Run("sequential q then other key cancels pending quit", func(t *testing.T) {
@@ -107,13 +113,41 @@ func TestProcessInputString(t *testing.T) {
 		if nf.pendingQuit {
 			t.Errorf("Expected pendingQuit to be disarmed on key 'c'")
 		}
+		if nf.inputBuffer != "" {
+			t.Errorf("Expected inputBuffer to be cleared on key 'c', got %q", nf.inputBuffer)
+		}
+	})
+
+	t.Run("sequential q then backspace or escape cancels pending quit", func(t *testing.T) {
+		nf := &Sneed{}
+		_, _ = nf.processInputString("q")
+		cleaned, quit := nf.processInputString("\x7f")
+		if quit {
+			t.Errorf("Did not expect backspace to quit")
+		}
+		if cleaned != "" {
+			t.Errorf("Expected empty cleaned on backspace, got %q", cleaned)
+		}
+		if nf.pendingQuit {
+			t.Errorf("Expected pendingQuit to be cleared on backspace")
+		}
+		if nf.inputBuffer != "" {
+			t.Errorf("Expected inputBuffer to be cleared on backspace, got %q", nf.inputBuffer)
+		}
+
+		// Escape test
+		_, _ = nf.processInputString("q")
+		_, _ = nf.processInputString("\x1b")
+		if nf.pendingQuit || nf.inputBuffer != "" {
+			t.Errorf("Expected pendingQuit and inputBuffer to be cleared on escape")
+		}
 	})
 
 	t.Run("sequential q expires after window", func(t *testing.T) {
 		nf := &Sneed{}
 		_, _ = nf.processInputString("q")
 		// Artificially expire the pending quit window
-		nf.pendingQuitTime = time.Now().Add(-5 * time.Second)
+		nf.pendingQuitTime = time.Now().Add(-7 * time.Second)
 		cleaned, quit := nf.processInputString("a")
 		if quit {
 			t.Errorf("Expected 'a' after timeout not to confirm quit")
