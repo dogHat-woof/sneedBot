@@ -431,6 +431,15 @@ func TestFormatPlayerSummaryBlock(t *testing.T) {
 	if len(wideLines) != 1 {
 		t.Errorf("Expected 1 line for 100 columns, got %d lines: %v", len(wideLines), wideLines)
 	}
+	if !strings.Contains(wideBlock, "XP 0/100") {
+		t.Errorf("Expected wideBlock to contain XP badge 'XP 0/100', got %q", wideBlock)
+	}
+	// Verify XP is to the right of HP
+	hpIdx := strings.Index(wideBlock, "HP")
+	xpIdx := strings.Index(wideBlock, "XP")
+	if hpIdx == -1 || xpIdx == -1 || xpIdx <= hpIdx {
+		t.Errorf("Expected XP badge to appear to the right of HP badge, got hpIdx=%d, xpIdx=%d", hpIdx, xpIdx)
+	}
 
 	// 2. Standard 80-column terminal: Wraps into 2 lines cleanly without breaking badges
 	stdBlock := thm.FormatPlayerSummaryBlock(snap, 80)
@@ -444,6 +453,10 @@ func TestFormatPlayerSummaryBlock(t *testing.T) {
 			t.Errorf("Line %d exceeds 80 columns: %d", i, renderer.VisibleLen(l))
 		}
 	}
+	// Line 1 should contain Lvl, HP, and XP
+	if !strings.Contains(stdLines[0], "Lvl 1") || !strings.Contains(stdLines[0], "HP 100/100") || !strings.Contains(stdLines[0], "XP 0/100") {
+		t.Errorf("Expected line 1 to contain Lvl, HP, and XP badges: %q", stdLines[0])
+	}
 
 	// 3. Narrow terminal (50 cols): Wraps into multiple lines cleanly
 	narrowBlock := thm.FormatPlayerSummaryBlock(snap, 50)
@@ -455,6 +468,17 @@ func TestFormatPlayerSummaryBlock(t *testing.T) {
 		if renderer.VisibleLen(l) > 50 {
 			t.Errorf("Line %d exceeds 50 columns: %d", i, renderer.VisibleLen(l))
 		}
+	}
+
+	// 4. FormatPlayerSummaryBar compact bar test
+	compactBar := thm.FormatPlayerSummaryBar(snap)
+	if !strings.Contains(compactBar, "XP 0/100") {
+		t.Errorf("Expected FormatPlayerSummaryBar to contain 'XP 0/100', got %q", compactBar)
+	}
+	barHPIdx := strings.Index(compactBar, "HP")
+	barXPIdx := strings.Index(compactBar, "XP")
+	if barHPIdx == -1 || barXPIdx == -1 || barXPIdx <= barHPIdx {
+		t.Errorf("Expected XP badge to appear to the right of HP badge in FormatPlayerSummaryBar, got barHPIdx=%d, barXPIdx=%d", barHPIdx, barXPIdx)
 	}
 }
 

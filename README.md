@@ -102,9 +102,9 @@ Costs scale organically across 5 idle progression tiers:
 - **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for themes, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
-  - Dynamically packs character stats and resource badges into balanced rows.
+  - Dynamically packs character stats (Level, HP, XP to next level) and resource badges into balanced rows.
   - Automatically wraps badges onto additional centered lines in narrow terminals (e.g. 80-column or split panes) without cutting off text.
-  - Reusable across **Game Home**, **Upgrades Menu**, and the **Log Viewer**.
+  - Reusable across **Game Home**, **Upgrades Menu**, **Zones Menu**, **Theme Menu**, **Help Menu**, and the **Log Viewer**.
 - **Themed Color Palettes & Live Switcher**:
   - Four distinct 21-color palettes: **Pastel** (soft, gentle candy tones), **Neon** (vibrant high-voltage electric cyberpunk), **Catppuccin** (soothing pastel-mocha night-owl palette), and **Tokyo Night** (cyberpunk Tokyo neon nocturne).
   - Dedicated interactive **Color Themes Menu** (`[C]`) with real-time color swatch preview bars and immediate visual palette application.

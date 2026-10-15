@@ -46,9 +46,11 @@ func (t *Theme) FormatPlayerSummaryBlock(pSnap player.Snapshot, termWidth int) s
 		return ""
 	}
 
+	reqXP := int64(player.RequiredXP(pSnap.Level))
 	statBadges := []string{
 		t.OpenBracket + t.TextBold.Sprintf("Lvl %d", pSnap.Level) + t.CloseBracket,
 		t.OpenBracket + t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP) + t.CloseBracket,
+		t.OpenBracket + t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP) + t.CloseBracket,
 	}
 
 	resBadges := []string{
@@ -78,10 +80,12 @@ func (t *Theme) FormatPlayerSummaryBlock(pSnap player.Snapshot, termWidth int) s
 	return sb.String()
 }
 
-// FormatPlayerSummaryBar formats a compact status bar with level, HP, iron, silver, gold, tickets
+// FormatPlayerSummaryBar formats a compact status bar with level, HP, XP, iron, silver, gold, tickets
 func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 	lvl := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
 	hp := t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP)
+	reqXP := int64(player.RequiredXP(pSnap.Level))
+	xp := t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP)
 	iron := t.GreyBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
 	silver := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
 	gold := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
@@ -90,6 +94,7 @@ func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 	parts := []string{
 		t.OpenBracket + lvl + t.CloseBracket,
 		t.OpenBracket + hp + t.CloseBracket,
+		t.OpenBracket + xp + t.CloseBracket,
 		t.OpenBracket + iron + t.CloseBracket,
 		t.OpenBracket + silver + t.CloseBracket,
 		t.OpenBracket + gold + t.CloseBracket,
