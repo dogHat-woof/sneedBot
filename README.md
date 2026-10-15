@@ -96,8 +96,23 @@ Costs scale organically across 5 idle progression tiers:
 - **Tier 4 (Lvl 50–74)**: Silver-dominant + Gold required (`7,100` Iron, `1,654` Silver, `1` Gold $\dots$).
 - **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
 
+### 🐾 Pet Companion System
+Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage and equip combat battle companions:
+- **Autonomous Battle Attacks**: Equipped pets fight alongside the player on their own independent attack ticker with weaker strikes and longer attack intervals. Pets do not attack while the player is defeated/downed.
+- **Companion Progression (Levels 1–99)**: Defeating enemies awards companion XP to the equipped pet alongside the player. Leveling up increases pet attack damage (`HitPerLevel`), emitting celebratory combat announcements (`🐾 PET LEVEL UP: <Pet> reached Level <N>!`).
+- **Passive Hero Buffs**: Equipping a pet companion dynamically confers passive bonuses directly to player stats (e.g. Accuracy, Critical Strike Chance, Critical Damage, and Double Hit Chance).
+- **Single Pet Loadout**: Exactly one pet can be equipped at a time. Switching companions automatically swaps the active pet and recalculates passive bonuses dynamically without stat drift.
+- **Bestiary Completion Unlock Ladder**:
+  - 🐭 **Trusty Mouse** (0% Bestiary - Default Unlocked): A faithful little companion with a slow, weak attack (12.0s interval) and no passive buffs.
+  - 🦇 **Friendly Bat** (20% Bestiary): Rapid accuracy enhancer providing **+5.0% Hit Chance**.
+  - 🦔 **Rumble Rodent** (40% Bestiary): Heavy-footed fighter granting **+5.0% Crit Chance**.
+  - 🦅 **Regal Hawk** (60% Bestiary): Noble raptor granting **+5.0% Double Hit Chance**.
+  - 🐍 **Black Snake** (80% Bestiary): Venomous serpent granting **+5 Attack Power, +5.0% Hit Chance, and +5.0% Crit Chance**.
+  - 🐺 **Loyal Wolf** (100% Bestiary): The ultimate battle companion granting **+10 Attack Power, +5.0% Hit Chance, +5.0% Crit Chance, +15.0% Crit Damage, and +5.0% Double Hit Chance**.
+- **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
+
 ### 🖥️ Custom Terminal UI & Renderer
-- **Universal Flat Navigation**: Seamless single-keystroke navigation between all views without backing out into a main menu. Players are immediately dropped into the live Log Viewer upon starting/loading, and can navigate directly between Logs (`[L]`), Upgrades (`[U]`), Zones (`[Z]`), Stats (`[S]`), Themes (`[C]`), Help (`[H]`), and Covert Top (`[T]`).
+- **Universal Flat Navigation**: Seamless single-keystroke navigation between all views without backing out into a main menu. Players are immediately dropped into the live Log Viewer upon starting/loading, and can navigate directly between Logs (`[L]`), Upgrades (`[U]`), Zones (`[Z]`), Stats (`[S]`), Pets (`[P]`), Themes (`[C]`), Help (`[H]`), and Covert Top (`[T]`).
 - **Interactive Help Guide (`[H]`)**: In-game guide explaining hotkey shortcuts, universal navigation, and the core incremental gameplay loop (fighting, upgrading, traveling to new zones, and repeating).
 - **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for themes, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
@@ -132,13 +147,15 @@ sneedBot/
 │   ├── resources.go        # Embedded filesystem for static seeds
 │   ├── resources_test.go   # Embedded FS verification tests
 │   └── seeds/
-│       └── enemy.json      # Monster definitions, loot drops, and stats
+│       ├── enemy.json      # Monster definitions, loot drops, and stats
+│       └── pet.json        # Pet companion templates, attack speeds, and buffs
 └── pkg/
     ├── bootstrap/          # Seed caching and registry initialization
     ├── combat/             # Combat session, action pipeline, and damage math
     ├── enemy/              # Immutable enemy templates and runtime instances
     ├── game/               # Background managers (auto-combat, auto-save, regen, logs)
     ├── logger/             # Lightweight slog wrapper
+    ├── pet/                # Pet models, cache, progression curves, and snapshots
     ├── player/             # Thread-safe Player actor, upgrades, and progression curves
     ├── renderer/           # Double-buffered differential terminal rendering
     ├── save/               # Atomic slot persistence, backup, and peek scanning
@@ -203,6 +220,7 @@ make build-all
 | | `U` | Switch to Permanent Upgrades Menu |
 | | `Z` | Switch to World Zones Menu |
 | | `S` | Switch to Lifetime Statistics & Bestiary |
+| | `P` | Switch to Pet Companions Menu |
 | | `C` | Switch to Color Themes Menu |
 | | `H` / `?` | Open Game Guide & Navigation Help |
 | | `T` | Toggle Covert Top Disguise |
@@ -210,6 +228,8 @@ make build-all
 | | `qa` / `q` then `a` | Save and return to Character Select |
 | **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
 | **Zones Menu** | `1` - `N` | Travel to unlocked world zone |
+| **Pet Companions Menu** | `1` - `6` | Equip or toggle companion pet |
+| | `0` | Unequip active companion |
 | **Color Themes Menu** | `1` - `4` | Select corresponding color theme |
 | | `C` / `Tab` | Cycle to next theme |
 | **Statistics & Bestiary** | `1` / `2` | Switch between Bestiary (1) and Player Records (2) |

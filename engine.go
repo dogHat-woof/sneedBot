@@ -72,6 +72,9 @@ func (nf *Sneed) stopGame() {
 
 func (nf *Sneed) createPlayer(name string) {
 	nf.Player = player.NewPlayer(name)
+	if nf.Cache != nil && nf.Cache.Pets != nil {
+		nf.Player.SetPetCache(nf.Cache.Pets)
+	}
 }
 
 func startGame(debugMode bool, themeName string) (*Sneed, func()) {

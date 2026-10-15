@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"sneeder/pkg/enemy"
+	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/zone"
 )
@@ -725,6 +726,140 @@ func TestZoneLevelUpEvent(t *testing.T) {
 	}
 	if testPlayer.GetZoneProgress(zone.ProsperingGrounds).Level != 2 {
 		t.Errorf("Expected zone to reach Level 2, got %d", testPlayer.GetZoneProgress(zone.ProsperingGrounds).Level)
+	}
+}
+
+func TestPetCombatAttackAndLevelUp(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:            "test_pup",
+		Name:          "Test Pup",
+		Description:   "A fierce testing pup",
+		UnlockPercent: 0,
+		BaseHit:       50,
+		HitPerLevel:   2,
+		Chance:        1.0,
+		CritChance:    0.50,
+		CritDamage:    0.50,
+		DoubleHit:     0.25,
+		Interval:      5 * time.Millisecond,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := player.NewPlayer("PetTrainer")
+	p.SetPetCache(petCache)
+	ok, _ := p.EquipPet("test_pup", 100.0)
+	if !ok {
+		t.Fatalf("Failed to equip test_pup")
+	}
+
+	// Player has slow attack, so pet does the fighting
+	saveData := p.SaveData()
+	saveData.Stats.Interval = 1 * time.Second
+	saveData.Stats.Hit = 1
+	saveData.Stats.HP = 1000
+	saveData.Stats.MaxHP = 1000
+	testPlayer := player.NewPlayerFromSave(saveData)
+	testPlayer.SetPetCache(petCache)
+
+	e := &enemy.Enemy{
+		ID:       "pet_target",
+		Name:     "Target Dummy",
+		MaxHP:    100,
+		Hit:      1,
+		Chance:   1.0,
+		Interval: 1 * time.Second,
+		XP:       200.0, // Enough to level up pet (level 1 requires 150 XP)
+	}
+	eInst := e.NewInstance()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(testPlayer, eInst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var (
+		petAttacksSeen int
+		petLevelUpSeen bool
+		victorySeen    bool
+	)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && evt.HitData.IsPet {
+			petAttacksSeen++
+			if evt.HitData.AttackerName != "Test Pup" {
+				t.Errorf("Expected pet attacker name 'Test Pup', got %s", evt.HitData.AttackerName)
+			}
+		}
+		if evt.Type == EventPetLevelUp {
+			petLevelUpSeen = true
+		}
+		if evt.Type == EventVictory {
+			victorySeen = true
+		}
+	}
+
+	if petAttacksSeen == 0 {
+		t.Errorf("Expected at least 1 pet attack, got 0")
+	}
+	if !victorySeen {
+		t.Errorf("Expected victory against Target Dummy")
+	}
+	if !petLevelUpSeen {
+		t.Errorf("Expected EventPetLevelUp event when pet gained 200 XP >= 150 XP")
+	}
+
+	prog := testPlayer.GetPetProgress("test_pup")
+	if prog.Level != 2 {
+		t.Errorf("Expected pet level 2, got %d", prog.Level)
+	}
+}
+
+func TestPetDoesNotAttackWhenPlayerDown(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:          "watchdog",
+		Name:        "Watchdog",
+		Interval:    5 * time.Millisecond,
+		BaseHit:     10,
+		Chance:      1.0,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := player.NewPlayer("DownedHero")
+	p.SetPetCache(petCache)
+	p.EquipPet("watchdog", 0.0)
+
+	// Set player HP to 0 (downed)
+	saveData := p.SaveData()
+	saveData.Stats.HP = 0
+	testPlayer := player.NewPlayerFromSave(saveData)
+	testPlayer.SetPetCache(petCache)
+
+	e := &enemy.Enemy{
+		ID:       "lurker",
+		Name:     "Lurker",
+		MaxHP:    100,
+		Hit:      1,
+		Chance:   1.0,
+		Interval: 1 * time.Second,
+	}
+	eInst := e.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(testPlayer, eInst, events)
+
+	// Session will immediately end with EventDefeat because player HP <= 0
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	for evt := range events {
+		if evt.Type == EventHit && evt.HitData != nil && evt.HitData.IsPet {
+			t.Errorf("Pet attacked while player was downed! Evt: %+v", evt)
+		}
 	}
 }
 

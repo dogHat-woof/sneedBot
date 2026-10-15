@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"sneeder/pkg/pet"
 	"sneeder/pkg/zone"
 )
 
@@ -250,6 +251,8 @@ type SaveData struct {
 	Metadata     Metadata                `json:"metadata"`
 	Meta         MetaStats               `json:"meta"`
 	ZoneProgress map[string]ZoneProgress `json:"zone_progress,omitempty"`
+	EquippedPet  string                  `json:"equipped_pet,omitempty"`
+	Pets         map[string]pet.Progress `json:"pets,omitempty"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -262,6 +265,9 @@ type Snapshot struct {
 	Meta         MetaStats
 	Session      SessionStats
 	ZoneProgress map[zone.ID]ZoneProgress
+	EquippedPet  string
+	Pets         map[string]pet.Progress
+	Pet          *pet.Snapshot
 }
 
 // Player is the dynamic, thread-safe actor in memory
@@ -276,6 +282,9 @@ type Player struct {
 	meta         MetaStats
 	session      SessionStats
 	zoneProgress map[zone.ID]ZoneProgress
+	equippedPet  string
+	pets         map[string]pet.Progress
+	petCache     *pet.Cache
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -320,6 +329,10 @@ func NewPlayer(name string) *Player {
 			StartTime: time.Now(),
 		},
 		zoneProgress: make(map[zone.ID]ZoneProgress),
+		equippedPet:  "trusty_mouse",
+		pets: map[string]pet.Progress{
+			"trusty_mouse": {Level: 1, XP: 0},
+		},
 	}
 }
 
@@ -392,6 +405,27 @@ func NewPlayerFromSave(data SaveData) *Player {
 		}
 	}
 
+	pets := make(map[string]pet.Progress)
+	if data.Pets != nil {
+		for k, v := range data.Pets {
+			if v.Level <= 0 {
+				v.Level = 1
+			}
+			if v.Level > pet.MaxPetLevel {
+				v.Level = pet.MaxPetLevel
+			}
+			pets[k] = v
+		}
+	}
+	if _, ok := pets["trusty_mouse"]; !ok {
+		pets["trusty_mouse"] = pet.Progress{Level: 1, XP: 0}
+	}
+
+	equipped := data.EquippedPet
+	if equipped == "" && data.Pets == nil {
+		equipped = "trusty_mouse"
+	}
+
 	return &Player{
 		base:         base,
 		stats:        stats,
@@ -403,6 +437,8 @@ func NewPlayerFromSave(data SaveData) *Player {
 			StartTime: time.Now(),
 		},
 		zoneProgress: zoneProgress,
+		equippedPet:  equipped,
+		pets:         pets,
 	}
 }
 
@@ -449,6 +485,32 @@ func (p *Player) Snapshot() Snapshot {
 		zpCopy = make(map[zone.ID]ZoneProgress)
 	}
 
+	var petsCopy map[string]pet.Progress
+	if p.pets != nil {
+		petsCopy = maps.Clone(p.pets)
+	} else {
+		petsCopy = make(map[string]pet.Progress)
+	}
+
+	var petSnap *pet.Snapshot
+	if p.equippedPet != "" && p.petCache != nil {
+		if petTmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			prog := petsCopy[p.equippedPet]
+			if prog.Level <= 0 {
+				prog.Level = 1
+			}
+			snap := petTmpl.Snapshot(prog)
+			petSnap = &snap
+
+			// Apply passive companion buffs to player effective combat stats
+			stats.Hit += petTmpl.BuffHit
+			stats.Chance = min(1.0, stats.Chance+petTmpl.BuffChance)
+			stats.CritChance = min(1.0, stats.CritChance+petTmpl.BuffCritChance)
+			stats.CritDamage += petTmpl.BuffCritDamage
+			stats.DoubleHit = min(1.0, stats.DoubleHit+petTmpl.BuffDoubleHit)
+		}
+	}
+
 	return Snapshot{
 		BaseStats:    p.base,
 		CombatStats:  stats,
@@ -458,6 +520,9 @@ func (p *Player) Snapshot() Snapshot {
 		Meta:         metaCopy,
 		Session:      p.session,
 		ZoneProgress: zpCopy,
+		EquippedPet:  p.equippedPet,
+		Pets:         petsCopy,
+		Pet:          petSnap,
 	}
 }
 
@@ -479,6 +544,11 @@ func (p *Player) SaveData() SaveData {
 		}
 	}
 
+	var petsCopy map[string]pet.Progress
+	if len(p.pets) > 0 {
+		petsCopy = maps.Clone(p.pets)
+	}
+
 	return SaveData{
 		Base:         p.base,
 		Stats:        p.stats,
@@ -487,6 +557,8 @@ func (p *Player) SaveData() SaveData {
 		Metadata:     p.metadata,
 		Meta:         metaCopy,
 		ZoneProgress: zp,
+		EquippedPet:  p.equippedPet,
+		Pets:         petsCopy,
 	}
 }
 
@@ -737,6 +809,186 @@ func (s Snapshot) GetZoneProgress(id zone.ID) ZoneProgress {
 // ZoneBonus returns the current percentage bonus (0.0 to 0.20) for the given zone from a snapshot.
 func (s Snapshot) ZoneBonus(id zone.ID) float64 {
 	return ZoneBonusPercent(s.GetZoneProgress(id).Level)
+}
+
+// SetPetCache sets the central pet companion template cache.
+func (p *Player) SetPetCache(cache *pet.Cache) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.petCache = cache
+}
+
+// PetCache returns the active pet template cache.
+func (p *Player) PetCache() *pet.Cache {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.petCache
+}
+
+// EquippedPetID returns the unique ID of the currently equipped pet companion, or empty string.
+func (p *Player) EquippedPetID() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.equippedPet
+}
+
+// EquipPet equips a pet companion by ID, ensuring only one pet is equipped at a time.
+func (p *Player) EquipPet(petID string, bestiaryPct float64) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if petID == "" || petID == "none" {
+		p.equippedPet = ""
+		return true, "Unequipped companion."
+	}
+
+	if p.petCache == nil {
+		p.equippedPet = petID
+		return true, "Companion equipped."
+	}
+
+	tmpl, ok := p.petCache.Get(petID)
+	if !ok {
+		return false, "Unknown pet companion."
+	}
+
+	// Check if unlocked
+	customUnlocked := false
+	if p.pets != nil {
+		_, customUnlocked = p.pets[petID]
+	}
+	if !tmpl.IsUnlocked(bestiaryPct, customUnlocked) {
+		return false, fmt.Sprintf("This companion is locked! Requires %.0f%% Bestiary completion.", tmpl.UnlockPercent)
+	}
+
+	if p.pets == nil {
+		p.pets = make(map[string]pet.Progress)
+	}
+	if _, exists := p.pets[petID]; !exists {
+		p.pets[petID] = pet.Progress{Level: 1, XP: 0}
+	}
+
+	p.equippedPet = petID
+	return true, fmt.Sprintf("Equipped %s! (%s)", tmpl.Name, tmpl.BuffSummary())
+}
+
+// UnequipPet removes the currently active equipped pet.
+func (p *Player) UnequipPet() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.equippedPet == "" {
+		return false, "No pet companion is currently equipped."
+	}
+	p.equippedPet = ""
+	return true, "Unequipped companion."
+}
+
+// GetPetProgress safely returns progress for a specific pet companion.
+func (p *Player) GetPetProgress(petID string) pet.Progress {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.pets == nil {
+		return pet.Progress{Level: 1, XP: 0}
+	}
+	prog, ok := p.pets[petID]
+	if !ok || prog.Level <= 0 {
+		return pet.Progress{Level: 1, XP: 0}
+	}
+	return prog
+}
+
+// AddEquippedPetXP awards XP to the currently active equipped companion.
+func (p *Player) AddEquippedPetXP(xp float64) (leveledUp bool, petName string, newLevel int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.equippedPet == "" || xp <= 0 {
+		return false, "", 0
+	}
+
+	if p.pets == nil {
+		p.pets = make(map[string]pet.Progress)
+	}
+
+	prog := p.pets[p.equippedPet]
+	if prog.Level <= 0 {
+		prog.Level = 1
+	}
+
+	petName = p.equippedPet
+	if p.petCache != nil {
+		if tmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			petName = tmpl.Name
+		}
+	}
+
+	if prog.Level >= pet.MaxPetLevel {
+		prog.Level = pet.MaxPetLevel
+		prog.XP = 0
+		p.pets[p.equippedPet] = prog
+		return false, petName, pet.MaxPetLevel
+	}
+
+	prog.XP += xp
+	for prog.Level < pet.MaxPetLevel {
+		req := pet.RequiredPetXP(prog.Level)
+		if prog.XP < req {
+			break
+		}
+		prog.XP -= req
+		prog.Level++
+		leveledUp = true
+	}
+
+	if prog.Level >= pet.MaxPetLevel {
+		prog.Level = pet.MaxPetLevel
+		prog.XP = 0
+	}
+
+	p.pets[p.equippedPet] = prog
+	return leveledUp, petName, prog.Level
+}
+
+// BestiaryCompletionPct calculates the ratio of unique discovered foes to total known foes.
+func (s Snapshot) BestiaryCompletionPct(totalEnemies int) float64 {
+	if totalEnemies <= 0 {
+		return 0.0
+	}
+	discovered := 0
+	for _, count := range s.Meta.EnemyDefeats {
+		if count > 0 {
+			discovered++
+		}
+	}
+	return float64(discovered) / float64(totalEnemies) * 100.0
+}
+
+// GetPetProgress returns progress for a specific pet from the snapshot.
+func (s Snapshot) GetPetProgress(petID string) pet.Progress {
+	if s.Pets == nil {
+		return pet.Progress{Level: 1, XP: 0}
+	}
+	prog, ok := s.Pets[petID]
+	if !ok || prog.Level <= 0 {
+		return pet.Progress{Level: 1, XP: 0}
+	}
+	return prog
+}
+
+// HasUnlockedPet checks if the pet is unlocked according to the snapshot.
+func (s Snapshot) HasUnlockedPet(petID string, bestiaryPct float64, tmpl *pet.Pet) bool {
+	if petID == "trusty_mouse" {
+		return true
+	}
+	if tmpl != nil && tmpl.IsUnlocked(bestiaryPct, false) {
+		return true
+	}
+	if s.Pets != nil {
+		if _, ok := s.Pets[petID]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // BuyMaxHPUpgrade allows spending XP on permanent stats

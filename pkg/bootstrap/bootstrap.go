@@ -6,14 +6,14 @@ import (
 	"fmt"
 
 	"sneeder/pkg/enemy"
+	"sneeder/pkg/pet"
 	"sneeder/resources"
 )
 
 // GameData holds central read-only caches for runtime game assets.
 type GameData struct {
 	Enemies *enemy.Cache
-	// Zones *zone.Cache
-	// Items *item.Cache
+	Pets    *pet.Cache
 }
 
 // InitGameData hydrates all static game asset registries from the embedded seeds.
@@ -23,7 +23,13 @@ func InitGameData() (*GameData, error) {
 		return nil, fmt.Errorf("failed to initialize enemy cache: %w", err)
 	}
 
+	petCache, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize pet cache: %w", err)
+	}
+
 	return &GameData{
 		Enemies: enemyCache,
+		Pets:    petCache,
 	}, nil
 }

@@ -23,6 +23,7 @@ const (
 	EventDefeat
 	EventVictory
 	EventZoneLevelUp
+	EventPetLevelUp
 )
 
 // CombatEvent encapsulates the outcome and context of an action round or combat conclusion.
@@ -75,7 +76,36 @@ func (s *Session) RunBackground(ctx context.Context) {
 		defer playerTicker.Stop()
 		defer enemyTicker.Stop()
 
+		var petTicker *time.Ticker
+		var petTickerChan <-chan time.Time
+		var curPetInterval time.Duration
+		if pSnap.Pet != nil && pSnap.Pet.Interval > 0 {
+			curPetInterval = pSnap.Pet.Interval
+			petTicker = time.NewTicker(curPetInterval)
+			petTickerChan = petTicker.C
+			defer petTicker.Stop()
+		}
+
 		for {
+			// Check if pet was equipped/changed dynamically
+			pSnap = s.Player.Snapshot()
+			if pSnap.Pet != nil && pSnap.Pet.Interval > 0 {
+				if petTicker == nil {
+					curPetInterval = pSnap.Pet.Interval
+					petTicker = time.NewTicker(curPetInterval)
+					petTickerChan = petTicker.C
+					defer petTicker.Stop()
+				} else if pSnap.Pet.Interval != curPetInterval {
+					curPetInterval = pSnap.Pet.Interval
+					petTicker.Reset(curPetInterval)
+				}
+			} else if petTicker != nil {
+				petTicker.Stop()
+				petTicker = nil
+				petTickerChan = nil
+				curPetInterval = 0
+			}
+
 			select {
 			case <-ctx.Done():
 				// Combat canceled externally (e.g. player fled, app shutdown)
@@ -94,9 +124,89 @@ func (s *Session) RunBackground(ctx context.Context) {
 				if s.executeEnemyAttack(ctx, pSnap, eSnap, false) {
 					return
 				}
+
+			case <-petTickerChan:
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+				// Pets do not attack during periods where the player is down
+				if pSnap.HP <= 0 || pSnap.Pet == nil {
+					continue
+				}
+				if s.executePetAttack(ctx, pSnap, eSnap, false) {
+					return
+				}
 			}
 		}
 	}()
+}
+
+func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot) bool {
+	s.Player.RecordEnemyDefeat(eSnap.ID)
+
+	curZone := s.Player.CurrentZone()
+	zoneBonus := s.Player.ZoneBonus(curZone)
+
+	// Base XP goes to current zone mastery
+	zoneLeveledUp, _, newZoneLvl := s.Player.AddZoneXP(curZone, eSnap.XP)
+
+	// Equipped pet companion gains XP alongside the player
+	petLeveledUp, petName, newPetLvl := s.Player.AddEquippedPetXP(eSnap.XP)
+
+	// Player receives buffed XP & resource drops
+	playerXP := eSnap.XP * (1.0 + zoneBonus)
+	s.Player.AddXP(playerXP)
+
+	if eSnap.Iron > 0 {
+		iron := int64(math.Round(float64(eSnap.Iron) * (1.0 + zoneBonus)))
+		if iron < eSnap.Iron {
+			iron = eSnap.Iron
+		}
+		s.Player.AddIron(iron)
+	}
+	if eSnap.Silver > 0 {
+		silver := int64(math.Round(float64(eSnap.Silver) * (1.0 + zoneBonus)))
+		if silver < eSnap.Silver {
+			silver = eSnap.Silver
+		}
+		s.Player.AddSilver(silver)
+	}
+	if eSnap.Gold > 0 {
+		gold := int64(math.Round(float64(eSnap.Gold) * (1.0 + zoneBonus)))
+		if gold < eSnap.Gold {
+			gold = eSnap.Gold
+		}
+		s.Player.AddGold(gold)
+	}
+
+	if petLeveledUp {
+		petLvlMsg := fmt.Sprintf("PET LEVEL UP: %s reached Level %d!", petName, newPetLvl)
+		select {
+		case <-ctx.Done():
+			return true
+		case s.Events <- CombatEvent{Type: EventPetLevelUp, Message: petLvlMsg}:
+		}
+	}
+
+	if zoneLeveledUp {
+		zInfo, ok := zone.GetZoneInfo(curZone)
+		zoneName := curZone.String()
+		if ok {
+			zoneName = zInfo.Name
+		}
+		newBonusPct := player.ZoneBonusPercent(newZoneLvl) * 100.0
+		lvlMsg := fmt.Sprintf("ZONE LEVEL UP: %s reached Level %d (+%.1f%% XP & Resources)!", zoneName, newZoneLvl, newBonusPct)
+		select {
+		case <-ctx.Done():
+			return true
+		case s.Events <- CombatEvent{Type: EventZoneLevelUp, Message: lvlMsg}:
+		}
+	}
+
+	select {
+	case <-ctx.Done():
+	case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
+	}
+	return true
 }
 
 func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool) bool {
@@ -128,65 +238,54 @@ func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot
 	}
 
 	if s.Enemy.HP() <= 0 {
-		s.Player.RecordEnemyDefeat(eSnap.ID)
-
-		curZone := s.Player.CurrentZone()
-		zoneBonus := s.Player.ZoneBonus(curZone)
-
-		// Base XP goes to current zone mastery
-		leveledUp, _, newZoneLvl := s.Player.AddZoneXP(curZone, eSnap.XP)
-
-		// Player receives buffed XP & resource drops
-		playerXP := eSnap.XP * (1.0 + zoneBonus)
-		s.Player.AddXP(playerXP)
-
-		if eSnap.Iron > 0 {
-			iron := int64(math.Round(float64(eSnap.Iron) * (1.0 + zoneBonus)))
-			if iron < eSnap.Iron {
-				iron = eSnap.Iron
-			}
-			s.Player.AddIron(iron)
-		}
-		if eSnap.Silver > 0 {
-			silver := int64(math.Round(float64(eSnap.Silver) * (1.0 + zoneBonus)))
-			if silver < eSnap.Silver {
-				silver = eSnap.Silver
-			}
-			s.Player.AddSilver(silver)
-		}
-		if eSnap.Gold > 0 {
-			gold := int64(math.Round(float64(eSnap.Gold) * (1.0 + zoneBonus)))
-			if gold < eSnap.Gold {
-				gold = eSnap.Gold
-			}
-			s.Player.AddGold(gold)
-		}
-
-		if leveledUp {
-			zInfo, ok := zone.GetZoneInfo(curZone)
-			zoneName := curZone.String()
-			if ok {
-				zoneName = zInfo.Name
-			}
-			newBonusPct := player.ZoneBonusPercent(newZoneLvl) * 100.0
-			lvlMsg := fmt.Sprintf("ZONE LEVEL UP: %s reached Level %d (+%.1f%% XP & Resources)!", zoneName, newZoneLvl, newBonusPct)
-			select {
-			case <-ctx.Done():
-				return true
-			case s.Events <- CombatEvent{Type: EventZoneLevelUp, Message: lvlMsg}:
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-		case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
-		}
-		return true
+		return s.handleEnemyDefeat(ctx, pSnap, eSnap)
 	}
 
 	// Double hit triggers only on a successful landed hit (primary attack) while enemy is still alive
 	if !isDouble && !hitCtx.IsMiss && pSnap.DoubleHit > 0 && rand.Float64() < pSnap.DoubleHit {
 		return s.executePlayerAttack(ctx, pSnap, eSnap, true)
+	}
+
+	return false
+}
+
+func (s *Session) executePetAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool) bool {
+	if pSnap.Pet == nil {
+		return false
+	}
+	petSnap := pSnap.Pet
+
+	hitCtx := &HitContext{
+		AttackerName: petSnap.Name,
+		TargetName:   eSnap.Name,
+		BaseHit:      petSnap.Hit,
+		Chance:       petSnap.Chance,
+		CritChance:   petSnap.CritChance,
+		CritDamage:   petSnap.CritDamage,
+		DoubleHit:    petSnap.DoubleHit,
+		IsDoubleHit:  isDouble,
+		IsPet:        true,
+	}
+
+	for _, handler := range s.PlayerPipeline {
+		handler(hitCtx)
+	}
+
+	if !hitCtx.IsMiss {
+		hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
+	}
+
+	if !s.sendEvent(ctx, hitCtx) {
+		return true
+	}
+
+	if s.Enemy.HP() <= 0 {
+		return s.handleEnemyDefeat(ctx, pSnap, eSnap)
+	}
+
+	// Double hit for pet
+	if !isDouble && !hitCtx.IsMiss && petSnap.DoubleHit > 0 && rand.Float64() < petSnap.DoubleHit {
+		return s.executePetAttack(ctx, pSnap, eSnap, true)
 	}
 
 	return false

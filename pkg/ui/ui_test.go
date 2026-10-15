@@ -8,6 +8,7 @@ import (
 	"sneeder/pkg/combat"
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
+	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
@@ -963,6 +964,99 @@ func TestFormatPlayerStatsZoneMastery(t *testing.T) {
 	menu, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 40, 0, "", snap, nil)
 	if !strings.Contains(menu, "Active Zone Mastery") {
 		t.Errorf("FormatPlayerStatsMenu missing Active Zone Mastery row")
+	}
+}
+
+func TestFormatPetMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	pets := []*pet.Pet{
+		{
+			ID:            "trusty_mouse",
+			Name:          "Trusty Mouse",
+			Description:   "A loyal little companion.",
+			UnlockPercent: 0.0,
+			BaseHit:       3,
+			HitPerLevel:   1,
+			Chance:        0.65,
+			CritChance:    0.02,
+			CritDamage:    0.20,
+			Interval:      12 * time.Second,
+		},
+		{
+			ID:             "friendly_bat",
+			Name:           "Friendly Bat",
+			Description:    "Flits through shadows with acute hearing.",
+			UnlockPercent:  20.0,
+			BaseHit:        6,
+			HitPerLevel:    1,
+			Chance:         0.75,
+			CritChance:     0.05,
+			CritDamage:     0.25,
+			DoubleHit:      0.03,
+			Interval:       9500 * time.Millisecond,
+			BuffChance:     0.05,
+		},
+	}
+	petCache := pet.NewCache(pets)
+
+	p := player.NewPlayer("PetMaster")
+	p.SetPetCache(petCache)
+	p.EquipPet("trusty_mouse", 0.0)
+	snap := p.Snapshot()
+
+	// 1. Standard layout test
+	frame := thm.FormatPetMenu("v1.0.0", 80, "Pet selected!", snap, pets, 10.0)
+	if !strings.Contains(frame, "Pet Companions") {
+		t.Errorf("FormatPetMenu missing title header")
+	}
+	if !strings.Contains(frame, "Trusty Mouse") {
+		t.Errorf("FormatPetMenu missing Trusty Mouse")
+	}
+	if !strings.Contains(frame, "EQUIPPED") {
+		t.Errorf("FormatPetMenu missing EQUIPPED badge")
+	}
+	if strings.Contains(frame, "Friendly Bat") {
+		t.Errorf("FormatPetMenu should obfuscate name of locked companion Friendly Bat")
+	}
+	if strings.Contains(frame, "+5.0% Hit") {
+		t.Errorf("FormatPetMenu should obfuscate buffs of locked companion Friendly Bat")
+	}
+	if strings.Contains(frame, "Flits through shadows") {
+		t.Errorf("FormatPetMenu should obfuscate description of locked companion Friendly Bat")
+	}
+	if !strings.Contains(frame, "??? (Locked Companion)") {
+		t.Errorf("FormatPetMenu missing obfuscated placeholder for locked companion")
+	}
+	if !strings.Contains(frame, "Requires 20% Bestiary") {
+		t.Errorf("FormatPetMenu missing unlock requirement for locked companion")
+	}
+	if !strings.Contains(frame, "Pet selected!") {
+		t.Errorf("FormatPetMenu missing status message")
+	}
+	if !strings.Contains(frame, "Equip") || !strings.Contains(frame, "Unequip") {
+		t.Errorf("FormatPetMenu missing menu controls")
+	}
+
+	// 2. Unlocked pet test at 25% Bestiary
+	frameUnlocked := thm.FormatPetMenu("v1.0.0", 80, "", snap, pets, 25.0)
+	if strings.Contains(frameUnlocked, "Requires 20% Bestiary") {
+		t.Errorf("Friendly Bat should be unlocked at 25%% bestiary")
+	}
+	if !strings.Contains(frameUnlocked, "Friendly Bat") {
+		t.Errorf("Friendly Bat should be revealed when unlocked")
+	}
+	if !strings.Contains(frameUnlocked, "+5.0% Hit") {
+		t.Errorf("FormatPetMenu missing buff summary for Friendly Bat when unlocked")
+	}
+	if !strings.Contains(frameUnlocked, "Flits through shadows") {
+		t.Errorf("FormatPetMenu missing description for Friendly Bat when unlocked")
+	}
+
+	// 3. Narrow layout test
+	narrowFrame := thm.FormatPetMenu("v1.0.0", 55, "", snap, pets, 0.0)
+	if !strings.Contains(narrowFrame, "Pet Companions") || !strings.Contains(narrowFrame, "Trusty Mouse") {
+		t.Errorf("FormatPetMenu narrow layout missing essential elements")
 	}
 }
 

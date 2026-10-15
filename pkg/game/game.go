@@ -123,6 +123,8 @@ func formatLogEvent(evt LogEvent) string {
 		return "DEFEAT: " + ce.Message
 	case combat.EventZoneLevelUp:
 		return ce.Message
+	case combat.EventPetLevelUp:
+		return ce.Message
 	default:
 		return ""
 	}

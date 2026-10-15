@@ -26,8 +26,15 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		targetHP := max(0, hd.TargetHP)
 
 		var sb strings.Builder
+		if hd.IsPet {
+			sb.WriteString("🐾 ")
+		}
 		sb.WriteString(t.OpenBracket)
-		sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
+		if hd.IsPet {
+			sb.WriteString(t.AltTextBold.Sprint(hd.AttackerName))
+		} else {
+			sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
+		}
 		sb.WriteString(t.Text.Sprint(" → "))
 		sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
 		sb.WriteString(t.CloseBracket)
@@ -73,6 +80,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 	case combat.EventZoneLevelUp:
 		return t.Success.Sprintf("🌟 %s", ce.Message)
 
+	case combat.EventPetLevelUp:
+		return t.Success.Sprintf("🐾 %s", ce.Message)
+
 	default:
 		return ce.Message
 	}
@@ -84,6 +94,9 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 		lower := strings.ToLower(evt.SystemMsg)
 		if strings.Contains(lower, "zone level up") {
 			return t.Success.Sprintf("🌟 %s", evt.SystemMsg)
+		}
+		if strings.Contains(lower, "pet level up") {
+			return t.Success.Sprintf("🐾 %s", evt.SystemMsg)
 		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
 			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)
@@ -140,8 +153,8 @@ func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWid
 
 // FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
 func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
-	keys := []string{"U", "Z", "S", "C", "H", "qa"}
-	labels := []string{"Upgrades", "Zones", "Stats", "Themes", "Help", "Quit"}
+	keys := []string{"U", "Z", "S", "P", "C", "H", "qa"}
+	labels := []string{"Upgrades", "Zones", "Stats", "Pets", "Themes", "Help", "Quit"}
 
 	var sb LineBuilder
 

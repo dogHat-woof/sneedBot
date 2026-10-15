@@ -13,8 +13,8 @@ import (
 // FormatHelpMenu renders a comprehensive guide explaining universal navigation
 // and the core idle incremental combat loop (Fight, Upgrade, Travel, Repeat).
 func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
-	keys := []string{"L", "U", "Z", "S", "C", "qa"}
-	labels := []string{"Logs", "Upgrades", "Zones", "Stats", "Themes", "Quit"}
+	keys := []string{"L", "U", "Z", "S", "P", "C", "qa"}
+	labels := []string{"Logs", "Upgrades", "Zones", "Stats", "Pets", "Themes", "Quit"}
 
 	var sb LineBuilder
 
@@ -43,6 +43,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, 
 				t.TextBold.Sprint("[U] Upgrades") + t.Hint.Sprint(" - Spend Iron, Silver, Gold & Tickets on 9 permanent stats."),
 				t.TextBold.Sprint("[Z] Zones") + t.Hint.Sprint("    - Travel between unlocked world regions (level-gated)."),
 				t.TextBold.Sprint("[S] Stats") + t.Hint.Sprint("    - Monster Bestiary discovery & lifetime combat records."),
+				t.TextBold.Sprint("[P] Pets") + t.Hint.Sprint("     - Battle companions, equip active pet & unlock hero buffs."),
 				t.TextBold.Sprint("[C] Themes") + t.Hint.Sprint("   - Switch color schemes (Pastel, Neon, Catppuccin, Tokyo)."),
 				t.TextBold.Sprint("[H] Help") + t.Hint.Sprint("     - View this guide anytime from any screen."),
 				t.TextBold.Sprint("[T] Top") + t.Hint.Sprint("      - Covert Unix top-style disguise monitor."),
@@ -66,7 +67,10 @@ func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, 
 				t.Hint.Sprint("   Deeper zones spawn fiercer monsters with exponentially richer rewards."),
 				t.Hint.Sprint("   Zone Mastery: battling earns zone XP (up to Lvl 99) for up to +20% XP & drop buffs!"),
 				"",
-				t.AltTextBold.Sprint("4. Repeat      : ") + t.Text.Sprint("Strengthen stats, farm rare drops, and fill the Bestiary!"),
+				t.AltTextBold.Sprint("4. Companions  : ") + t.Text.Sprint("Unlock up to 6 battle pets via Bestiary in ") + t.TextBold.Sprint("[P]") + t.Text.Sprint("."),
+				t.Hint.Sprint("   Pets attack alongside you, grant hero buffs (Hit/Crit/Double), and level up with XP."),
+				"",
+				t.AltTextBold.Sprint("5. Repeat      : ") + t.Text.Sprint("Strengthen stats, farm rare drops, and fill the Bestiary!"),
 			},
 		},
 	}

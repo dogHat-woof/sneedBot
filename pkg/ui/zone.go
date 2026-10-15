@@ -25,11 +25,11 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	var keys []string
 	var labels []string
 	if travelKey != "" {
-		keys = []string{travelKey, "L", "U", "S", "C", "H", "Esc"}
-		labels = []string{"Travel", "Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
+		keys = []string{travelKey, "L", "U", "S", "P", "C", "H", "Esc"}
+		labels = []string{"Travel", "Logs", "Upgrades", "Stats", "Pets", "Themes", "Help", "Back"}
 	} else {
-		keys = []string{"L", "U", "S", "C", "H", "Esc"}
-		labels = []string{"Logs", "Upgrades", "Stats", "Themes", "Help", "Back"}
+		keys = []string{"L", "U", "S", "P", "C", "H", "Esc"}
+		labels = []string{"Logs", "Upgrades", "Stats", "Pets", "Themes", "Help", "Back"}
 	}
 
 	var sb LineBuilder

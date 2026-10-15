@@ -296,6 +296,9 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					return false
 				}
 
+				if nf.Cache != nil && nf.Cache.Pets != nil {
+					loadedPlayer.SetPetCache(nf.Cache.Pets)
+				}
 				if loadedPlayer.GetTheme() != "" {
 					nf.Theme = ui.NewTheme(loadedPlayer.GetTheme())
 				}
@@ -457,6 +460,7 @@ const (
 	viewThemes
 	viewHelp
 	viewCovertTop
+	viewPets
 )
 
 // runGameSession manages the active game session with flat universal navigation,
@@ -525,6 +529,14 @@ func (nf *Sneed) runGameSession() {
 				return
 			}
 			currentView = next
+
+		case viewPets:
+			next, quit := nf.renderPetMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
 		}
 	}
 }
@@ -541,6 +553,10 @@ func (nf *Sneed) renderGameHome() {
 func (nf *Sneed) gameManagerStart(slot int) {
 	// Stop existing background processes if any were running
 	nf.stopGame()
+
+	if nf.Player != nil && nf.Cache != nil && nf.Cache.Pets != nil {
+		nf.Player.SetPetCache(nf.Cache.Pets)
+	}
 
 	// Create persistent context for game session routines
 	nf.gameCtx, nf.gameCancel = context.WithCancel(context.Background())
@@ -648,6 +664,10 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			nextView = viewStats
 			return true
 		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
+			return true
+		}
 		if strings.EqualFold(choice, "c") {
 			nextView = viewThemes
 			return true
@@ -707,6 +727,10 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		}
 		if strings.EqualFold(choice, "s") {
 			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
 			return true
 		}
 		if strings.EqualFold(choice, "c") {
@@ -800,6 +824,10 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 		}
 		if strings.EqualFold(choice, "s") {
 			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
 			return true
 		}
 		if strings.EqualFold(choice, "c") {
@@ -924,7 +952,8 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			}
 		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
 			if totalPages <= 1 {
-				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
+				nextView = viewPets
+				return true
 			} else if page > 0 {
 				page--
 				status.Clear()
@@ -999,6 +1028,10 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 			nextView = viewStats
 			return true
 		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
+			return true
+		}
 		if strings.EqualFold(choice, "h") || choice == "?" {
 			nextView = viewHelp
 			return true
@@ -1061,6 +1094,10 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		}
 		if strings.EqualFold(choice, "s") {
 			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
 			return true
 		}
 		if strings.EqualFold(choice, "h") || choice == "?" {
@@ -1161,6 +1198,10 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			nextView = viewStats
 			return true
 		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
+			return true
+		}
 		if strings.EqualFold(choice, "c") {
 			nextView = viewThemes
 			return true
@@ -1170,9 +1211,114 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		status.Set(nf.Theme.Hint.Sprint("Press [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [qa] Quit."))
+		status.Set(nf.Theme.Hint.Sprint("Press [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [P] Pets, [C] Themes, or [qa] Quit."))
 		return false
 	}, 500*time.Millisecond)
+
+	return nextView, quitGame
+}
+
+// =====================================================================
+// PET COMPANIONS MENU
+// =====================================================================
+
+func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
+	var status statusBanner
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		snap := nf.Player.Snapshot()
+		allPets := nf.Cache.Pets.All()
+		totalEnemies := len(nf.Cache.Enemies.All())
+		bestiaryPct := snap.BestiaryCompletionPct(totalEnemies)
+
+		statusMsg := status.Get()
+		frame := nf.Theme.FormatPetMenu(Version, termWidth, statusMsg, snap, allPets, bestiaryPct)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit {
+			quitGame = true
+			return true
+		}
+		if choice == "q" {
+			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
+			return false
+		}
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+			nextView = viewLogs
+			return true
+		}
+		if strings.EqualFold(choice, "b") {
+			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
+			return false
+		}
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
+		}
+
+		// Unequip option [0]
+		if choice == "0" || strings.EqualFold(choice, "unequip") {
+			ok, msg := nf.Player.UnequipPet()
+			if ok {
+				status.Set(nf.Theme.Notify.Sprint("✔ " + msg))
+			} else {
+				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+			}
+			return false
+		}
+
+		// Numeric selection 1-N
+		idx, err := strconv.Atoi(choice)
+		if err != nil || idx < 1 || idx > len(allPets) {
+			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [0] Unequip, [Esc] Back, or menu key.", len(allPets)))
+			return false
+		}
+
+		targetPet := allPets[idx-1]
+		if snap.EquippedPet == targetPet.ID {
+			// Toggle unequip if already equipped
+			ok, msg := nf.Player.UnequipPet()
+			if ok {
+				status.Set(nf.Theme.Notify.Sprintf("✔ Unequipped %s.", targetPet.Name))
+			} else {
+				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+			}
+			return false
+		}
+
+		ok, msg := nf.Player.EquipPet(targetPet.ID, bestiaryPct)
+		if ok {
+			status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+		} else {
+			status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+		}
+		return false
+	}, 500*time.Millisecond) // Tick every 500ms so pet XP updates live
 
 	return nextView, quitGame
 }
