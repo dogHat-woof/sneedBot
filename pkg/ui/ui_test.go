@@ -1180,5 +1180,55 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 	}
 }
 
+func TestFormatUpgradesMenuWithTickets(t *testing.T) {
+	thm := NewTheme("tokyonight")
+	p := player.NewPlayer("Upgrader")
+	p.AddTicket(3)
+
+	menuStr := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
+	if !strings.Contains(menuStr, "Roll Ticket") {
+		t.Errorf("FormatUpgradesMenu missing 'Roll Ticket', got: %s", menuStr)
+	}
+	if !strings.Contains(menuStr, "1 🎟️ (3)") {
+		t.Errorf("FormatUpgradesMenu missing ticket count '1 🎟️ (3)', got: %s", menuStr)
+	}
+	if !strings.Contains(menuStr, "3+ Bonus: 0/5") {
+		t.Errorf("FormatUpgradesMenu missing milestone progress '3+ Bonus: 0/5', got: %s", menuStr)
+	}
+
+	// Redeem 4 tickets to test 4/5 bonus imminent message
+	p.AddTicket(1)
+	for i := 0; i < 4; i++ {
+		_, err := p.RedeemTicket()
+		if err != nil {
+			t.Fatalf("RedeemTicket failed: %v", err)
+		}
+	}
+	snap4 := p.Snapshot()
+	if snap4.Meta.TicketsRedeemed != 4 {
+		t.Fatalf("Expected 4 tickets redeemed, got %d", snap4.Meta.TicketsRedeemed)
+	}
+	menuStr4 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap4)
+	if !strings.Contains(menuStr4, "3+ BONUS NEXT! (4/5)") {
+		t.Errorf("FormatUpgradesMenu missing bonus next message, got: %s", menuStr4)
+	}
+}
+
+func TestTicketLogEventFormatting(t *testing.T) {
+	thm := NewTheme("neon")
+	evt := game.LogEvent{
+		Type:      game.LogSystem,
+		SystemMsg: "Ticket Roll! Granted 3 Upgrade(s): Max Health +2 (Lvl 3), Hit Damage +1 (Lvl 2)",
+	}
+	formatted := thm.FormatLogEvent(evt)
+	if !strings.Contains(formatted, "🎟️ ") {
+		t.Errorf("Expected ticket icon in formatted log, got: %s", formatted)
+	}
+	if !strings.Contains(formatted, "Ticket Roll!") {
+		t.Errorf("Expected Ticket Roll! in formatted log, got: %s", formatted)
+	}
+}
+
+
 
 

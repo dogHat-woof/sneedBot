@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -746,6 +747,100 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
+		if strings.EqualFold(choice, "r") {
+			res, err := nf.Player.RedeemTicket()
+			if err != nil {
+				status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+				return false
+			}
+
+			counts := make(map[string]int)
+			levels := make(map[string]int)
+			var order []string
+			for _, ug := range res.UpgradesGained {
+				if _, seen := counts[ug.Name]; !seen {
+					order = append(order, ug.Name)
+				}
+				counts[ug.Name]++
+				levels[ug.Name] = ug.NewLevel
+			}
+			var parts []string
+			for _, name := range order {
+				cnt := counts[name]
+				lvl := levels[name]
+				if cnt > 1 {
+					parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+				} else {
+					parts = append(parts, fmt.Sprintf("%s +1 (Lvl %d)", name, lvl))
+				}
+			}
+			gainsStr := strings.Join(parts, ", ")
+
+			var bannerText string
+			if res.IsMilestone {
+				bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
+			} else {
+				bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
+			}
+
+			status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+			if nf.Manager != nil {
+				nf.Manager.PushLog(game.LogEvent{
+					Type:      game.LogSystem,
+					SystemMsg: bannerText,
+				})
+			}
+			return false
+		}
+
+		if strings.EqualFold(choice, "r5") || strings.EqualFold(choice, "5r") {
+			results, err := nf.Player.RedeemTickets(5)
+			if err != nil {
+				status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+				return false
+			}
+
+			totalUpgrades := 0
+			counts := make(map[string]int)
+			levels := make(map[string]int)
+			var order []string
+			hadBonus := false
+			for _, res := range results {
+				if res.IsMilestone {
+					hadBonus = true
+				}
+				totalUpgrades += res.NumUpgrades
+				for _, ug := range res.UpgradesGained {
+					if _, seen := counts[ug.Name]; !seen {
+						order = append(order, ug.Name)
+					}
+					counts[ug.Name]++
+					levels[ug.Name] = ug.NewLevel
+				}
+			}
+			var parts []string
+			for _, name := range order {
+				cnt := counts[name]
+				lvl := levels[name]
+				parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+			}
+			gainsStr := strings.Join(parts, ", ")
+			prefix := fmt.Sprintf("🎟️ 5 Tickets Redeemed! Granted %d Upgrades", totalUpgrades)
+			if hadBonus {
+				prefix += " (★ Milestone Bonus Triggered!)"
+			}
+			bannerText := fmt.Sprintf("%s: %s", prefix, gainsStr)
+
+			status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+			if nf.Manager != nil {
+				nf.Manager.PushLog(game.LogEvent{
+					Type:      game.LogSystem,
+					SystemMsg: bannerText,
+				})
+			}
+			return false
+		}
+
 		var upgradeType player.UpgradeType
 		switch choice {
 		case "1":
@@ -767,7 +862,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		case "9":
 			upgradeType = player.UpgradeDoubleHit
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [Esc] Back, or menu key."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [R] Roll, [Esc] Back, or menu key."))
 			return false
 		}
 

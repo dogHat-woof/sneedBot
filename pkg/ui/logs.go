@@ -140,6 +140,9 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 		if strings.Contains(lower, "saved") {
 			return t.Hint.Sprintf("💾 %s", evt.SystemMsg)
 		}
+		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") {
+			return t.LootBold.Sprintf("🎟️ %s", evt.SystemMsg)
+		}
 		if strings.Contains(lower, "error") {
 			return t.Error.Sprintf("⚠️ %s", evt.SystemMsg)
 		}

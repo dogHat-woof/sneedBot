@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -79,6 +80,62 @@ const (
 
 // MaxUpgradeLevel defines the highest level achievable for any upgrade.
 const MaxUpgradeLevel = 99
+
+// AllUpgradeTypes contains every available player upgrade type.
+var AllUpgradeTypes = []UpgradeType{
+	UpgradeMaxHP,
+	UpgradeHit,
+	UpgradeHitChance,
+	UpgradeSpeed,
+	UpgradeCritChance,
+	UpgradeCritDamage,
+	UpgradeAutoHealer,
+	UpgradeLifesteal,
+	UpgradeDoubleHit,
+}
+
+// Name returns the human-readable display name of the upgrade.
+func (u UpgradeType) Name() string {
+	switch u {
+	case UpgradeMaxHP:
+		return "Max Health"
+	case UpgradeHit:
+		return "Hit Damage"
+	case UpgradeHitChance:
+		return "Hit Chance"
+	case UpgradeSpeed:
+		return "Attack Speed"
+	case UpgradeCritChance:
+		return "Crit Chance"
+	case UpgradeCritDamage:
+		return "Crit Damage"
+	case UpgradeAutoHealer:
+		return "Auto-Healer"
+	case UpgradeLifesteal:
+		return "Lifesteal"
+	case UpgradeDoubleHit:
+		return "Double Hit"
+	default:
+		return "Unknown"
+	}
+}
+
+// UpgradeGain records a single upgrade increment granted during a ticket roll.
+type UpgradeGain struct {
+	Type     UpgradeType `json:"type"`
+	Name     string      `json:"name"`
+	NewLevel int         `json:"new_level"`
+	Message  string      `json:"message"`
+}
+
+// TicketRollResult contains the outcome of redeeming a ticket for upgrade rolls.
+type TicketRollResult struct {
+	Success        bool          `json:"success"`
+	Message        string        `json:"message"`
+	NumUpgrades    int           `json:"num_upgrades"`
+	IsMilestone    bool          `json:"is_milestone"`
+	UpgradesGained []UpgradeGain `json:"upgrades_gained"`
+}
 
 // UpgradeLevels represents the current upgrade level achieved for each stat.
 type UpgradeLevels struct {
@@ -192,6 +249,7 @@ type MetaStats struct {
 	GoldSpent              int64            `json:"gold_spent"`
 	TicketGained           int64            `json:"ticket_gained"`
 	TicketSpent            int64            `json:"ticket_spent"`
+	TicketsRedeemed        int64            `json:"tickets_redeemed"`
 	EnemyDefeats           map[string]int64 `json:"enemy_defeats"`
 }
 
@@ -268,6 +326,12 @@ type Snapshot struct {
 	EquippedPet  string
 	Pets         map[string]pet.Progress
 	Pet          *pet.Snapshot
+}
+
+// TicketsUntilBonus returns how many ticket redemptions remain until the next guaranteed 3+ bonus roll.
+func (s Snapshot) TicketsUntilBonus() int {
+	rem := int(s.Meta.TicketsRedeemed % 5)
+	return 5 - rem
 }
 
 // Player is the dynamic, thread-safe actor in memory
@@ -1056,36 +1120,13 @@ func (p *Player) BuyMaxHPUpgradeSilver(silverCost int64, hpBonus int64) bool {
 	return true
 }
 
-// BuyUpgrade attempts to purchase the next level of the specified upgrade in a thread-safe manner.
-func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
+// applyUpgradeLocked applies a single level increment to the specified upgrade.
+// Caller MUST hold p.mu write lock.
+func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 	currentLvl := p.upgrades.Get(u)
 	if currentLvl >= MaxUpgradeLevel {
-		return false, "Upgrade is already at maximum level (99)!"
+		return false, fmt.Sprintf("%s is already at maximum level (%d)!", u.Name(), MaxUpgradeLevel)
 	}
-
-	cost := CalculateUpgradeCost(currentLvl)
-
-	if p.resources.Iron < cost.Iron ||
-		p.resources.Silver < cost.Silver ||
-		p.resources.Gold < cost.Gold ||
-		p.resources.Ticket < cost.Ticket {
-		return false, "Insufficient resources!"
-	}
-
-	p.resources.Iron -= cost.Iron
-	p.resources.Silver -= cost.Silver
-	p.resources.Gold -= cost.Gold
-	p.resources.Ticket -= cost.Ticket
-
-	p.meta.IronSpent += cost.Iron
-	p.meta.SilverSpent += cost.Silver
-	p.meta.GoldSpent += cost.Gold
-	p.meta.TicketSpent += cost.Ticket
-	p.meta.TotalUpgradesPurchased++
-	p.session.UpgradesPurchased++
 
 	switch u {
 	case UpgradeMaxHP:
@@ -1167,4 +1208,182 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 	default:
 		return false, "Unknown upgrade type"
 	}
+}
+
+// getAvailableUpgradesLocked returns all upgrade types that have not yet reached MaxUpgradeLevel.
+// Caller MUST hold p.mu read or write lock.
+func (p *Player) getAvailableUpgradesLocked() []UpgradeType {
+	var available []UpgradeType
+	for _, u := range AllUpgradeTypes {
+		if p.upgrades.Get(u) < MaxUpgradeLevel {
+			available = append(available, u)
+		}
+	}
+	return available
+}
+
+// BuyUpgrade attempts to purchase the next level of the specified upgrade in a thread-safe manner.
+func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	currentLvl := p.upgrades.Get(u)
+	if currentLvl >= MaxUpgradeLevel {
+		return false, "Upgrade is already at maximum level (99)!"
+	}
+
+	cost := CalculateUpgradeCost(currentLvl)
+
+	if p.resources.Iron < cost.Iron ||
+		p.resources.Silver < cost.Silver ||
+		p.resources.Gold < cost.Gold ||
+		p.resources.Ticket < cost.Ticket {
+		return false, "Insufficient resources!"
+	}
+
+	p.resources.Iron -= cost.Iron
+	p.resources.Silver -= cost.Silver
+	p.resources.Gold -= cost.Gold
+	p.resources.Ticket -= cost.Ticket
+
+	p.meta.IronSpent += cost.Iron
+	p.meta.SilverSpent += cost.Silver
+	p.meta.GoldSpent += cost.Gold
+	p.meta.TicketSpent += cost.Ticket
+	p.meta.TotalUpgradesPurchased++
+	p.session.UpgradesPurchased++
+
+	return p.applyUpgradeLocked(u)
+}
+
+// RollTicketUpgradeCount determines the number of upgrades granted by a single ticket roll.
+// If isMilestone is true (every 5th ticket spent), guarantees at least 3 or more upgrades (3-5).
+// Otherwise, grants 1-5 upgrades with 5 being extremely rare (0.5%).
+func RollTicketUpgradeCount(isMilestone bool) int {
+	r := rand.Float64()
+	if isMilestone {
+		// Guaranteed 3 or more: 3 (75%), 4 (22%), 5 (3%)
+		switch {
+		case r < 0.75:
+			return 3
+		case r < 0.97:
+			return 4
+		default:
+			return 5
+		}
+	}
+
+	// Normal roll: 1-5 upgrades, 5 extremely rare (0.5%)
+	// 1: 55%, 2: 30%, 3: 11%, 4: 3.5%, 5: 0.5%
+	switch {
+	case r < 0.55:
+		return 1
+	case r < 0.85:
+		return 2
+	case r < 0.96:
+		return 3
+	case r < 0.995:
+		return 4
+	default:
+		return 5
+	}
+}
+
+// RedeemTicket spends 1 ticket to roll for 1-5 upgrades (with 5 being extremely rare).
+// Every 5th ticket spent guarantees at least 3 or more upgrades.
+// Upgrades can be any available upgrade, with repeats allowed.
+func (p *Player) RedeemTicket() (TicketRollResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.resources.Ticket < 1 {
+		return TicketRollResult{
+			Success: false,
+			Message: "Insufficient tickets! You need at least 1 🎟️ to roll.",
+		}, fmt.Errorf("insufficient tickets")
+	}
+
+	available := p.getAvailableUpgradesLocked()
+	if len(available) == 0 {
+		return TicketRollResult{
+			Success: false,
+			Message: "All upgrades are already at maximum level (99)!",
+		}, fmt.Errorf("all upgrades maxed")
+	}
+
+	// Deduct ticket and track expenditure
+	p.resources.Ticket--
+	p.meta.TicketSpent++
+	p.meta.TicketsRedeemed++
+
+	isMilestone := (p.meta.TicketsRedeemed % 5 == 0)
+	numUpgrades := RollTicketUpgradeCount(isMilestone)
+
+	var gains []UpgradeGain
+	for i := 0; i < numUpgrades; i++ {
+		available = p.getAvailableUpgradesLocked()
+		if len(available) == 0 {
+			break
+		}
+		// Pick random available upgrade (repeats allowed)
+		pick := available[rand.N(len(available))]
+		ok, msg := p.applyUpgradeLocked(pick)
+		if ok {
+			p.meta.TotalUpgradesPurchased++
+			p.session.UpgradesPurchased++
+			gains = append(gains, UpgradeGain{
+				Type:     pick,
+				Name:     pick.Name(),
+				NewLevel: p.upgrades.Get(pick),
+				Message:  msg,
+			})
+		}
+	}
+
+	var resultMsg string
+	if isMilestone {
+		resultMsg = fmt.Sprintf("Milestone bonus roll! Granted %d upgrades.", len(gains))
+	} else {
+		resultMsg = fmt.Sprintf("Ticket roll granted %d upgrade(s).", len(gains))
+	}
+
+	return TicketRollResult{
+		Success:        true,
+		Message:        resultMsg,
+		NumUpgrades:    len(gains),
+		IsMilestone:    isMilestone,
+		UpgradesGained: gains,
+	}, nil
+}
+
+// RedeemTickets spends multiple tickets in sequence, respecting the 5th-ticket milestone bonus.
+func (p *Player) RedeemTickets(count int) ([]TicketRollResult, error) {
+	if count <= 0 {
+		return nil, fmt.Errorf("invalid ticket count: must be greater than 0")
+	}
+
+	p.mu.Lock()
+	if p.resources.Ticket < int64(count) {
+		p.mu.Unlock()
+		return nil, fmt.Errorf("insufficient tickets! You have %d 🎟️, need %d", p.resources.Ticket, count)
+	}
+	p.mu.Unlock()
+
+	var results []TicketRollResult
+	for i := 0; i < count; i++ {
+		res, err := p.RedeemTicket()
+		if err != nil {
+			return results, err
+		}
+		results = append(results, res)
+	}
+	return results, nil
+}
+
+// TicketsUntilBonus returns the number of tickets needed to trigger the next 3+ milestone bonus.
+func (p *Player) TicketsUntilBonus() int {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	rem := int(p.meta.TicketsRedeemed % 5)
+	return 5 - rem
 }

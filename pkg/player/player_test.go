@@ -700,4 +700,140 @@ func TestZoneProgressPersistence(t *testing.T) {
 	}
 }
 
+func TestTicketRedemption(t *testing.T) {
+	p := NewPlayer("TicketHero")
+
+	// 1. Insufficient tickets
+	res, err := p.RedeemTicket()
+	if err == nil || res.Success {
+		t.Fatalf("Expected error when redeeming with 0 tickets, got res=%+v", res)
+	}
+
+	// 2. Single ticket redemption
+	p.AddTicket(1)
+	res, err = p.RedeemTicket()
+	if err != nil || !res.Success {
+		t.Fatalf("Expected successful redemption, got err=%v, res=%+v", err, res)
+	}
+	if res.NumUpgrades < 1 || res.NumUpgrades > 5 {
+		t.Errorf("Expected 1-5 upgrades, got %d", res.NumUpgrades)
+	}
+	if res.IsMilestone {
+		t.Errorf("1st ticket should not be a milestone bonus")
+	}
+	if len(res.UpgradesGained) != res.NumUpgrades {
+		t.Errorf("UpgradesGained length %d != NumUpgrades %d", len(res.UpgradesGained), res.NumUpgrades)
+	}
+
+	snap := p.Snapshot()
+	if snap.Ticket != 0 {
+		t.Errorf("Expected 0 tickets remaining, got %d", snap.Ticket)
+	}
+	if snap.Meta.TicketsRedeemed != 1 {
+		t.Errorf("Expected TicketsRedeemed == 1, got %d", snap.Meta.TicketsRedeemed)
+	}
+	if snap.Meta.TicketSpent != 1 {
+		t.Errorf("Expected TicketSpent == 1, got %d", snap.Meta.TicketSpent)
+	}
+	if snap.TicketsUntilBonus() != 4 {
+		t.Errorf("Expected 4 tickets until bonus, got %d", snap.TicketsUntilBonus())
+	}
+
+	// 3. Cadence to milestone bonus (every 5 tickets)
+	// Currently at 1 redeemed. Add 4 tickets to reach 5 total redeemed.
+	p.AddTicket(4)
+	for i := 2; i <= 4; i++ {
+		r, err := p.RedeemTicket()
+		if err != nil || !r.Success {
+			t.Fatalf("Redemption #%d failed: %v", i, err)
+		}
+		if r.IsMilestone {
+			t.Errorf("Ticket #%d should not be milestone", i)
+		}
+	}
+
+	// 5th ticket spent MUST be a milestone bonus granting at least 3 upgrades
+	r5, err := p.RedeemTicket()
+	if err != nil || !r5.Success {
+		t.Fatalf("5th ticket redemption failed: %v", err)
+	}
+	if !r5.IsMilestone {
+		t.Errorf("Expected 5th ticket to trigger milestone bonus")
+	}
+	if r5.NumUpgrades < 3 || r5.NumUpgrades > 5 {
+		t.Errorf("Expected milestone to grant at least 3 upgrades (3-5), got %d", r5.NumUpgrades)
+	}
+	if p.TicketsUntilBonus() != 5 {
+		t.Errorf("Expected TicketsUntilBonus to reset to 5, got %d", p.TicketsUntilBonus())
+	}
+
+	// 4. Batch redemption with RedeemTickets(5)
+	p.AddTicket(5)
+	batch, err := p.RedeemTickets(5)
+	if err != nil {
+		t.Fatalf("RedeemTickets(5) failed: %v", err)
+	}
+	if len(batch) != 5 {
+		t.Fatalf("Expected 5 results from batch, got %d", len(batch))
+	}
+	// Tickets 6, 7, 8, 9 should be normal, ticket 10 should be milestone
+	for i := 0; i < 4; i++ {
+		if batch[i].IsMilestone {
+			t.Errorf("Batch item %d should not be milestone", i)
+		}
+	}
+	if !batch[4].IsMilestone {
+		t.Errorf("Batch item 4 (10th ticket) should be milestone")
+	}
+	if batch[4].NumUpgrades < 3 {
+		t.Errorf("10th ticket should grant at least 3 upgrades, got %d", batch[4].NumUpgrades)
+	}
+
+	// 5. All upgrades capped at 99
+	for _, u := range AllUpgradeTypes {
+		for p.upgrades.Get(u) < MaxUpgradeLevel {
+			p.applyUpgradeLocked(u)
+		}
+	}
+	p.AddTicket(1)
+	capRes, capErr := p.RedeemTicket()
+	if capErr == nil || capRes.Success {
+		t.Fatalf("Expected error when all upgrades capped, got res=%+v", capRes)
+	}
+	if p.Snapshot().Ticket != 1 {
+		t.Errorf("Expected ticket not consumed when capped, got %d", p.Snapshot().Ticket)
+	}
+}
+
+func TestRollTicketUpgradeCountDistribution(t *testing.T) {
+	// Test standard roll distribution over 10,000 rolls
+	counts := make(map[int]int)
+	const trials = 10000
+	for i := 0; i < trials; i++ {
+		c := RollTicketUpgradeCount(false)
+		if c < 1 || c > 5 {
+			t.Fatalf("RollTicketUpgradeCount(false) returned out of bounds count %d", c)
+		}
+		counts[c]++
+	}
+
+	// 5 should be extremely rare (< 2%)
+	pct5 := float64(counts[5]) / float64(trials)
+	if pct5 > 0.02 {
+		t.Errorf("5 upgrades should be extremely rare, got frequency %.4f", pct5)
+	}
+	if counts[1] <= counts[3] || counts[1] <= counts[4] {
+		t.Errorf("Expected 1 to be far more common than 3 or 4: %+v", counts)
+	}
+
+	// Test milestone roll over 1,000 rolls
+	for i := 0; i < 1000; i++ {
+		c := RollTicketUpgradeCount(true)
+		if c < 3 || c > 5 {
+			t.Fatalf("RollTicketUpgradeCount(true) MUST be >= 3, got %d", c)
+		}
+	}
+}
+
+
 

@@ -58,8 +58,8 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
-	keys := []string{"1-9", "L", "Z", "S", "P", "C", "H", "Esc"}
-	labels := []string{"Buy Upgrade", "Logs", "Zones", "Stats", "Pets", "Themes", "Help", "Back"}
+	keys := []string{"1-9", "R", "L", "Z", "S", "P", "C", "H", "Esc"}
+	labels := []string{"Buy Upgrade", "Roll Ticket", "Logs", "Zones", "Stats", "Pets", "Themes", "Help", "Back"}
 
 	var sb LineBuilder
 
@@ -191,6 +191,45 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		sb.WriteLine(leftIndent + r.left + r.cost)
 	}
 
+	// Ticket Redemption Banner / Option
+	redeemedCount := pSnap.Meta.TicketsRedeemed
+	progressInCycle := int(redeemedCount % 5)
+
+	var bonusDesc string
+	if progressInCycle == 4 {
+		bonusDesc = t.GoldBold.Sprint("★ 3+ BONUS NEXT! (4/5)")
+	} else {
+		bonusDesc = t.Hint.Sprintf("3+ Bonus: %d/5", progressInCycle)
+	}
+
+	ticketKeyBadge := t.OpenBracket + t.ID.Sprint("R") + t.CloseBracket
+	ticketCostBadge := t.LootBold.Sprintf("1 🎟️ (%d)", pSnap.Ticket)
+
+	var ticketLine string
+	if termWidth >= 75 {
+		ticketLine = fmt.Sprintf("%s %s %s %s %s %s %s %s",
+			ticketKeyBadge,
+			t.TextBold.Sprint("Roll Ticket"),
+			t.Pipe,
+			ticketCostBadge,
+			t.Pipe,
+			t.AltText.Sprint("1-5 Upgrades (5 is rare)"),
+			t.Pipe,
+			bonusDesc,
+		)
+	} else {
+		ticketLine = fmt.Sprintf("%s %s %s %s %s %s",
+			ticketKeyBadge,
+			t.TextBold.Sprint("Roll Ticket"),
+			t.Pipe,
+			ticketCostBadge,
+			t.Pipe,
+			bonusDesc,
+		)
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(ticketLine, termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
@@ -198,7 +237,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to purchase an upgrade"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
