@@ -302,6 +302,7 @@ func (s *Session) executeEnemyAttack(ctx context.Context, pSnap player.Snapshot,
 		LifestealPct: eSnap.Lifesteal,
 		DoubleHit:    eSnap.DoubleHit,
 		IsDoubleHit:  isDouble,
+		IsEnemy:      true,
 	}
 
 	for _, handler := range s.EnemyPipeline {

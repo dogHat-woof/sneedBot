@@ -44,7 +44,7 @@ func (t *Theme) FormatPetMenu(
 
 	activePetName := "None"
 	if pSnap.Pet != nil && pSnap.Pet.Name != "" {
-		activePetName = t.Success.Sprint(pSnap.Pet.Name) + t.Hint.Sprintf(" (Lvl %d)", pSnap.Pet.Level)
+		activePetName = t.PetBold.Sprint(pSnap.Pet.Name) + t.Hint.Sprintf(" (Lvl %d)", pSnap.Pet.Level)
 	}
 	bestiaryBadge := t.LootBold.Sprintf("Bestiary: %.1f%%", bestiaryPct)
 	companionBadge := t.AltTextBold.Sprint("Companion: ") + activePetName
@@ -70,7 +70,7 @@ func (t *Theme) FormatPetMenu(
 		var titleLine, statsLine, buffLine, descLine string
 
 		if unlocked {
-			nameBadge := t.TextBold.Sprint(p.Name)
+			nameBadge := t.PetBold.Sprint(p.Name)
 			var statusBadge string
 			if isEquipped {
 				statusBadge = "  " + t.Success.Sprint("★ EQUIPPED")

@@ -23,6 +23,7 @@ type HitContext struct {
 	IsCrit       bool
 	IsDoubleHit  bool
 	IsPet        bool
+	IsEnemy      bool
 
 	// Modifiers/Effects populated by handlers
 	DamageDealt int64

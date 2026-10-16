@@ -28,16 +28,26 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		var sb strings.Builder
 		if hd.IsPet {
 			sb.WriteString("🐾 ")
-		}
-		sb.WriteString(t.OpenBracket)
-		if hd.IsPet {
-			sb.WriteString(t.AltTextBold.Sprint(hd.AttackerName))
+			sb.WriteString(t.OpenBracket)
+			sb.WriteString(t.PetBold.Sprint(hd.AttackerName))
+			sb.WriteString(t.Text.Sprint(" → "))
+			sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
+			sb.WriteString(t.CloseBracket)
+		} else if hd.IsEnemy {
+			sb.WriteString("👾 ")
+			sb.WriteString(t.OpenBracket)
+			sb.WriteString(t.MonsterBold.Sprint(hd.AttackerName))
+			sb.WriteString(t.Text.Sprint(" → "))
+			sb.WriteString(t.SneedBold.Sprint(hd.TargetName))
+			sb.WriteString(t.CloseBracket)
 		} else {
+			sb.WriteString("🗡️ ")
+			sb.WriteString(t.OpenBracket)
 			sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
+			sb.WriteString(t.Text.Sprint(" → "))
+			sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
+			sb.WriteString(t.CloseBracket)
 		}
-		sb.WriteString(t.Text.Sprint(" → "))
-		sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
-		sb.WriteString(t.CloseBracket)
 		sb.WriteString(" ")
 		if hd.IsDoubleHit && hd.IsCrit {
 			sb.WriteString(t.DoubleHitBold.Sprint("⚔️ DOUBLE!"))
@@ -66,8 +76,31 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		return sb.String()
 
 	case combat.EventMiss:
-		if ce.HitData != nil && ce.HitData.IsDoubleHit {
-			return t.MissedHit.Sprintf("💨 [DOUBLE] %s", ce.Message)
+		if ce.HitData != nil {
+			hd := ce.HitData
+			var sb strings.Builder
+			if hd.IsPet {
+				sb.WriteString("🐾 💨 ")
+				if hd.IsDoubleHit {
+					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
+				}
+				sb.WriteString(t.PetBold.Sprint(hd.AttackerName))
+			} else if hd.IsEnemy {
+				sb.WriteString("👾 💨 ")
+				if hd.IsDoubleHit {
+					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
+				}
+				sb.WriteString(t.MonsterBold.Sprint(hd.AttackerName))
+			} else {
+				sb.WriteString("🗡️ 💨 ")
+				if hd.IsDoubleHit {
+					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
+				}
+				sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
+			}
+			sb.WriteString(" ")
+			sb.WriteString(t.MissedHit.Sprint("missed!"))
+			return sb.String()
 		}
 		return t.MissedHit.Sprintf("💨 %s", ce.Message)
 
@@ -81,7 +114,7 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		return t.Success.Sprintf("🌟 %s", ce.Message)
 
 	case combat.EventPetLevelUp:
-		return t.Success.Sprintf("🐾 %s", ce.Message)
+		return t.PetBold.Sprintf("🐾 %s", ce.Message)
 
 	default:
 		return ce.Message
@@ -96,7 +129,7 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 			return t.Success.Sprintf("🌟 %s", evt.SystemMsg)
 		}
 		if strings.Contains(lower, "pet level up") {
-			return t.Success.Sprintf("🐾 %s", evt.SystemMsg)
+			return t.PetBold.Sprintf("🐾 %s", evt.SystemMsg)
 		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
 			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)

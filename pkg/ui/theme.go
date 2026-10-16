@@ -127,6 +127,8 @@ type Theme struct {
 	CritHit     *color.Color
 	Sneed       *color.Color
 	SneedBold   *color.Color
+	Pet         *color.Color
+	PetBold     *color.Color
 	Monster     *color.Color
 	MonsterBold *color.Color
 	// Inputs
@@ -482,6 +484,8 @@ func setThemes(name string, p Palette) *Theme {
 		CritHit:     getColor(p.Yellow).Add(color.Bold),
 		Sneed:       getColor(p.Blue),
 		SneedBold:   getColor(p.Blue).Add(color.Bold),
+		Pet:         getColor(p.Green),
+		PetBold:     getColor(p.Green).Add(color.Bold),
 		Monster:     getColor(p.Red),
 		MonsterBold: getColor(p.Red).Add(color.Bold),
 

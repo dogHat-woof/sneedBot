@@ -329,7 +329,7 @@ func TestThemedEventFormatters(t *testing.T) {
 		},
 	}
 	doubleMissStr := thm.FormatCombatEvent(doubleMissEvt)
-	if !strings.Contains(doubleMissStr, "[DOUBLE]") || !strings.Contains(doubleMissStr, "Hero missed!") {
+	if !strings.Contains(doubleMissStr, "[DOUBLE]") || !strings.Contains(doubleMissStr, "Hero") || !strings.Contains(doubleMissStr, "missed!") {
 		t.Errorf("FormatCombatEvent(DoubleMiss) mismatch, got: %s", doubleMissStr)
 	}
 
@@ -1057,6 +1057,126 @@ func TestFormatPetMenu(t *testing.T) {
 	narrowFrame := thm.FormatPetMenu("v1.0.0", 55, "", snap, pets, 0.0)
 	if !strings.Contains(narrowFrame, "Pet Companions") || !strings.Contains(narrowFrame, "Trusty Mouse") {
 		t.Errorf("FormatPetMenu narrow layout missing essential elements")
+	}
+}
+
+func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
+	themes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
+
+	for _, themeName := range themes {
+		thm := NewTheme(themeName)
+
+		// 1. Player attack hit: 🗡️ icon, Player in SneedBold (Blue), Enemy in MonsterBold (Red)
+		playerHit := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  35,
+				TargetHP:     15,
+			},
+		})
+		if !strings.Contains(playerHit, "🗡️ ") {
+			t.Errorf("[%s] Expected player hit to start with 🗡️, got: %s", themeName, playerHit)
+		}
+		if !strings.Contains(playerHit, thm.SneedBold.Sprint("Hero")) {
+			t.Errorf("[%s] Expected player attacker 'Hero' styled with SneedBold, got: %s", themeName, playerHit)
+		}
+		if !strings.Contains(playerHit, thm.MonsterBold.Sprint("Goblin")) {
+			t.Errorf("[%s] Expected monster target 'Goblin' styled with MonsterBold, got: %s", themeName, playerHit)
+		}
+
+		// 2. Pet attack hit: 🐾 icon, Pet in PetBold (Green), Enemy in MonsterBold (Red)
+		petHit := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Trusty Mouse",
+				TargetName:   "Goblin",
+				DamageDealt:  6,
+				TargetHP:     9,
+				IsPet:        true,
+			},
+		})
+		if !strings.Contains(petHit, "🐾 ") {
+			t.Errorf("[%s] Expected pet hit to start with 🐾, got: %s", themeName, petHit)
+		}
+		if !strings.Contains(petHit, thm.PetBold.Sprint("Trusty Mouse")) {
+			t.Errorf("[%s] Expected pet attacker 'Trusty Mouse' styled with PetBold, got: %s", themeName, petHit)
+		}
+		if !strings.Contains(petHit, thm.MonsterBold.Sprint("Goblin")) {
+			t.Errorf("[%s] Expected monster target 'Goblin' styled with MonsterBold, got: %s", themeName, petHit)
+		}
+
+		// 3. Enemy attack hit: 👾 icon, Enemy in MonsterBold (Red), Player in SneedBold (Blue)
+		enemyHit := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Goblin",
+				TargetName:   "Hero",
+				DamageDealt:  12,
+				TargetHP:     88,
+				IsEnemy:      true,
+			},
+		})
+		if !strings.Contains(enemyHit, "👾 ") {
+			t.Errorf("[%s] Expected enemy hit to start with 👾, got: %s", themeName, enemyHit)
+		}
+		if !strings.Contains(enemyHit, thm.MonsterBold.Sprint("Goblin")) {
+			t.Errorf("[%s] Expected enemy attacker 'Goblin' styled with MonsterBold, got: %s", themeName, enemyHit)
+		}
+		if !strings.Contains(enemyHit, thm.SneedBold.Sprint("Hero")) {
+			t.Errorf("[%s] Expected player target 'Hero' styled with SneedBold, got: %s", themeName, enemyHit)
+		}
+
+		// 4. Player miss: 🗡️ 💨 icon, Player in SneedBold
+		playerMiss := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventMiss,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				IsMiss:       true,
+			},
+		})
+		if !strings.Contains(playerMiss, "🗡️ 💨 ") {
+			t.Errorf("[%s] Expected player miss to start with 🗡️ 💨, got: %s", themeName, playerMiss)
+		}
+		if !strings.Contains(playerMiss, thm.SneedBold.Sprint("Hero")) {
+			t.Errorf("[%s] Expected player 'Hero' styled with SneedBold on miss, got: %s", themeName, playerMiss)
+		}
+
+		// 5. Pet miss: 🐾 💨 icon, Pet in PetBold
+		petMiss := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventMiss,
+			HitData: &combat.HitContext{
+				AttackerName: "Trusty Mouse",
+				TargetName:   "Goblin",
+				IsMiss:       true,
+				IsPet:        true,
+			},
+		})
+		if !strings.Contains(petMiss, "🐾 💨 ") {
+			t.Errorf("[%s] Expected pet miss to start with 🐾 💨, got: %s", themeName, petMiss)
+		}
+		if !strings.Contains(petMiss, thm.PetBold.Sprint("Trusty Mouse")) {
+			t.Errorf("[%s] Expected pet 'Trusty Mouse' styled with PetBold on miss, got: %s", themeName, petMiss)
+		}
+
+		// 6. Enemy miss: 👾 💨 icon, Enemy in MonsterBold
+		enemyMiss := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type: combat.EventMiss,
+			HitData: &combat.HitContext{
+				AttackerName: "Goblin",
+				TargetName:   "Hero",
+				IsMiss:       true,
+				IsEnemy:      true,
+			},
+		})
+		if !strings.Contains(enemyMiss, "👾 💨 ") {
+			t.Errorf("[%s] Expected enemy miss to start with 👾 💨, got: %s", themeName, enemyMiss)
+		}
+		if !strings.Contains(enemyMiss, thm.MonsterBold.Sprint("Goblin")) {
+			t.Errorf("[%s] Expected enemy 'Goblin' styled with MonsterBold on miss, got: %s", themeName, enemyMiss)
+		}
 	}
 }
 
