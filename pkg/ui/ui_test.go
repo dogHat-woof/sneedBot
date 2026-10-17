@@ -639,6 +639,91 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 	}
 }
 
+func TestFormatPlayerStatsMenuHorizontalAlignmentAndNarrowDropdown(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("dog")
+	p.AddXP(112)
+	p.AddIron(169)
+	snap := p.Snapshot()
+	snap.Level = 4
+
+	// 1. On 80-width terminal: verify horizontal alignment of results (dog, Level 4, Prospering)
+	frame80, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 40, 0, "", snap, nil)
+	lines80 := strings.Split(frame80, "\n")
+
+	cleanHeroLine := ""
+	cleanLevelLine := ""
+	cleanZoneLine := ""
+
+	for _, l := range lines80 {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Hero Name") && strings.Contains(clean, "dog") {
+			cleanHeroLine = clean
+		}
+		if strings.Contains(clean, "Current Level") && strings.Contains(clean, "Level 4") {
+			cleanLevelLine = clean
+		}
+		if strings.Contains(clean, "Active Zone") && strings.Contains(clean, "Prospering") {
+			cleanZoneLine = clean
+		}
+		w := renderer.VisibleLen(l)
+		if w > 80 {
+			t.Errorf("Line exceeds 80 columns (%d): %s", w, l)
+		}
+	}
+
+	if cleanHeroLine == "" || cleanLevelLine == "" || cleanZoneLine == "" {
+		t.Fatalf("Could not find Hero Name, Current Level, or Active Zone lines in frame80:\n%s", frame80)
+	}
+
+	posDog := strings.Index(cleanHeroLine, "dog")
+	posLevel := strings.Index(cleanLevelLine, "Level 4")
+	posZone := strings.Index(cleanZoneLine, "Prospering")
+
+	if posDog != posLevel || posLevel != posZone {
+		t.Errorf("Results not horizontally aligned! posDog=%d, posLevel=%d, posZone=%d\nHero:  %s\nLevel: %s\nZone:  %s",
+			posDog, posLevel, posZone, cleanHeroLine, cleanLevelLine, cleanZoneLine)
+	}
+
+	// 2. On 50-width narrow terminal: verify details drop down to next line and no line exceeds 50 columns
+	frame50, _ := thm.FormatPlayerStatsMenu("v1.0.0", 50, 40, 0, "", snap, nil)
+	lines50 := strings.Split(frame50, "\n")
+
+	foundDroppedDetails := false
+	for i, l := range lines50 {
+		w := renderer.VisibleLen(l)
+		if w > 50 {
+			t.Errorf("Line %d on 50-width terminal exceeds 50 columns (%d): %s", i, w, l)
+		}
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Hero Name:") && i+1 < len(lines50) {
+			nextClean := ansiPattern.ReplaceAllString(lines50[i+1], "")
+			if strings.Contains(nextClean, "dog") {
+				foundDroppedDetails = true
+			}
+		}
+	}
+
+	if !foundDroppedDetails {
+		t.Errorf("Expected details (dog) to drop down to next line under 'Hero Name:' on 50-width terminal")
+	}
+
+	// 3. Wide terminal (100 cols): verify table is centered with leftIndent > 2 spaces
+	frame100, _ := thm.FormatPlayerStatsMenu("v1.0.0", 100, 40, 0, "", snap, nil)
+	lines100 := strings.Split(frame100, "\n")
+	for _, l := range lines100 {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Hero Name") && strings.Contains(clean, "dog") {
+			// Find leading spaces
+			leadingSpaces := len(clean) - len(strings.TrimLeft(clean, " "))
+			if leadingSpaces <= 2 {
+				t.Errorf("Expected centered indentation > 2 spaces on 100-width terminal, got %d", leadingSpaces)
+			}
+		}
+	}
+}
+
+
 func TestMenuRowFormatterStacking(t *testing.T) {
 	thm := NewTheme("pastel")
 	keys := []string{"1/2", "N/P", "L", "U", "Z", "C", "H", "Esc"}

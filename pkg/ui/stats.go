@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fatih/color"
+
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
@@ -159,7 +161,15 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 				if entry.DoubleHit > 0 {
 					detail += t.Hint.Sprintf("  •  Double Hit: %.0f%%", entry.DoubleHit*100)
 				}
-				sb.WriteLine(detail)
+				if renderer.VisibleLen(detail) > termWidth-4 && termWidth > 20 {
+					wrapped := t.WrapStatusMessage(detail, termWidth-4)
+					lines := strings.Split(wrapped, "\n")
+					for _, l := range lines {
+						sb.WriteLine(l)
+					}
+				} else {
+					sb.WriteLine(detail)
+				}
 			} else {
 				nameTag := t.GreyBold.Sprint("??? (Undiscovered)")
 				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
@@ -196,6 +206,23 @@ type PlayerStatRow struct {
 	Category string
 	Label    string
 	Value    string
+}
+
+// formatLeaderDots pads a label with trailing leader dots up to targetWidth.
+func formatLeaderDots(label string, targetWidth int, dotColor *color.Color) string {
+	visLen := renderer.VisibleLen(label)
+	fill := targetWidth - visLen
+	if fill <= 0 {
+		return label + " "
+	}
+	if fill == 1 {
+		return label + " "
+	}
+	dots := strings.Repeat(".", fill-2)
+	if dotColor != nil {
+		return label + " " + dotColor.Sprint(dots) + " "
+	}
+	return label + " " + dots + " "
 }
 
 // BuildPlayerStats compiles all lifetime meta statistics into an ordered list.
@@ -281,9 +308,14 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
 	rows := BuildPlayerStats(pSnap, enemyCache)
 
+	linesPerItem := 1
+	if termWidth < 74 {
+		linesPerItem = 2
+	}
+
 	// Overhead: Header (~8 lines), Footer (~4 lines), Margin ~2
 	const overheadLines = 14
-	itemsPerPage := max(3, termHeight-overheadLines)
+	itemsPerPage := max(3, (termHeight-overheadLines)/linesPerItem)
 
 	totalPages := 1
 	if len(rows) > 0 {
@@ -320,15 +352,79 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	// 4. Render Stat Rows
-	maxLabelWidth := 30
+	useTwoLines := termWidth < 74
+
+	maxLabelLen := 0
+	for i := startIndex; i < endIndex; i++ {
+		if l := renderer.VisibleLen(rows[i].Label); l > maxLabelLen {
+			maxLabelLen = l
+		}
+	}
+	targetLabelWidth := max(30, maxLabelLen+3)
+
+	type renderedStatRow struct {
+		isTwoLines bool
+		line1      string
+		line2      string
+	}
+
+	rendered := make([]renderedStatRow, 0, endIndex-startIndex)
+	maxBlockWidth := 0
+
 	for i := startIndex; i < endIndex; i++ {
 		row := rows[i]
 		catBadge := t.AltTextBold.Sprintf("[%s]", padRight(row.Category, 11))
-		labelStr := padRight(row.Label, maxLabelWidth)
-		dots := t.Grey.Sprint(strings.Repeat(".", max(2, maxLabelWidth-renderer.VisibleLen(row.Label)+2)))
 		valStr := t.TextBold.Sprint(row.Value)
 
-		sb.WriteLine(fmt.Sprintf("  %s %s %s %s", catBadge, labelStr, dots, valStr))
+		singleLineWidth := 13 + 1 + targetLabelWidth + renderer.VisibleLen(row.Value)
+		rowTwoLines := useTwoLines || singleLineWidth > termWidth-4
+
+		if !rowTwoLines {
+			dotsPart := formatLeaderDots(row.Label, targetLabelWidth, t.Grey)
+			line := fmt.Sprintf("%s %s%s", catBadge, dotsPart, valStr)
+			w := renderer.VisibleLen(line)
+			if w > maxBlockWidth {
+				maxBlockWidth = w
+			}
+			rendered = append(rendered, renderedStatRow{
+				isTwoLines: false,
+				line1:      line,
+			})
+		} else {
+			line1 := fmt.Sprintf("%s %s:", catBadge, t.TextBold.Sprint(row.Label))
+			line2 := "      " + valStr
+			w1 := renderer.VisibleLen(line1)
+			w2 := renderer.VisibleLen(line2)
+			w := max(w1, w2)
+			if w > maxBlockWidth {
+				maxBlockWidth = w
+			}
+			rendered = append(rendered, renderedStatRow{
+				isTwoLines: true,
+				line1:      line1,
+				line2:      line2,
+			})
+		}
+	}
+
+	leftPaddingLen := max(2, (termWidth-maxBlockWidth)/2)
+	leftIndent := strings.Repeat(" ", leftPaddingLen)
+
+	for _, r := range rendered {
+		if !r.isTwoLines {
+			sb.WriteLine(leftIndent + r.line1)
+		} else {
+			sb.WriteLine(leftIndent + r.line1)
+			if renderer.VisibleLen(r.line2) > termWidth-leftPaddingLen-2 && termWidth > 20 {
+				wrapped := t.WrapStatusMessage(strings.TrimSpace(r.line2), termWidth-leftPaddingLen-2)
+				lines := strings.Split(wrapped, "\n")
+				for _, wl := range lines {
+					sb.WriteLine(leftIndent + "      " + wl)
+				}
+			} else {
+				sb.WriteLine(leftIndent + r.line2)
+			}
+		}
 	}
 
 	// 5. Controls Footer
