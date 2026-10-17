@@ -587,6 +587,78 @@ func TestBestiaryRarityDisplay(t *testing.T) {
 	}
 }
 
+func TestBestiaryFormattingFoxAndWhisperingGrasslands(t *testing.T) {
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	p := player.NewPlayer("BestiaryTester")
+	// Discover Fox with 5 defeats
+	for i := 0; i < 5; i++ {
+		p.RecordEnemyDefeat("fox")
+	}
+	snap := p.Snapshot()
+	thm := NewTheme("pastel")
+
+	testWidths := []int{80, 65, 50, 45}
+
+	for _, w := range testWidths {
+		frame, totalPages := thm.FormatBestiaryMenu("v1.0.0", w, 60, 0, "", snap, eCache)
+
+		lines := strings.Split(frame, "\n")
+		for lineIdx, line := range lines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > w {
+				t.Errorf("[Width %d] Line %d exceeds width limit (%d > %d): %q", w, lineIdx, visLen, w, line)
+			}
+
+			// Ensure "Defeated:" is never orphaned on a line by itself
+			clean := ansiPattern.ReplaceAllString(line, "")
+			trimmed := strings.TrimSpace(clean)
+			if trimmed == "Defeated:" {
+				t.Errorf("[Width %d] 'Defeated:' was orphaned on its own line: %q", w, line)
+			}
+		}
+
+		// On width 80, Fox's detail line must be intact on a single line containing Defeated, Rarity, HP, Atk, and Double Hit
+		if w == 80 {
+			foxDetailFound := false
+			for _, line := range lines {
+				clean := ansiPattern.ReplaceAllString(line, "")
+				if strings.Contains(clean, "Defeated: 5") && strings.Contains(clean, "Rarity: Uncommon") && strings.Contains(clean, "Double Hit:") {
+					foxDetailFound = true
+					break
+				}
+			}
+			if !foxDetailFound {
+				t.Errorf("[Width 80] Expected Fox details to fit on a single line with Defeated, Rarity, and Double Hit")
+			}
+		}
+
+		// Whispering Grasslands undiscovered text check:
+		// Make sure all parts of "Defeat in Whispering Grasslands to reveal!" are present across pages without exceeding width
+		foundUndiscoveredGrasslands := false
+		for page := 0; page < totalPages; page++ {
+			pFrame, _ := thm.FormatBestiaryMenu("v1.0.0", w, 60, page, "", snap, eCache)
+			pLines := strings.Split(pFrame, "\n")
+			for pLineIdx, pLine := range pLines {
+				vis := renderer.VisibleLen(pLine)
+				if vis > w {
+					t.Errorf("[Width %d Page %d] Line %d exceeds terminal width (%d > %d): %q", w, page, pLineIdx, vis, w, pLine)
+				}
+			}
+			if strings.Contains(pFrame, "Defeat in Whispering Grasslands to reveal!") ||
+				(strings.Contains(pFrame, "Whispering Grasslands") && strings.Contains(pFrame, "reveal!")) {
+				foundUndiscoveredGrasslands = true
+			}
+		}
+		if !foundUndiscoveredGrasslands {
+			t.Errorf("[Width %d] Expected to find full undiscovered text 'Defeat in Whispering Grasslands to reveal!'", w)
+		}
+	}
+}
+
 func TestFormatPlayerStatsMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")

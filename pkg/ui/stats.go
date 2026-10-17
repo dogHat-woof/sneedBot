@@ -98,7 +98,11 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// Overhead: Header (logo/banner/title/tabs ~8 lines), Footer (controls/prompts ~4 lines), Margin ~2
 	const overheadLines = 14
-	itemsPerPage := max(2, (termHeight-overheadLines)/2)
+	linesPerItem := 2
+	if termWidth < 60 {
+		linesPerItem = 3
+	}
+	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
 
 	totalPages := 1
 	if len(entries) > 0 {
@@ -138,42 +142,57 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	if len(entries) == 0 {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("No zones unlocked yet."), termWidth))
 	} else {
+		maxWidth := termWidth - 4
+		if maxWidth < 20 {
+			maxWidth = termWidth
+		}
+
 		for i := startIndex; i < endIndex; i++ {
 			entry := entries[i]
 			zoneTag := t.AltTextBold.Sprintf("[%s]", entry.ZoneName)
 
+			var nameTag string
 			if entry.Discovered {
-				nameTag := t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
+				nameTag = t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
 				if entry.Rarity == enemy.RarityMythic {
 					nameTag = t.CritHit.Sprintf("★ %s (Lvl %d)", entry.EnemyName, entry.Level)
 				}
-				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
+			} else {
+				nameTag = t.GreyBold.Sprint("??? (Undiscovered)")
+			}
 
-				detail := fmt.Sprintf("    %s %s  •  %s %s  •  %s  •  %s",
-					t.Hint.Sprint("Defeated:"), t.LootBold.Sprint(entry.Defeats),
-					t.Hint.Sprint("Rarity:"), t.FormatRarity(entry.Rarity),
+			headerLine := fmt.Sprintf("  %s %s", zoneTag, nameTag)
+			if renderer.VisibleLen(headerLine) > maxWidth {
+				sb.WriteLine(fmt.Sprintf("  %s", zoneTag))
+				sb.WriteLine(fmt.Sprintf("    %s", nameTag))
+			} else {
+				sb.WriteLine(headerLine)
+			}
+
+			var items []string
+			if entry.Discovered {
+				items = []string{
+					fmt.Sprintf("%s %s", t.Hint.Sprint("Defeated:"), t.LootBold.Sprint(entry.Defeats)),
+					fmt.Sprintf("%s %s", t.Hint.Sprint("Rarity:"), t.FormatRarity(entry.Rarity)),
 					t.Hint.Sprintf("HP: %d", entry.MaxHP),
 					t.Hint.Sprintf("Atk: %d", entry.Hit),
-				)
+				}
 				if entry.Lifesteal > 0 {
-					detail += t.Hint.Sprintf("  •  Lifesteal: %.0f%%", entry.Lifesteal*100)
+					items = append(items, t.Hint.Sprintf("Lifesteal: %.0f%%", entry.Lifesteal*100))
 				}
 				if entry.DoubleHit > 0 {
-					detail += t.Hint.Sprintf("  •  Double Hit: %.0f%%", entry.DoubleHit*100)
-				}
-				if renderer.VisibleLen(detail) > termWidth-4 && termWidth > 20 {
-					wrapped := t.WrapStatusMessage(detail, termWidth-4)
-					lines := strings.Split(wrapped, "\n")
-					for _, l := range lines {
-						sb.WriteLine(l)
-					}
-				} else {
-					sb.WriteLine(detail)
+					items = append(items, t.Hint.Sprintf("Double Hit: %.0f%%", entry.DoubleHit*100))
 				}
 			} else {
-				nameTag := t.GreyBold.Sprint("??? (Undiscovered)")
-				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
-				sb.WriteLine(t.Hint.Sprintf("    Defeated: 0  •  Rarity: Unknown  •  Defeat in %s to reveal!", entry.ZoneName))
+				items = []string{
+					t.Hint.Sprint("Defeated: 0"),
+					t.Hint.Sprint("Rarity: Unknown"),
+					t.Hint.Sprintf("Defeat in %s to reveal!", entry.ZoneName),
+				}
+			}
+
+			for _, dl := range formatBulletItems("    ", items, maxWidth) {
+				sb.WriteLine(dl)
 			}
 		}
 	}
@@ -206,6 +225,66 @@ type PlayerStatRow struct {
 	Category string
 	Label    string
 	Value    string
+}
+
+// formatBulletItems packs a list of styled bullet items across lines with an indent,
+// ensuring each item remains intact and lines wrap naturally at bullet boundaries (" • ").
+func formatBulletItems(indent string, items []string, maxWidth int) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	if maxWidth < 20 {
+		maxWidth = 80
+	}
+
+	sep := " • "
+	sepWidth := renderer.VisibleLen(sep)
+	indentWidth := renderer.VisibleLen(indent)
+
+	var lines []string
+	var currentParts []string
+	curLen := indentWidth
+
+	for _, item := range items {
+		itemLen := renderer.VisibleLen(item)
+		if len(currentParts) == 0 {
+			currentParts = append(currentParts, item)
+			curLen += itemLen
+		} else if curLen+sepWidth+itemLen <= maxWidth {
+			currentParts = append(currentParts, item)
+			curLen += sepWidth + itemLen
+		} else {
+			lines = append(lines, indent+strings.Join(currentParts, sep))
+			currentParts = []string{item}
+			curLen = indentWidth + itemLen
+		}
+	}
+	if len(currentParts) > 0 {
+		lines = append(lines, indent+strings.Join(currentParts, sep))
+	}
+
+	// Safety check: if any line still exceeds maxWidth (e.g. on extreme narrow terminals),
+	// wrap that specific line at word boundaries while preserving indent.
+	var finalLines []string
+	for _, l := range lines {
+		if renderer.VisibleLen(l) > maxWidth {
+			cleanText := ansiPattern.ReplaceAllString(l, "")
+			cleanWithoutIndent := strings.TrimPrefix(cleanText, indent)
+			avail := maxWidth - indentWidth
+			if avail < 10 {
+				avail = maxWidth
+			}
+			wrapped := wrapCleanText(cleanWithoutIndent, avail)
+			reconstructed := reconstructAnsiLines(strings.TrimPrefix(l, indent), wrapped)
+			for _, rl := range reconstructed {
+				finalLines = append(finalLines, indent+rl)
+			}
+		} else {
+			finalLines = append(finalLines, l)
+		}
+	}
+
+	return finalLines
 }
 
 // formatLeaderDots pads a label with trailing leader dots up to targetWidth.
