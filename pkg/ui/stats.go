@@ -24,6 +24,7 @@ type BestiaryEntry struct {
 	Defeats    int64
 	Discovered bool
 	Weight     int
+	Rarity     enemy.Rarity
 	MaxHP      int64
 	Hit        int64
 	Lifesteal  float64
@@ -72,6 +73,7 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 				Defeats:    defeats,
 				Discovered: discovered,
 				Weight:     w,
+				Rarity:     e.Rarity(),
 				MaxHP:      e.MaxHP,
 				Hit:        e.Hit,
 				Lifesteal:  e.Lifesteal,
@@ -140,10 +142,17 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 			if entry.Discovered {
 				nameTag := t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
+				if entry.Rarity == enemy.RarityMythic {
+					nameTag = t.CritHit.Sprintf("★ %s (Lvl %d)", entry.EnemyName, entry.Level)
+				}
 				sb.WriteLine(fmt.Sprintf("  %s %s", zoneTag, nameTag))
 
-				detail := t.Hint.Sprintf("    Defeated: %s  •  Weight: %d  •  HP: %d  •  Atk: %d",
-					t.LootBold.Sprint(entry.Defeats), entry.Weight, entry.MaxHP, entry.Hit)
+				detail := fmt.Sprintf("    %s %s  •  %s %s  •  %s  •  %s",
+					t.Hint.Sprint("Defeated:"), t.LootBold.Sprint(entry.Defeats),
+					t.Hint.Sprint("Rarity:"), t.FormatRarity(entry.Rarity),
+					t.Hint.Sprintf("HP: %d", entry.MaxHP),
+					t.Hint.Sprintf("Atk: %d", entry.Hit),
+				)
 				if entry.Lifesteal > 0 {
 					detail += t.Hint.Sprintf("  •  Lifesteal: %.0f%%", entry.Lifesteal*100)
 				}

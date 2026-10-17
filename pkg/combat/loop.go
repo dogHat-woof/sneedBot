@@ -177,6 +177,9 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 		}
 		s.Player.AddGold(gold)
 	}
+	if eSnap.Ticket > 0 {
+		s.Player.AddTicket(eSnap.Ticket)
+	}
 
 	if petLeveledUp {
 		petLvlMsg := fmt.Sprintf("PET LEVEL UP: %s reached Level %d!", petName, newPetLvl)
@@ -205,6 +208,14 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	select {
 	case <-ctx.Done():
 	case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
+	}
+
+	if eSnap.Ticket > 0 {
+		ticketMsg := fmt.Sprintf("🎟️ %s dropped %d Ticket!", eSnap.Name, eSnap.Ticket)
+		select {
+		case <-ctx.Done():
+		case s.Events <- CombatEvent{Type: EventVictory, Message: ticketMsg}:
+		}
 	}
 	return true
 }

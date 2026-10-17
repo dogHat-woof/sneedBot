@@ -2,6 +2,7 @@ package combat
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -862,5 +863,82 @@ func TestPetDoesNotAttackWhenPlayerDown(t *testing.T) {
 		}
 	}
 }
+
+func TestTreasureRatDefeatDropsTicketAndReward(t *testing.T) {
+	p := player.NewPlayer("RatHunter")
+	saveData := p.SaveData()
+	saveData.Stats.Hit = 500
+	saveData.Stats.Interval = 5 * time.Millisecond
+	testPlayer := player.NewPlayerFromSave(saveData)
+
+	initialTickets := testPlayer.Snapshot().Ticket
+	initialIron := testPlayer.Snapshot().Iron
+	initialSilver := testPlayer.Snapshot().Silver
+	initialGold := testPlayer.Snapshot().Gold
+
+	rat := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "treasure_rat_prospering_grounds",
+			Name:  "Treasure Rat",
+			Zones: []zone.ID{zone.ProsperingGrounds},
+		},
+		BaseStats: enemy.BaseStats{
+			Level:    2,
+			MaxHP:    50,
+			Hit:      5,
+			Chance:   0.80,
+			Interval: 1 * time.Second,
+			XP:       36.0,
+			Iron:     9,
+			Silver:   21,
+			Gold:     1,
+			Ticket:   1,
+			Weight:   2,
+		},
+	}
+
+	inst := rat.NewInstance()
+	events := make(chan CombatEvent, 20)
+	session := NewSession(testPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var victoryCount int
+	var ticketEventFound bool
+
+	for evt := range events {
+		if evt.Type == EventVictory {
+			victoryCount++
+			if strings.Contains(evt.Message, "dropped 1 Ticket") {
+				ticketEventFound = true
+			}
+		}
+	}
+
+	if victoryCount < 1 {
+		t.Fatalf("Expected victory event against Treasure Rat")
+	}
+	if !ticketEventFound {
+		t.Errorf("Expected ticket drop victory event message, but none received")
+	}
+
+	snap := testPlayer.Snapshot()
+	if snap.Ticket != initialTickets+1 {
+		t.Errorf("Expected player ticket to increase by 1, got %d (initial: %d)", snap.Ticket, initialTickets)
+	}
+	if snap.Iron <= initialIron {
+		t.Errorf("Expected player iron to increase, got %d", snap.Iron)
+	}
+	if snap.Silver <= initialSilver {
+		t.Errorf("Expected player silver to increase, got %d", snap.Silver)
+	}
+	if snap.Gold <= initialGold {
+		t.Errorf("Expected player gold to increase, got %d", snap.Gold)
+	}
+}
+
 
 

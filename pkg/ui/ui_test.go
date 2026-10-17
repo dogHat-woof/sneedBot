@@ -534,6 +534,59 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	}
 }
 
+func TestBestiaryRarityDisplay(t *testing.T) {
+	themes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	p := player.NewPlayer("RarityChecker")
+	// Discover a common (Piglet), uncommon (Fox), rare (Sprout Treant / Dire Wolf), and mythic (Treasure Rat)
+	p.RecordEnemyDefeat("piglet")
+	p.RecordEnemyDefeat("fox")
+	p.RecordEnemyDefeat("treasure_rat_prospering_grounds")
+	snap := p.Snapshot()
+
+	for _, themeName := range themes {
+		thm := NewTheme(themeName)
+
+		// Test FormatRarity method
+		if !strings.Contains(thm.FormatRarity(enemy.RarityCommon), "Common") {
+			t.Errorf("[%s] Expected Common rarity text", themeName)
+		}
+		if !strings.Contains(thm.FormatRarity(enemy.RarityUncommon), "Uncommon") {
+			t.Errorf("[%s] Expected Uncommon rarity text", themeName)
+		}
+		if !strings.Contains(thm.FormatRarity(enemy.RarityRare), "Rare") {
+			t.Errorf("[%s] Expected Rare rarity text", themeName)
+		}
+		if !strings.Contains(thm.FormatRarity(enemy.RarityMythic), "Mythic") {
+			t.Errorf("[%s] Expected Mythic rarity text", themeName)
+		}
+
+		// Test Bestiary rendering
+		frame, _ := thm.FormatBestiaryMenu("v1.0.0", 100, 60, 0, "", snap, eCache)
+
+		// Discovered common (Piglet) should display Rarity: Common
+		if !strings.Contains(frame, "Rarity:") || !strings.Contains(frame, "Common") {
+			t.Errorf("[%s] Expected Rarity: Common in bestiary", themeName)
+		}
+		// Discovered uncommon (Fox) should display Rarity: Uncommon
+		if !strings.Contains(frame, "Uncommon") {
+			t.Errorf("[%s] Expected Rarity: Uncommon in bestiary", themeName)
+		}
+		// Discovered mythic (Treasure Rat) should display ★ Treasure Rat and Mythic
+		if !strings.Contains(frame, "★ Treasure Rat") || !strings.Contains(frame, "Mythic") {
+			t.Errorf("[%s] Expected ★ Treasure Rat and Mythic in bestiary", themeName)
+		}
+		// Undiscovered enemies should display Rarity: Unknown
+		if !strings.Contains(frame, "Rarity: Unknown") {
+			t.Errorf("[%s] Expected Rarity: Unknown for undiscovered enemies in bestiary", themeName)
+		}
+	}
+}
+
 func TestFormatPlayerStatsMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")

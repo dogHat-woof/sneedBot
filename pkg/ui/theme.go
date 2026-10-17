@@ -8,6 +8,7 @@ import (
 
 	"github.com/fatih/color"
 
+	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 )
@@ -506,6 +507,22 @@ func setThemes(name string, p Palette) *Theme {
 	theme.Colon = theme.PinkBold.Sprint(":")
 	theme.Tilde = theme.YellowBold.Sprint("~")
 	return theme
+}
+
+// FormatRarity returns a themed styled badge for an enemy rarity tier.
+func (t *Theme) FormatRarity(r enemy.Rarity) string {
+	switch r {
+	case enemy.RarityMythic:
+		return t.RarityMythic.Sprint("★ Mythic")
+	case enemy.RarityRare:
+		return t.RarityRare.Sprint("Rare")
+	case enemy.RarityUncommon:
+		return t.RarityUncommon.Sprint("Uncommon")
+	case enemy.RarityCommon:
+		return t.RarityCommon.Sprint("Common")
+	default:
+		return t.Hint.Sprint(string(r))
+	}
 }
 
 // FormatThemeMenu returns a formatted string block for the theme switcher menu.

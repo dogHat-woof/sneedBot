@@ -23,6 +23,7 @@ type BaseStats struct {
 	Iron       int64         `json:"iron,omitempty"`
 	Silver     int64         `json:"silver,omitempty"`
 	Gold       int64         `json:"gold,omitempty"`
+	Ticket     int64         `json:"ticket,omitempty"`
 	MaxHP      int64         `json:"max_hp"`
 	Hit        int64         `json:"hit"`
 	Chance     float64       `json:"chance"`
@@ -93,6 +94,7 @@ type Snapshot struct {
 	Iron       int64
 	Silver     int64
 	Gold       int64
+	Ticket     int64
 	Weight     int
 }
 
@@ -116,6 +118,45 @@ func (ei *Instance) Snapshot() Snapshot {
 		Iron:       ei.Iron,
 		Silver:     ei.Silver,
 		Gold:       ei.Gold,
+		Ticket:     ei.Ticket,
 		Weight:     ei.Weight,
 	}
+}
+
+// Rarity defines the rarity tier of an enemy based on its spawn weight.
+type Rarity string
+
+const (
+	// RarityCommon represents ubiquitous monsters with spawn weight >= 75.
+	RarityCommon Rarity = "Common"
+	// RarityUncommon represents intermediate foes with spawn weight 36 to 74.
+	RarityUncommon Rarity = "Uncommon"
+	// RarityRare represents formidable enemies with spawn weight 6 to 35.
+	RarityRare Rarity = "Rare"
+	// RarityMythic represents apex, elusive creatures with spawn weight <= 5.
+	RarityMythic Rarity = "Mythic"
+)
+
+// RarityFromWeight maps a monster's spawn weight to its corresponding rarity tier.
+func RarityFromWeight(weight int) Rarity {
+	switch {
+	case weight <= 5:
+		return RarityMythic
+	case weight <= 35:
+		return RarityRare
+	case weight < 75:
+		return RarityUncommon
+	default:
+		return RarityCommon
+	}
+}
+
+// Rarity returns the rarity classification for the enemy template.
+func (e *Enemy) Rarity() Rarity {
+	return RarityFromWeight(e.Weight)
+}
+
+// Rarity returns the rarity classification for the enemy snapshot.
+func (s Snapshot) Rarity() Rarity {
+	return RarityFromWeight(s.Weight)
 }
