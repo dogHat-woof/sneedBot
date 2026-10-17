@@ -148,7 +148,7 @@ func (t *Theme) FormatPetMenu(
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-6 to equip/toggle companion, [0] to unequip"), termWidth))
 	}

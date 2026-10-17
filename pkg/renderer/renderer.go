@@ -21,15 +21,16 @@ import (
 
 // TerminalRenderer manages differential frame updates, double buffering, and terminal bounds
 type TerminalRenderer struct {
-	mu            sync.Mutex
-	previousLines []string
-	cursorHidden  bool
-	writer        *bufio.Writer
-	width         int
-	height        int
-	lastWidth     int
-	lastHeight    int
-	sizeProvider  func() (int, int, error)
+	mu               sync.Mutex
+	previousLines    []string
+	maxLinesRendered int
+	cursorHidden     bool
+	writer           *bufio.Writer
+	width            int
+	height           int
+	lastWidth        int
+	lastHeight       int
+	sizeProvider     func() (int, int, error)
 }
 
 // NewTerminalRenderer initializes a default differential terminal renderer attached to os.Stdout.
@@ -218,6 +219,7 @@ func (r *TerminalRenderer) ClearScreen() {
 	_, _ = r.writer.WriteString("\033[2J\033[H")
 	_ = r.writer.Flush()
 	r.previousLines = nil
+	r.maxLinesRendered = 0
 }
 
 // RenderFrame takes a formatted string input and displays it cleanly to the terminal
@@ -232,6 +234,7 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 	if r.lastHeight != h || r.lastWidth != w {
 		_, _ = r.writer.WriteString("\033[2J\033[H")
 		r.previousLines = nil // Reset cache to force clean redraw
+		r.maxLinesRendered = 0
 		r.lastHeight = h
 		r.lastWidth = w
 	}
@@ -241,6 +244,15 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 	// SAFETY GUARD: Hard-truncate frame height to r.height
 	if r.height > 0 && len(currentLines) > r.height {
 		currentLines = currentLines[:r.height]
+	}
+
+	if len(currentLines) > r.maxLinesRendered {
+		r.maxLinesRendered = len(currentLines)
+	}
+
+	wipeLimit := max(len(r.previousLines), r.maxLinesRendered)
+	if r.height > 0 && wipeLimit > r.height {
+		wipeLimit = r.height
 	}
 
 	maxLines := max(len(currentLines), len(r.previousLines))
@@ -270,9 +282,14 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 		}
 	}
 
-	// Wipe leftover lines below active frame height
-	for row := len(currentLines) + 1; row <= len(r.previousLines); row++ {
+	// Wipe leftover lines below active frame height up to wipeLimit
+	for row := len(currentLines) + 1; row <= wipeLimit; row++ {
 		_, _ = fmt.Fprintf(r.writer, "\033[%d;1H\033[2K", row)
+	}
+
+	// Clear from row below active frame to bottom of screen to eliminate any ghost rows or wrapped overflow
+	if r.height <= 0 || len(currentLines) < r.height {
+		_, _ = fmt.Fprintf(r.writer, "\033[%d;1H\033[J", len(currentLines)+1)
 	}
 
 	// Position cursor at prompt line end
@@ -291,4 +308,5 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 
 	_ = r.writer.Flush()
 	r.previousLines = currentLines
+	r.maxLinesRendered = len(currentLines)
 }

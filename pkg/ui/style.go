@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"regexp"
 	"strings"
 
 	"sneeder/pkg/renderer"
@@ -134,8 +135,258 @@ func (t *Theme) formatRainbowHeader(header string, length int) string {
 	return t.FormatRainbow(sb.String())
 }
 
+var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+
+type ansiSegment struct {
+	text   string
+	isAnsi bool
+}
+
+func splitAnsi(s string) []ansiSegment {
+	locs := ansiPattern.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return []ansiSegment{{text: s, isAnsi: false}}
+	}
+
+	var segs []ansiSegment
+	last := 0
+	for _, loc := range locs {
+		if loc[0] > last {
+			segs = append(segs, ansiSegment{text: s[last:loc[0]], isAnsi: false})
+		}
+		segs = append(segs, ansiSegment{text: s[loc[0]:loc[1]], isAnsi: true})
+		last = loc[1]
+	}
+	if last < len(s) {
+		segs = append(segs, ansiSegment{text: s[last:], isAnsi: false})
+	}
+	return segs
+}
+
+// wrapCleanText wraps a plain text string so that each line has visible width <= maxWidth.
+// It prioritizes breaking after notification header colons (": "), then after commas (", "),
+// then at word boundaries (spaces), and finally hard-breaks as a fallback.
+func wrapCleanText(text string, maxWidth int) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if runewidth.StringWidth(text) <= maxWidth {
+		return []string{text}
+	}
+
+	// Strategy 1: Header colon split (": ")
+	if colonIdx := strings.Index(text, ": "); colonIdx != -1 {
+		header := strings.TrimSpace(text[:colonIdx+1])
+		body := strings.TrimSpace(text[colonIdx+2:])
+		if runewidth.StringWidth(header) <= maxWidth && body != "" {
+			bodyLines := wrapCleanText(body, maxWidth)
+			return append([]string{header}, bodyLines...)
+		}
+	}
+
+	// Strategy 2: Comma split (", ")
+	if strings.Contains(text, ", ") {
+		bestComma := -1
+		curWidth := 0
+		runes := []rune(text)
+		for i := 0; i < len(runes)-1; i++ {
+			curWidth += runewidth.RuneWidth(runes[i])
+			if runes[i] == ',' && runes[i+1] == ' ' {
+				if curWidth <= maxWidth {
+					bestComma = i
+				} else {
+					break
+				}
+			}
+		}
+		if bestComma != -1 {
+			line1 := strings.TrimSpace(string(runes[:bestComma+1]))
+			rest := strings.TrimSpace(string(runes[bestComma+1:]))
+			if rest != "" {
+				restLines := wrapCleanText(rest, maxWidth)
+				return append([]string{line1}, restLines...)
+			}
+		}
+	}
+
+	// Strategy 3: Word split at last space before maxWidth
+	bestSpace := -1
+	curWidth := 0
+	runes := []rune(text)
+	for i := 0; i < len(runes); i++ {
+		curWidth += runewidth.RuneWidth(runes[i])
+		if runes[i] == ' ' {
+			if curWidth <= maxWidth {
+				bestSpace = i
+			} else {
+				break
+			}
+		}
+	}
+	if bestSpace != -1 {
+		line1 := strings.TrimSpace(string(runes[:bestSpace]))
+		rest := strings.TrimSpace(string(runes[bestSpace+1:]))
+		if rest != "" {
+			restLines := wrapCleanText(rest, maxWidth)
+			return append([]string{line1}, restLines...)
+		}
+	}
+
+	// Strategy 4: Hard break at maxWidth
+	curWidth = 0
+	breakIdx := len(runes)
+	for i := 0; i < len(runes); i++ {
+		w := runewidth.RuneWidth(runes[i])
+		if curWidth+w > maxWidth && i > 0 {
+			breakIdx = i
+			break
+		}
+		curWidth += w
+	}
+	line1 := strings.TrimSpace(string(runes[:breakIdx]))
+	rest := strings.TrimSpace(string(runes[breakIdx:]))
+	if rest != "" {
+		return append([]string{line1}, wrapCleanText(rest, maxWidth)...)
+	}
+	return []string{line1}
+}
+
+// reconstructAnsiLines maps wrapped clean text lines back onto the original string's ANSI styles,
+// ensuring each wrapped line preserves its styling and ends with an ANSI reset code.
+func reconstructAnsiLines(s string, cleanLines []string) []string {
+	if len(cleanLines) <= 1 {
+		return cleanLines
+	}
+
+	segs := splitAnsi(s)
+	if len(segs) == 1 && !segs[0].isAnsi {
+		return cleanLines
+	}
+
+	var ansiLines []string
+	currentLineIdx := 0
+	currentLineRunes := []rune(cleanLines[0])
+	currentLineRuneIdx := 0
+	activeAnsi := ""
+
+	var sb strings.Builder
+
+	for _, seg := range segs {
+		if seg.isAnsi {
+			if seg.text == "\x1b[0m" || seg.text == "\x1b[m" {
+				activeAnsi = ""
+			} else {
+				activeAnsi = seg.text
+			}
+			if currentLineIdx < len(cleanLines) {
+				sb.WriteString(seg.text)
+			}
+			continue
+		}
+
+		for _, r := range seg.text {
+			if currentLineIdx >= len(cleanLines) {
+				break
+			}
+
+			// Skip leading whitespace between wrapped lines
+			if currentLineRuneIdx == 0 && (r == ' ' || r == '\t') {
+				continue
+			}
+
+			if currentLineRuneIdx < len(currentLineRunes) {
+				sb.WriteRune(r)
+				currentLineRuneIdx++
+
+				if currentLineRuneIdx == len(currentLineRunes) {
+					if activeAnsi != "" {
+						sb.WriteString("\x1b[0m")
+					}
+					ansiLines = append(ansiLines, sb.String())
+					sb.Reset()
+
+					currentLineIdx++
+					if currentLineIdx < len(cleanLines) {
+						currentLineRunes = []rune(cleanLines[currentLineIdx])
+						currentLineRuneIdx = 0
+						if activeAnsi != "" {
+							sb.WriteString(activeAnsi)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if sb.Len() > 0 && currentLineIdx < len(cleanLines) {
+		if activeAnsi != "" {
+			sb.WriteString("\x1b[0m")
+		}
+		ansiLines = append(ansiLines, sb.String())
+	}
+
+	if len(ansiLines) != len(cleanLines) {
+		return cleanLines
+	}
+
+	return ansiLines
+}
+
+// WrapStatusMessage wraps a status or reward notification across lines to fit within termWidth.
+// If the message fits comfortably, it is returned untouched. If it exceeds available width,
+// it drops down to the next line at natural boundaries (": ", ", ", or spaces) and preserves ANSI styling.
+func (t *Theme) WrapStatusMessage(msg string, termWidth int) string {
+	if msg == "" {
+		return ""
+	}
+	if termWidth <= 0 {
+		termWidth = 80
+	}
+	maxWidth := termWidth - 4
+	if maxWidth < 20 {
+		maxWidth = termWidth
+	}
+	if maxWidth < 10 {
+		maxWidth = 10
+	}
+
+	if strings.Contains(msg, "\n") {
+		lines := strings.Split(msg, "\n")
+		var wrappedLines []string
+		for _, line := range lines {
+			wrappedLines = append(wrappedLines, t.WrapStatusMessage(line, termWidth))
+		}
+		return strings.Join(wrappedLines, "\n")
+	}
+
+	if renderer.VisibleLen(msg) <= maxWidth {
+		return msg
+	}
+
+	cleanText := ansiPattern.ReplaceAllString(msg, "")
+	cleanLines := wrapCleanText(cleanText, maxWidth)
+	if len(cleanLines) <= 1 {
+		return msg
+	}
+
+	ansiLines := reconstructAnsiLines(msg, cleanLines)
+	return strings.Join(ansiLines, "\n")
+}
+
+// FormatStatusMessage wraps a status or reward notification to be width-aware
+// and centers each line cleanly within termWidth.
+func (t *Theme) FormatStatusMessage(msg string, termWidth int) string {
+	if msg == "" {
+		return ""
+	}
+	wrapped := t.WrapStatusMessage(msg, termWidth)
+	return t.formatTextCenter(wrapped, termWidth)
+}
+
 // formatTextCenter calculates the real length of a themed string and centers it based on an input of width.
 // If the input string contains newlines, each line is centered independently.
+// If a string exceeds the available width, it wraps width-aware lines cleanly.
 func (t *Theme) formatTextCenter(text string, width int) string {
 	if strings.Contains(text, "\n") {
 		lines := strings.Split(text, "\n")
@@ -146,6 +397,13 @@ func (t *Theme) formatTextCenter(text string, width int) string {
 	}
 
 	visLen := renderer.VisibleLen(text)
+	if visLen > width && width > 0 {
+		wrapped := t.WrapStatusMessage(text, width)
+		if wrapped != text && strings.Contains(wrapped, "\n") {
+			return t.formatTextCenter(wrapped, width)
+		}
+	}
+
 	leftPadding := (width - visLen) / 2
 	leftPadding = max(0, leftPadding)
 	rightPadding := width - visLen - leftPadding

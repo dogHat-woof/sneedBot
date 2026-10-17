@@ -140,7 +140,7 @@ func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteByte('\n')
 	}

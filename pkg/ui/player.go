@@ -56,7 +56,7 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteByte('\n')
 	}

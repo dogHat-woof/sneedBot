@@ -1282,6 +1282,128 @@ func TestTicketLogEventFormatting(t *testing.T) {
 	}
 }
 
+func TestWrapStatusMessageWidthAwareness(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. ANSI-styled reward notification exceeding 80 columns: drops down after colon into 2 lines
+	banner := "🎟️ Ticket Roll! Granted 2 Upgrade(s): Hit Damage +1 (Lvl 2), Max Health +1 (Lvl 2)"
+	ansiBanner := "\x1b[32;1m" + banner + "\x1b[0m"
+
+	// On 80-width terminal (maxWidth = 76), banner (visLen 84) must drop down into 2 lines
+	wrapped80 := thm.WrapStatusMessage(ansiBanner, 80)
+	lines80 := strings.Split(wrapped80, "\n")
+	if len(lines80) != 2 {
+		t.Fatalf("Expected 2 lines on 80-width terminal, got %d:\n%s", len(lines80), wrapped80)
+	}
+	if !strings.Contains(lines80[0], "🎟️ Ticket Roll! Granted 2 Upgrade(s):") {
+		t.Errorf("Expected line 1 to contain header, got: %s", lines80[0])
+	}
+	if !strings.Contains(lines80[1], "Hit Damage +1 (Lvl 2), Max Health +1 (Lvl 2)") {
+		t.Errorf("Expected line 2 to contain upgrades, got: %s", lines80[1])
+	}
+	// Check that both lines preserve ANSI styling (have escape codes and reset)
+	for i, l := range lines80 {
+		if !strings.Contains(l, "\x1b[32;1m") || !strings.Contains(l, "\x1b[0m") {
+			t.Errorf("Line %d missing ANSI styling or reset: %q", i, l)
+		}
+		if renderer.VisibleLen(l) > 76 {
+			t.Errorf("Line %d visual length %d exceeds maxWidth 76: %s", i, renderer.VisibleLen(l), l)
+		}
+	}
+
+	// On 120-width terminal (maxWidth = 116), banner (visLen 84) fits on 1 line
+	wrapped120 := thm.WrapStatusMessage(ansiBanner, 120)
+	lines120 := strings.Split(wrapped120, "\n")
+	if len(lines120) != 1 {
+		t.Errorf("Expected 1 line on 120-width terminal, got %d:\n%s", len(lines120), wrapped120)
+	}
+
+	// On narrow 40-width terminal (maxWidth = 36), banner wraps across 3 or more lines cleanly
+	wrapped40 := thm.WrapStatusMessage(ansiBanner, 40)
+	lines40 := strings.Split(wrapped40, "\n")
+	if len(lines40) < 3 {
+		t.Fatalf("Expected at least 3 lines on 40-width terminal, got %d:\n%s", len(lines40), wrapped40)
+	}
+	for i, l := range lines40 {
+		w := renderer.VisibleLen(l)
+		if w > 36 {
+			t.Errorf("Narrow line %d width %d exceeds 36: %s", i, w, l)
+		}
+	}
+
+	// 2. Long 5-ticket redemption message wrapping
+	longBanner := "\x1b[32;1m🎟️ 5 Tickets Redeemed! Granted 5 Upgrades: Hit Damage +2 (Lvl 4), Max Health +2 (Lvl 4), Crit Chance +1 (Lvl 2), Speed +1 (Lvl 2)\x1b[0m"
+	wrapped60 := thm.WrapStatusMessage(longBanner, 60)
+	lines60 := strings.Split(wrapped60, "\n")
+	if len(lines60) != 3 {
+		t.Fatalf("Expected 3 lines on 60-width terminal, got %d:\n%s", len(lines60), wrapped60)
+	}
+	for i, l := range lines60 {
+		w := renderer.VisibleLen(l)
+		if w > 56 {
+			t.Errorf("Line %d width %d exceeds 56: %s", i, w, l)
+		}
+	}
+}
+
+func TestFormatUpgradesMenuWidthAwareStatusNotification(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("RollTester")
+	p.AddTicket(5)
+
+	banner := thm.Success.Sprint("🎟️ Ticket Roll! Granted 2 Upgrade(s): Hit Damage +1 (Lvl 2), Max Health +1 (Lvl 2)")
+
+	// Format upgrades menu with the banner on 80-column terminal
+	frame := thm.FormatUpgradesMenu("v1.0.0", 80, banner, p.Snapshot())
+	lines := strings.Split(frame, "\n")
+
+	// Verify no line in the entire frame exceeds 80 columns visual width
+	for i, l := range lines {
+		w := renderer.VisibleLen(l)
+		if w > 80 {
+			t.Errorf("Frame line %d exceeds 80 columns (width %d): %s", i, w, l)
+		}
+	}
+
+	// Verify the status notification was rendered across 2 lines in the frame
+	foundHeader := false
+	foundDetails := false
+	for _, l := range lines {
+		if strings.Contains(l, "🎟️ Ticket Roll! Granted 2 Upgrade(s):") {
+			foundHeader = true
+		}
+		if strings.Contains(l, "Hit Damage +1 (Lvl 2), Max Health +1 (Lvl 2)") {
+			foundDetails = true
+		}
+	}
+	if !foundHeader || !foundDetails {
+		t.Errorf("Expected both header and details lines in upgrades menu frame, foundHeader=%v, foundDetails=%v", foundHeader, foundDetails)
+	}
+
+	// Frame without status banner has hint line
+	frameNoStatus := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
+	if !strings.Contains(frameNoStatus, "Enter 1-9 to buy upgrade, [R] to roll ticket") {
+		t.Errorf("Expected hint line in menu when statusMsg is empty")
+	}
+}
+
+func TestFormatTextCenterAutoWraps(t *testing.T) {
+	thm := NewTheme("pastel")
+	longText := thm.Error.Sprint("This is a very long error message that definitely exceeds forty terminal character columns")
+
+	centered := thm.formatTextCenter(longText, 40)
+	lines := strings.Split(centered, "\n")
+	if len(lines) < 2 {
+		t.Errorf("Expected formatTextCenter to wrap long line into multiple lines, got %d", len(lines))
+	}
+	for i, l := range lines {
+		if renderer.VisibleLen(l) != 40 {
+			t.Errorf("Expected centered wrapped line %d to have visual width 40, got %d", i, renderer.VisibleLen(l))
+		}
+	}
+}
+
+
 
 
 

@@ -109,7 +109,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth int, statusMsg string, 
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press any menu key to navigate"), termWidth))
 	}

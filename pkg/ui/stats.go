@@ -182,7 +182,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteByte('\n')
 	}
@@ -345,7 +345,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteByte('\n')
 	}

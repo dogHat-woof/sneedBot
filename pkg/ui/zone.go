@@ -129,7 +129,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
-		sb.WriteLine(t.formatTextCenter(statusMsg, termWidth))
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter a zone number to travel"), termWidth))
 	}

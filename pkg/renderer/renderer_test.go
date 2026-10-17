@@ -89,3 +89,33 @@ func TestClearScreen(t *testing.T) {
 		t.Errorf("ClearScreen output = %q, want %q", buf.String(), expected)
 	}
 }
+
+func TestShrinkingFrameClearsArtifacts(t *testing.T) {
+	var buf bytes.Buffer
+	r := NewCustomRenderer(&buf, func() (int, int) {
+		return 80, 24
+	})
+
+	// Frame 1: 5 lines (e.g. menu with multi-line notification)
+	frame1 := "Header\nStats\nMenu\nNotification Line 1\nNotification Line 2\n>>"
+	r.RenderFrame(frame1)
+
+	buf.Reset()
+
+	// Frame 2: 4 lines (notification expired, shorter menu)
+	frame2 := "Header\nStats\nMenu\nHint\n>>"
+	r.RenderFrame(frame2)
+
+	diffOutput := buf.String()
+
+	// Row 6 (formerly Notification Line 2) must be cleared with \033[2K
+	if !strings.Contains(diffOutput, "\033[6;1H\033[2K") {
+		t.Errorf("Expected diff output to clear leftover row 6 with \\033[6;1H\\033[2K, got: %q", diffOutput)
+	}
+
+	// Below frame content (row 6), \033[J should be emitted to clear down to bottom of screen
+	if !strings.Contains(diffOutput, "\033[6;1H\033[J") {
+		t.Errorf("Expected diff output to wipe screen below active frame with \\033[6;1H\\033[J, got: %q", diffOutput)
+	}
+}
+
