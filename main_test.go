@@ -54,12 +54,12 @@ func TestProcessInputString(t *testing.T) {
 			t.Errorf("Expected empty cleaned string on quit, got %q", cleaned)
 		}
 
-		cleaned, quit = nf.processInputString(":qa")
+		_, quit = nf.processInputString(":qa")
 		if !quit {
 			t.Errorf("Expected ':qa' to be quit command")
 		}
 
-		cleaned, quit = nf.processInputString("  QUIT  ")
+		_, quit = nf.processInputString("  QUIT  ")
 		if !quit {
 			t.Errorf("Expected 'QUIT' to be quit command")
 		}
@@ -237,7 +237,7 @@ func TestInstanceLockingPreventsConcurrentInstances(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to acquire instance lock for instance 1: %v", err)
 	}
-	defer lock1.Close()
+	defer func() { _ = lock1.Close() }()
 
 	// 2. Second instance starts in same directory
 	nf2, cleanup2 := startGame(false, "pastel")
@@ -247,12 +247,11 @@ func TestInstanceLockingPreventsConcurrentInstances(t *testing.T) {
 	// 3. Second instance tries to acquire instance lock -> must fail with LockError
 	lock2, err := nf2.Save.LockInstance()
 	if err == nil {
-		lock2.Close()
+		_ = lock2.Close()
 		t.Fatalf("Expected instance 2 to fail acquiring directory instance lock, but succeeded")
 	}
 
-	var lockErr *save.LockError
-	if !errors.As(err, &lockErr) {
+	if _, ok := errors.AsType[*save.LockError](err); !ok {
 		t.Errorf("Expected *save.LockError, got: %v", err)
 	}
 
@@ -281,7 +280,7 @@ func TestSlotLockingPreventsConcurrentPlaySameSlot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Instance 1 failed to lock slot 1: %v", err)
 	}
-	defer lock1.Close()
+	defer func() { _ = lock1.Close() }()
 
 	// Instance 2 attempts to lock slot 1 -> must fail
 	nf2, cleanup2 := startGame(false, "pastel")
@@ -290,7 +289,7 @@ func TestSlotLockingPreventsConcurrentPlaySameSlot(t *testing.T) {
 
 	lock2, err := nf2.Save.LockSlot(1)
 	if err == nil {
-		lock2.Close()
+		_ = lock2.Close()
 		t.Fatalf("Instance 2 should not be able to lock slot 1 while held by Instance 1")
 	}
 

@@ -777,7 +777,7 @@ func TestTicketRedemption(t *testing.T) {
 		t.Fatalf("Expected 5 results from batch, got %d", len(batch))
 	}
 	// Tickets 6, 7, 8, 9 should be normal, ticket 10 should be milestone
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		if batch[i].IsMilestone {
 			t.Errorf("Batch item %d should not be milestone", i)
 		}
@@ -809,7 +809,7 @@ func TestRollTicketUpgradeCountDistribution(t *testing.T) {
 	// Test standard roll distribution over 10,000 rolls
 	counts := make(map[int]int)
 	const trials = 10000
-	for i := 0; i < trials; i++ {
+	for range trials {
 		c := RollTicketUpgradeCount(false)
 		if c < 1 || c > 5 {
 			t.Fatalf("RollTicketUpgradeCount(false) returned out of bounds count %d", c)
@@ -827,13 +827,94 @@ func TestRollTicketUpgradeCountDistribution(t *testing.T) {
 	}
 
 	// Test milestone roll over 1,000 rolls
-	for i := 0; i < 1000; i++ {
+	for range 1000 {
 		c := RollTicketUpgradeCount(true)
 		if c < 3 || c > 5 {
 			t.Fatalf("RollTicketUpgradeCount(true) MUST be >= 3, got %d", c)
 		}
 	}
 }
+
+func TestPlayerRevivalStateAndPersistence(t *testing.T) {
+	p := NewPlayer("ReviveHero")
+	if p.IsReviving() {
+		t.Fatalf("New player should not be reviving")
+	}
+	if p.ReviveRemaining() != 0 {
+		t.Fatalf("New player should have 0 revive remaining")
+	}
+
+	// 1. Record player defeat
+	p.RecordPlayerDefeat()
+	if !p.IsReviving() {
+		t.Errorf("Expected IsReviving=true after RecordPlayerDefeat")
+	}
+	if p.Snapshot().HP != 0 {
+		t.Errorf("Expected HP=0 after RecordPlayerDefeat, got %d", p.Snapshot().HP)
+	}
+	if p.Snapshot().Meta.TotalTimesFallen != 1 {
+		t.Errorf("Expected TotalTimesFallen=1, got %d", p.Snapshot().Meta.TotalTimesFallen)
+	}
+	if p.ReviveRemaining() <= 0 || p.ReviveRemaining() > 60*time.Second {
+		t.Errorf("Expected ReviveRemaining ~60s, got %v", p.ReviveRemaining())
+	}
+
+	// 2. Set custom remaining time
+	p.SetReviveRemaining(25 * time.Second)
+	rem := p.ReviveRemaining()
+	if rem <= 24*time.Second || rem > 25*time.Second {
+		t.Errorf("Expected ReviveRemaining ~25s, got %v", rem)
+	}
+	snap := p.Snapshot()
+	if !snap.IsReviving {
+		t.Errorf("Expected snapshot IsReviving=true")
+	}
+	if snap.ReviveRemaining <= 0 {
+		t.Errorf("Expected snapshot ReviveRemaining > 0")
+	}
+
+	// 3. SaveData persistence
+	sd := p.SaveData()
+	if !sd.Stats.IsReviving {
+		t.Errorf("Expected SaveData Stats.IsReviving=true")
+	}
+	if sd.Stats.ReviveRemaining <= 0 {
+		t.Errorf("Expected SaveData Stats.ReviveRemaining > 0")
+	}
+
+	// 4. Reload from SaveData
+	p2 := NewPlayerFromSave(sd)
+	if !p2.IsReviving() {
+		t.Errorf("Expected reloaded player to be reviving")
+	}
+	if p2.ReviveRemaining() <= 0 {
+		t.Errorf("Expected reloaded player ReviveRemaining > 0, got %v", p2.ReviveRemaining())
+	}
+
+	// 5. Complete revival
+	p2.SetReviving(false, 0)
+	p2.ModifyHP(100)
+	if p2.IsReviving() {
+		t.Errorf("Expected IsReviving=false after reviving completed")
+	}
+	if p2.ReviveRemaining() != 0 {
+		t.Errorf("Expected ReviveRemaining=0 after reviving completed")
+	}
+
+	// 6. Legacy save file backwards-compatibility (HP=0, IsReviving=false)
+	legacySD := p.SaveData()
+	legacySD.Stats.HP = 0
+	legacySD.Stats.IsReviving = false
+	legacySD.Stats.ReviveRemaining = 0
+	legacyPlayer := NewPlayerFromSave(legacySD)
+	if !legacyPlayer.IsReviving() {
+		t.Errorf("Legacy save with HP=0 should automatically set IsReviving=true")
+	}
+	if legacyPlayer.ReviveRemaining() <= 0 {
+		t.Errorf("Legacy save should have default ReviveRemaining set, got %v", legacyPlayer.ReviveRemaining())
+	}
+}
+
 
 
 

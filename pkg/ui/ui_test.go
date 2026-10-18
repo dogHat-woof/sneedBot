@@ -595,7 +595,7 @@ func TestBestiaryFormattingFoxAndWhisperingGrasslands(t *testing.T) {
 
 	p := player.NewPlayer("BestiaryTester")
 	// Discover Fox with 5 defeats
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		p.RecordEnemyDefeat("fox")
 	}
 	snap := p.Snapshot()
@@ -639,7 +639,7 @@ func TestBestiaryFormattingFoxAndWhisperingGrasslands(t *testing.T) {
 		// Whispering Grasslands undiscovered text check:
 		// Make sure all parts of "Defeat in Whispering Grasslands to reveal!" are present across pages without exceeding width
 		foundUndiscoveredGrasslands := false
-		for page := 0; page < totalPages; page++ {
+		for page := range totalPages {
 			pFrame, _ := thm.FormatBestiaryMenu("v1.0.0", w, 60, page, "", snap, eCache)
 			pLines := strings.Split(pFrame, "\n")
 			for pLineIdx, pLine := range pLines {
@@ -782,8 +782,7 @@ func TestFormatPlayerStatsMenuHorizontalAlignmentAndNarrowDropdown(t *testing.T)
 
 	// 3. Wide terminal (100 cols): verify table is centered with leftIndent > 2 spaces
 	frame100, _ := thm.FormatPlayerStatsMenu("v1.0.0", 100, 40, 0, "", snap, nil)
-	lines100 := strings.Split(frame100, "\n")
-	for _, l := range lines100 {
+	for l := range strings.SplitSeq(frame100, "\n") {
 		clean := ansiPattern.ReplaceAllString(l, "")
 		if strings.Contains(clean, "Hero Name") && strings.Contains(clean, "dog") {
 			// Find leading spaces
@@ -1408,7 +1407,7 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 
 	// Redeem 4 tickets to test 4/5 bonus imminent message
 	p.AddTicket(1)
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		_, err := p.RedeemTicket()
 		if err != nil {
 			t.Fatalf("RedeemTicket failed: %v", err)

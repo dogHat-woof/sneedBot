@@ -428,3 +428,102 @@ func TestAutoHealerReviveCountdownReporting(t *testing.T) {
 	}
 }
 
+func TestResumeRevivalFromSaveWithoutCombat(t *testing.T) {
+	data, err := bootstrap.InitGameData()
+	if err != nil {
+		t.Fatalf("InitGameData failed: %v", err)
+	}
+
+	p := player.NewPlayer("ResumingHero")
+	saveData := p.SaveData()
+	saveData.Stats.HP = 0
+	saveData.Stats.MaxHP = 100
+	saveData.Stats.IsReviving = true
+	saveData.Stats.ReviveRemaining = 80 * time.Millisecond
+	resumingHero := player.NewPlayerFromSave(saveData)
+
+	mgr := NewManager(resumingHero, data, nil, 1)
+	mgr.ReviveIntervalOverride = 20 * time.Millisecond
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	mgr.StartAutoCombat(ctx)
+
+	var sawResumeMsg, sawRestored bool
+	deadline := time.After(1 * time.Second)
+
+	for !sawRestored {
+		select {
+		case <-deadline:
+			t.Fatalf("Timed out waiting for revive resume. sawResumeMsg=%v, sawRestored=%v",
+				sawResumeMsg, sawRestored)
+		case evt := <-mgr.LogChan:
+			if evt.Type == LogSystem {
+				if strings.Contains(evt.SystemMsg, "Resuming revival for ResumingHero") {
+					sawResumeMsg = true
+				}
+				if strings.Contains(evt.SystemMsg, "Auto-Healer restored ResumingHero") {
+					sawRestored = true
+				}
+			}
+		}
+	}
+
+	if !sawResumeMsg {
+		t.Errorf("Expected 'Resuming revival for ResumingHero' log notification")
+	}
+	if !sawRestored {
+		t.Errorf("Expected Auto-Healer restored notification")
+	}
+	if resumingHero.Snapshot().HP != 100 {
+		t.Errorf("Expected hero HP restored to 100, got %d", resumingHero.Snapshot().HP)
+	}
+	if resumingHero.Snapshot().Meta.TotalTimesFallen != 0 {
+		t.Errorf("Resuming revival must not increment TotalTimesFallen, got %d", resumingHero.Snapshot().Meta.TotalTimesFallen)
+	}
+}
+
+func TestQuitMidRevivalSavesRemainingTime(t *testing.T) {
+	data, err := bootstrap.InitGameData()
+	if err != nil {
+		t.Fatalf("InitGameData failed: %v", err)
+	}
+
+	p := player.NewPlayer("FaintingHero")
+	p.RecordPlayerDefeat()
+	p.SetReviveRemaining(500 * time.Millisecond)
+
+	mgr := NewManager(p, data, nil, 1)
+	mgr.ReviveIntervalOverride = 50 * time.Millisecond
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	// Cancel context after 100ms so revival is interrupted midway
+	time.AfterFunc(100*time.Millisecond, cancel)
+
+	success := mgr.RunRevivalSequence(ctx, true)
+	if success {
+		t.Errorf("Expected RunRevivalSequence to return false when cancelled")
+	}
+
+	if !p.IsReviving() {
+		t.Errorf("Player should remain in reviving state after quit")
+	}
+
+	left := p.ReviveRemaining()
+	if left >= 500*time.Millisecond || left <= 0 {
+		t.Errorf("Expected remaining revival time to be between 0 and 500ms, got %v", left)
+	}
+
+	// Verify SaveData captures accurate remaining time
+	sd := p.SaveData()
+	if !sd.Stats.IsReviving {
+		t.Errorf("SaveData.Stats.IsReviving should be true")
+	}
+	if sd.Stats.ReviveRemaining >= 500*time.Millisecond || sd.Stats.ReviveRemaining <= 0 {
+		t.Errorf("SaveData.Stats.ReviveRemaining should be between 0 and 500ms, got %v", sd.Stats.ReviveRemaining)
+	}
+}
+
+

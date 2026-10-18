@@ -114,7 +114,7 @@ func CheckFileLocked(targetPath string) (bool, int) {
 		// If sharing violation or permission error, file is held
 		return true, readLockPID(targetPath)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	if isFileLocked(f) {
 		return true, readLockPID(targetPath)

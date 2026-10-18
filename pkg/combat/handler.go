@@ -35,20 +35,16 @@ func IsMiss(chance float64) bool {
 	return rand.Float64() > chance
 }
 
-func CalcDamage(max int64, floorPct float64) int64 {
-	if max <= 0 {
+func CalcDamage(maxVal int64, floorPct float64) int64 {
+	if maxVal <= 0 {
 		return 0
 	}
-	if floorPct < 0 {
-		floorPct = 0
-	} else if floorPct > 1 {
-		floorPct = 1
+	floorPct = min(1.0, max(0.0, floorPct))
+	minVal := int64(math.Floor(float64(maxVal) * floorPct))
+	if minVal >= maxVal {
+		return maxVal
 	}
-	min := int64(math.Floor(float64(max) * floorPct))
-	if min >= max {
-		return max
-	}
-	return rand.N(max-min+1) + min
+	return rand.N(maxVal-minVal+1) + minVal
 }
 
 // ActionHandler modifies the HitContext in a chainable step

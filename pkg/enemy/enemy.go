@@ -68,11 +68,9 @@ func (ei *Instance) ModifyHP(delta int64) int64 {
 	ei.mu.Lock()
 	defer ei.mu.Unlock()
 	ei.CurrentHP += delta
-	if ei.CurrentHP < 0 {
-		ei.CurrentHP = 0
-	}
-	if ei.MaxHP > 0 && ei.CurrentHP > ei.MaxHP {
-		ei.CurrentHP = ei.MaxHP
+	ei.CurrentHP = max(0, ei.CurrentHP)
+	if ei.MaxHP > 0 {
+		ei.CurrentHP = min(ei.MaxHP, ei.CurrentHP)
 	}
 	return ei.CurrentHP
 }

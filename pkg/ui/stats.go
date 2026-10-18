@@ -109,11 +109,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		totalPages = (len(entries) + itemsPerPage - 1) / itemsPerPage
 	}
 
-	if page < 0 {
-		page = 0
-	} else if page >= totalPages {
-		page = totalPages - 1
-	}
+	page = max(0, min(page, totalPages-1))
 
 	startIndex := page * itemsPerPage
 	endIndex := min(len(entries), startIndex+itemsPerPage)
@@ -401,11 +397,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		totalPages = (len(rows) + itemsPerPage - 1) / itemsPerPage
 	}
 
-	if page < 0 {
-		page = 0
-	} else if page >= totalPages {
-		page = totalPages - 1
-	}
+	page = max(0, min(page, totalPages-1))
 
 	startIndex := page * itemsPerPage
 	endIndex := min(len(rows), startIndex+itemsPerPage)
@@ -496,8 +488,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 			sb.WriteLine(leftIndent + r.line1)
 			if renderer.VisibleLen(r.line2) > termWidth-leftPaddingLen-2 && termWidth > 20 {
 				wrapped := t.WrapStatusMessage(strings.TrimSpace(r.line2), termWidth-leftPaddingLen-2)
-				lines := strings.Split(wrapped, "\n")
-				for _, wl := range lines {
+				for wl := range strings.SplitSeq(wrapped, "\n") {
 					sb.WriteLine(leftIndent + "      " + wl)
 				}
 			} else {

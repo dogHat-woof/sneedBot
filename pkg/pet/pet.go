@@ -13,9 +13,7 @@ const MaxPetLevel int64 = 99
 
 // RequiredPetXP returns the XP required for a pet to advance from level to level+1.
 func RequiredPetXP(level int64) float64 {
-	if level < 1 {
-		level = 1
-	}
+	level = max(1, level)
 	return float64(level) * 150.0
 }
 
@@ -41,9 +39,7 @@ type Pet struct {
 
 // EffectiveHit calculates the pet's current attack power based on its level.
 func (p *Pet) EffectiveHit(level int64) int64 {
-	if level < 1 {
-		level = 1
-	}
+	level = max(1, level)
 	return p.BaseHit + (level-1)*p.HitPerLevel
 }
 
@@ -109,13 +105,7 @@ type Snapshot struct {
 
 // Snapshot creates a point-in-time Snapshot from the Pet template and user Progress.
 func (p *Pet) Snapshot(prog Progress) Snapshot {
-	lvl := prog.Level
-	if lvl < 1 {
-		lvl = 1
-	}
-	if lvl > MaxPetLevel {
-		lvl = MaxPetLevel
-	}
+	lvl := min(MaxPetLevel, max(1, prog.Level))
 
 	return Snapshot{
 		ID:             p.ID,

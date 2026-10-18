@@ -67,10 +67,7 @@ func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
 
 	maxArtWidth := 0
 	for _, line := range cleanLines {
-		currentLen := runewidth.StringWidth(line)
-		if currentLen > maxArtWidth {
-			maxArtWidth = currentLen
-		}
+		maxArtWidth = max(maxArtWidth, runewidth.StringWidth(line))
 	}
 
 	leftPaddingLen := (menuWidth - maxArtWidth) / 2
@@ -190,7 +187,7 @@ func wrapCleanText(text string, maxWidth int) []string {
 		bestComma := -1
 		curWidth := 0
 		runes := []rune(text)
-		for i := 0; i < len(runes)-1; i++ {
+		for i := range len(runes) - 1 {
 			curWidth += runewidth.RuneWidth(runes[i])
 			if runes[i] == ',' && runes[i+1] == ' ' {
 				if curWidth <= maxWidth {
@@ -214,7 +211,7 @@ func wrapCleanText(text string, maxWidth int) []string {
 	bestSpace := -1
 	curWidth := 0
 	runes := []rune(text)
-	for i := 0; i < len(runes); i++ {
+	for i := range runes {
 		curWidth += runewidth.RuneWidth(runes[i])
 		if runes[i] == ' ' {
 			if curWidth <= maxWidth {
@@ -236,7 +233,7 @@ func wrapCleanText(text string, maxWidth int) []string {
 	// Strategy 4: Hard break at maxWidth
 	curWidth = 0
 	breakIdx := len(runes)
-	for i := 0; i < len(runes); i++ {
+	for i := range runes {
 		w := runewidth.RuneWidth(runes[i])
 		if curWidth+w > maxWidth && i > 0 {
 			breakIdx = i
@@ -347,9 +344,7 @@ func (t *Theme) WrapStatusMessage(msg string, termWidth int) string {
 	if maxWidth < 20 {
 		maxWidth = termWidth
 	}
-	if maxWidth < 10 {
-		maxWidth = 10
-	}
+	maxWidth = max(10, maxWidth)
 
 	if strings.Contains(msg, "\n") {
 		lines := strings.Split(msg, "\n")

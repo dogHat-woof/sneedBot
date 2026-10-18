@@ -157,24 +157,15 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	s.Player.AddXP(playerXP)
 
 	if eSnap.Iron > 0 {
-		iron := int64(math.Round(float64(eSnap.Iron) * (1.0 + zoneBonus)))
-		if iron < eSnap.Iron {
-			iron = eSnap.Iron
-		}
+		iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*(1.0+zoneBonus))))
 		s.Player.AddIron(iron)
 	}
 	if eSnap.Silver > 0 {
-		silver := int64(math.Round(float64(eSnap.Silver) * (1.0 + zoneBonus)))
-		if silver < eSnap.Silver {
-			silver = eSnap.Silver
-		}
+		silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*(1.0+zoneBonus))))
 		s.Player.AddSilver(silver)
 	}
 	if eSnap.Gold > 0 {
-		gold := int64(math.Round(float64(eSnap.Gold) * (1.0 + zoneBonus)))
-		if gold < eSnap.Gold {
-			gold = eSnap.Gold
-		}
+		gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*(1.0+zoneBonus))))
 		s.Player.AddGold(gold)
 	}
 	if eSnap.Ticket > 0 {

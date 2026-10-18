@@ -34,10 +34,12 @@ type CombatStats struct {
 	CritDamage  float64       `json:"crit_damage"`
 	Lifesteal     float64       `json:"lifesteal"`
 	DoubleHit     float64       `json:"double_hit"`
-	ReviveDelay   time.Duration `json:"revive_delay"`
-	RegenInterval time.Duration `json:"regen_interval"`
-	RegenRate     float64       `json:"regen_rate"`
-	Interval      time.Duration `json:"interval"`
+	ReviveDelay     time.Duration `json:"revive_delay"`
+	RegenInterval   time.Duration `json:"regen_interval"`
+	RegenRate       float64       `json:"regen_rate"`
+	Interval        time.Duration `json:"interval"`
+	IsReviving      bool          `json:"is_reviving,omitempty"`
+	ReviveRemaining time.Duration `json:"revive_remaining,omitempty"`
 }
 
 // Resources holds dynamic currencies owned by the player
@@ -186,9 +188,7 @@ type UpgradeCost struct {
 
 // CalculateUpgradeCost determines the tiered resource cost for purchasing the next level (0-98).
 func CalculateUpgradeCost(level int) UpgradeCost {
-	if level < 0 {
-		level = 0
-	}
+	level = max(0, level)
 	if level >= MaxUpgradeLevel {
 		return UpgradeCost{}
 	}
@@ -349,6 +349,7 @@ type Player struct {
 	equippedPet  string
 	pets         map[string]pet.Progress
 	petCache     *pet.Cache
+	reviveEnd    time.Time
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -437,6 +438,21 @@ func NewPlayerFromSave(data SaveData) *Player {
 	if stats.RegenRate <= 0 || (stats.RegenRate == 0.02 && data.Upgrades.AutoHealer == 0) {
 		stats.RegenRate = 0.01
 	}
+
+	if stats.HP <= 0 || stats.IsReviving {
+		stats.HP = 0
+		stats.IsReviving = true
+		if stats.ReviveRemaining <= 0 {
+			stats.ReviveRemaining = stats.ReviveDelay
+		}
+		if stats.ReviveRemaining <= 0 {
+			stats.ReviveRemaining = 60 * time.Second
+		}
+	} else {
+		stats.IsReviving = false
+		stats.ReviveRemaining = 0
+	}
+
 	base := data.Base
 	if base.CurrentZone == zone.Unknown {
 		base.CurrentZone = zone.ProsperingGrounds
@@ -490,7 +506,7 @@ func NewPlayerFromSave(data SaveData) *Player {
 		equipped = "trusty_mouse"
 	}
 
-	return &Player{
+	p := &Player{
 		base:         base,
 		stats:        stats,
 		resources:    data.Resources,
@@ -504,6 +520,10 @@ func NewPlayerFromSave(data SaveData) *Player {
 		equippedPet:  equipped,
 		pets:         pets,
 	}
+	if stats.IsReviving && stats.ReviveRemaining > 0 {
+		p.reviveEnd = time.Now().Add(stats.ReviveRemaining)
+	}
+	return p
 }
 
 // --- Thread-Safe Methods ---
@@ -538,6 +558,9 @@ func (p *Player) Snapshot() Snapshot {
 	stats := p.stats
 	stats.XP = max(0, stats.XP)
 	stats.HP = max(0, stats.HP)
+	if stats.IsReviving && !p.reviveEnd.IsZero() {
+		stats.ReviveRemaining = max(0, time.Until(p.reviveEnd))
+	}
 
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
@@ -613,9 +636,14 @@ func (p *Player) SaveData() SaveData {
 		petsCopy = maps.Clone(p.pets)
 	}
 
+	stats := p.stats
+	if stats.IsReviving && !p.reviveEnd.IsZero() {
+		stats.ReviveRemaining = max(0, time.Until(p.reviveEnd))
+	}
+
 	return SaveData{
 		Base:         p.base,
-		Stats:        p.stats,
+		Stats:        stats,
 		Resources:    p.resources,
 		Upgrades:     p.upgrades,
 		Metadata:     p.metadata,
@@ -677,12 +705,7 @@ func (p *Player) ModifyHP(delta int64) int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	p.stats.HP += delta
-	if p.stats.HP > p.stats.MaxHP {
-		p.stats.HP = p.stats.MaxHP
-	} else if p.stats.HP < 0 {
-		p.stats.HP = 0
-	}
+	p.stats.HP = max(0, min(p.stats.MaxHP, p.stats.HP+delta))
 	return p.stats.HP
 }
 
@@ -699,13 +722,85 @@ func (p *Player) RecordEnemyDefeat(enemyID string) {
 	p.meta.EnemyDefeats[enemyID]++
 }
 
-// RecordPlayerDefeat safely increments the player's total deaths
+// RecordPlayerDefeat safely increments the player's total deaths and enters revival state
 func (p *Player) RecordPlayerDefeat() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	p.meta.TotalTimesFallen++
 	p.session.PlayerDefeats++
+	p.stats.HP = 0
+	p.stats.IsReviving = true
+	delay := p.stats.ReviveDelay
+	if delay <= 0 {
+		delay = 60 * time.Second
+	}
+	p.stats.ReviveRemaining = delay
+	p.reviveEnd = time.Now().Add(delay)
+}
+
+// IsReviving reports whether the player is currently fainted and awaiting revival.
+func (p *Player) IsReviving() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.stats.IsReviving || p.stats.HP <= 0
+}
+
+// ReviveRemaining returns the remaining duration before revival completes.
+func (p *Player) ReviveRemaining() time.Duration {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if !p.stats.IsReviving && p.stats.HP > 0 {
+		return 0
+	}
+	if !p.reviveEnd.IsZero() {
+		return max(0, time.Until(p.reviveEnd))
+	}
+	if p.stats.ReviveRemaining > 0 {
+		return p.stats.ReviveRemaining
+	}
+	if p.stats.ReviveDelay > 0 {
+		return p.stats.ReviveDelay
+	}
+	return 60 * time.Second
+}
+
+// SetReviving updates the player's revival state and remaining duration.
+func (p *Player) SetReviving(reviving bool, remaining time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stats.IsReviving = reviving
+	if reviving {
+		if remaining <= 0 {
+			if p.stats.ReviveDelay > 0 {
+				remaining = p.stats.ReviveDelay
+			} else {
+				remaining = 60 * time.Second
+			}
+		}
+		p.stats.ReviveRemaining = remaining
+		p.reviveEnd = time.Now().Add(remaining)
+		p.stats.HP = 0
+	} else {
+		p.stats.ReviveRemaining = 0
+		p.reviveEnd = time.Time{}
+	}
+}
+
+// SetReviveRemaining updates just the remaining revival duration without changing reviving state.
+func (p *Player) SetReviveRemaining(remaining time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	remaining = max(0, remaining)
+	p.stats.ReviveRemaining = remaining
+	if remaining > 0 {
+		p.stats.IsReviving = true
+		p.reviveEnd = time.Now().Add(remaining)
+		p.stats.HP = 0
+	} else {
+		p.stats.IsReviving = false
+		p.reviveEnd = time.Time{}
+	}
 }
 
 // AddIron safely increments iron currency and tracks lifetime iron gained
@@ -1142,28 +1237,19 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 
 	case UpgradeHitChance:
 		p.upgrades.HitChance++
-		p.stats.Chance += 0.0025
-		if p.stats.Chance > 0.9975 {
-			p.stats.Chance = 0.9975
-		}
+		p.stats.Chance = min(0.9975, p.stats.Chance+0.0025)
 		p.stats.Chance = math.Round(p.stats.Chance*10000) / 10000
 		return true, fmt.Sprintf("Hit Chance upgraded to Level %d! (%.1f%%)", p.upgrades.HitChance, p.stats.Chance*100)
 
 	case UpgradeSpeed:
 		p.upgrades.Speed++
 		const minInterval = 50 * time.Millisecond
-		p.stats.Interval -= 50 * time.Millisecond
-		if p.stats.Interval < minInterval {
-			p.stats.Interval = minInterval
-		}
+		p.stats.Interval = max(minInterval, p.stats.Interval-50*time.Millisecond)
 		return true, fmt.Sprintf("Attack Speed upgraded to Level %d! (%v interval)", p.upgrades.Speed, p.stats.Interval)
 
 	case UpgradeCritChance:
 		p.upgrades.CritChance++
-		p.stats.CritChance += 0.005
-		if p.stats.CritChance > 1.0 {
-			p.stats.CritChance = 1.0
-		}
+		p.stats.CritChance = min(1.0, p.stats.CritChance+0.005)
 		p.stats.CritChance = math.Round(p.stats.CritChance*10000) / 10000
 		return true, fmt.Sprintf("Crit Chance upgraded to Level %d! (%.1f%%)", p.upgrades.CritChance, p.stats.CritChance*100)
 
@@ -1176,33 +1262,21 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 	case UpgradeAutoHealer:
 		p.upgrades.AutoHealer++
 		const minInterval = 10 * time.Second
-		p.stats.ReviveDelay -= 500 * time.Millisecond
-		if p.stats.ReviveDelay < minInterval {
-			p.stats.ReviveDelay = minInterval
-		}
-		p.stats.RegenInterval -= 500 * time.Millisecond
-		if p.stats.RegenInterval < minInterval {
-			p.stats.RegenInterval = minInterval
-		}
+		p.stats.ReviveDelay = max(minInterval, p.stats.ReviveDelay-500*time.Millisecond)
+		p.stats.RegenInterval = max(minInterval, p.stats.RegenInterval-500*time.Millisecond)
 		p.stats.RegenRate += 0.001
 		p.stats.RegenRate = math.Round(p.stats.RegenRate*10000) / 10000
 		return true, fmt.Sprintf("Auto-Healer upgraded to Level %d! (%v interval, %.1f%% heal)", p.upgrades.AutoHealer, p.stats.ReviveDelay, p.stats.RegenRate*100)
 
 	case UpgradeLifesteal:
 		p.upgrades.Lifesteal++
-		p.stats.Lifesteal += 0.01
-		if p.stats.Lifesteal > 1.0 {
-			p.stats.Lifesteal = 1.0
-		}
+		p.stats.Lifesteal = min(1.0, p.stats.Lifesteal+0.01)
 		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
 		return true, fmt.Sprintf("Lifesteal upgraded to Level %d! (%.1f%%)", p.upgrades.Lifesteal, p.stats.Lifesteal*100)
 
 	case UpgradeDoubleHit:
 		p.upgrades.DoubleHit++
-		p.stats.DoubleHit = math.Round((float64(p.upgrades.DoubleHit)*0.15/float64(MaxUpgradeLevel))*10000) / 10000
-		if p.stats.DoubleHit > 0.15 {
-			p.stats.DoubleHit = 0.15
-		}
+		p.stats.DoubleHit = min(0.15, math.Round((float64(p.upgrades.DoubleHit)*0.15/float64(MaxUpgradeLevel))*10000)/10000)
 		return true, fmt.Sprintf("Double Hit upgraded to Level %d! (%.1f%%)", p.upgrades.DoubleHit, p.stats.DoubleHit*100)
 
 	default:
@@ -1320,7 +1394,7 @@ func (p *Player) RedeemTicket() (TicketRollResult, error) {
 	numUpgrades := RollTicketUpgradeCount(isMilestone)
 
 	var gains []UpgradeGain
-	for i := 0; i < numUpgrades; i++ {
+	for range numUpgrades {
 		available = p.getAvailableUpgradesLocked()
 		if len(available) == 0 {
 			break
@@ -1370,7 +1444,7 @@ func (p *Player) RedeemTickets(count int) ([]TicketRollResult, error) {
 	p.mu.Unlock()
 
 	var results []TicketRollResult
-	for i := 0; i < count; i++ {
+	for range count {
 		res, err := p.RedeemTicket()
 		if err != nil {
 			return results, err

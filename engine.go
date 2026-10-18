@@ -158,8 +158,7 @@ func main() {
 	if !*multiInstanceFlag {
 		instLock, err := nf.Save.LockInstance()
 		if err != nil {
-			var lockErr *save.LockError
-			if errors.As(err, &lockErr) {
+			if lockErr, ok := errors.AsType[*save.LockError](err); ok {
 				fmt.Fprintf(os.Stderr, "\n[ERROR] sneedBot is already running in this directory (PID %d).\n"+
 					"Running multiple instances simultaneously can cause save data conflicts and corruption.\n\n"+
 					"Options:\n"+
@@ -170,7 +169,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Warning: failed acquiring instance lock: %v\n", err)
 		}
 		if instLock != nil {
-			defer instLock.Close()
+			defer func() { _ = instLock.Close() }()
 			nf.instanceLock = instLock
 		}
 	}

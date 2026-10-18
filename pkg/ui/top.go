@@ -5,7 +5,6 @@ package ui
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -27,22 +26,15 @@ func (t *Theme) FormatCovertTopMenu(
 	recentLogs []game.LogEvent,
 	activeEnemy *enemy.Snapshot,
 ) string {
-	if termWidth < 40 {
-		termWidth = 40
-	}
-	if termHeight < 10 {
-		termHeight = 10
-	}
+	termWidth = max(40, termWidth)
+	termHeight = max(10, termHeight)
 
 	sess := pSnap.Session
 	startTime := sess.StartTime
 	if startTime.IsZero() {
 		startTime = time.Now()
 	}
-	uptime := time.Since(startTime)
-	if uptime < 0 {
-		uptime = 0
-	}
+	uptime := max(0, time.Since(startTime))
 	upSecs := int(uptime.Seconds())
 	upHours := upSecs / 3600
 	upMins := (upSecs % 3600) / 60
@@ -67,8 +59,8 @@ func (t *Theme) FormatCovertTopMenu(
 	sb.WriteLine(truncateToWidth(line1, termWidth))
 
 	// Line 2: Load Avg & CPU usage
-	uptimeMin := math.Max(0.016, uptime.Minutes())
-	uptimeSec := math.Max(1.0, uptime.Seconds())
+	uptimeMin := max(0.016, uptime.Minutes())
+	uptimeSec := max(1.0, uptime.Seconds())
 	load1 := float64(sess.EnemyDefeats) / uptimeMin
 	load2 := sess.XPGained / uptimeSec
 	load3 := float64(sess.IronGained+sess.SilverGained+sess.GoldGained) / uptimeMin
@@ -77,9 +69,9 @@ func (t *Theme) FormatCovertTopMenu(
 	if pSnap.Interval > 0 {
 		atkPerSec = 1.0 / pSnap.Interval.Seconds()
 	}
-	userCPU := math.Min(95.0, math.Max(2.5, atkPerSec*12.0))
+	userCPU := min(95.0, max(2.5, atkPerSec*12.0))
 	sysCPU := 2.5
-	idleCPU := math.Max(0.0, 100.0-userCPU-sysCPU)
+	idleCPU := max(0.0, 100.0-userCPU-sysCPU)
 	line2 := fmt.Sprintf("Load Avg: %.2f, %.2f, %.2f  CPU usage: %.1f%% user, %.1f%% sys, %.1f%% idle", load1, load2, load3, userCPU, sysCPU, idleCPU)
 	sb.WriteLine(truncateToWidth(line2, termWidth))
 
@@ -115,10 +107,7 @@ func (t *Theme) FormatCovertTopMenu(
 	sb.WriteLine("\033[7m" + colHdr + "\033[0m")
 
 	// Process Rows: Available height
-	availableRows := termHeight - 8
-	if availableRows < 2 {
-		availableRows = 2
-	}
+	availableRows := max(2, termHeight-8)
 
 	// Row 1: Player
 	playDuration := pSnap.Metadata.TimePlayed
@@ -182,7 +171,7 @@ func (t *Theme) FormatCovertTopMenu(
 					} else {
 						cpu = 3.2
 					}
-					mem = math.Min(99.9, math.Max(0.1, float64(ce.HitData.TargetHP)/float64(max(1, pSnap.MaxHP))*100.0))
+					mem = min(99.9, max(0.1, float64(ce.HitData.TargetHP)/float64(max(1, pSnap.MaxHP))*100.0))
 				} else {
 					cpu = 3.0
 				}

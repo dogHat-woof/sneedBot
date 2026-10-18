@@ -300,8 +300,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				// 1. Acquire exclusive lock on this slot
 				lock, err := nf.Save.LockSlot(idInput)
 				if err != nil {
-					var lockErr *save.LockError
-					if errors.As(err, &lockErr) {
+					if lockErr, ok := errors.AsType[*save.LockError](err); ok {
 						status.Set(nf.Theme.Error.Sprintf("Slot %d is currently active in another instance (PID %d)! Cannot load.", idInput, lockErr.PID))
 					} else {
 						status.Set(nf.Theme.Error.Sprintf("Failed to lock slot %d: %v", idInput, err))
@@ -409,8 +408,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			// 1. Acquire lock on pendingSlot
 			lock, err := nf.Save.LockSlot(pendingSlot)
 			if err != nil {
-				var lockErr *save.LockError
-				if errors.As(err, &lockErr) {
+				if lockErr, ok := errors.AsType[*save.LockError](err); ok {
 					status.Set(nf.Theme.Error.Sprintf("Slot %d was claimed by another instance (PID %d)!", pendingSlot, lockErr.PID))
 				} else {
 					status.Set(nf.Theme.Error.Sprintf("Failed to lock slot %d: %v", pendingSlot, err))
@@ -599,10 +597,6 @@ func (nf *Sneed) runGameSession() {
 	}
 }
 
-// renderGameHome provides backward compatibility by launching the flat game session.
-func (nf *Sneed) renderGameHome() {
-	nf.runGameSession()
-}
 
 // =====================================================================
 // GAME START
@@ -1142,10 +1136,7 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 
 		// Calculate available rows for log events
 		// Header takes 8 lines, Player + Enemy take 2 lines = 10 lines
-		availableLogRows := termHeight - 10
-		if availableLogRows < 2 {
-			availableLogRows = 2
-		}
+		availableLogRows := max(2, termHeight-10)
 
 		recentLogs := nf.Manager.RecentLogs(availableLogRows)
 

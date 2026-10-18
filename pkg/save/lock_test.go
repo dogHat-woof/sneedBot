@@ -24,7 +24,7 @@ func TestAcquireAndReleaseSlotLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to acquire lock on slot 1: %v", err)
 	}
-	defer lock1.Close()
+	defer func() { _ = lock1.Close() }()
 
 	if lock1.PID() != os.Getpid() {
 		t.Errorf("Expected lock PID %d, got %d", os.Getpid(), lock1.PID())
@@ -33,12 +33,12 @@ func TestAcquireAndReleaseSlotLock(t *testing.T) {
 	// 2. Second attempt from same/different handle should fail with ErrAlreadyLocked
 	lock1Dup, err := mgr.LockSlot(1)
 	if err == nil {
-		lock1Dup.Close()
+		_ = lock1Dup.Close()
 		t.Fatalf("Expected second lock on slot 1 to fail, but it succeeded")
 	}
 
-	var lockErr *LockError
-	if !errors.As(err, &lockErr) {
+	lockErr, ok := errors.AsType[*LockError](err)
+	if !ok {
 		t.Errorf("Expected error to be *LockError, got %T: %v", err, err)
 	}
 	if !errors.Is(err, ErrAlreadyLocked) {
@@ -53,7 +53,7 @@ func TestAcquireAndReleaseSlotLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expected slot 2 to be lockable independently: %v", err)
 	}
-	defer lock2.Close()
+	defer func() { _ = lock2.Close() }()
 
 	// 4. Close lock on slot 1, should now be unlocked
 	if err := lock1.Close(); err != nil {
@@ -82,17 +82,16 @@ func TestInstanceLock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to acquire instance lock: %v", err)
 	}
-	defer instLock.Close()
+	defer func() { _ = instLock.Close() }()
 
 	// 2. Second instance attempting to lock same directory fails
 	instLock2, err := mgr.LockInstance()
 	if err == nil {
-		instLock2.Close()
+		_ = instLock2.Close()
 		t.Fatalf("Expected second instance lock to fail, but it succeeded")
 	}
 
-	var lockErr *LockError
-	if !errors.As(err, &lockErr) {
+	if _, ok := errors.AsType[*LockError](err); !ok {
 		t.Errorf("Expected *LockError, got: %v", err)
 	}
 
@@ -130,7 +129,7 @@ func TestStaleLockFileOverwriting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expected to acquire lock over stale file: %v", err)
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 
 	if lock.PID() != os.Getpid() {
 		t.Errorf("Expected current PID %d, got %d", os.Getpid(), lock.PID())

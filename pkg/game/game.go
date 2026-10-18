@@ -235,7 +235,14 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			default:
 			}
 
-			// 1. Check current player zone and handle zone transition announcements
+			// 1. If player is fainted / currently reviving upon startup, resume revival!
+			if m.Player.IsReviving() || m.Player.Snapshot().HP <= 0 {
+				if !m.RunRevivalSequence(ctx, true) {
+					return
+				}
+			}
+
+			// 2. Check current player zone and handle zone transition announcements
 			currentZone := m.Player.CurrentZone()
 			if lastZone != zone.Unknown && currentZone != lastZone {
 				info, _ := zone.GetZoneInfo(currentZone)
@@ -243,7 +250,7 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			}
 			lastZone = currentZone
 
-			// 2. Select enemy pool for current zone
+			// 3. Select enemy pool for current zone
 			pool := m.Data.Enemies.GetByZone(currentZone)
 			if len(pool) == 0 {
 				// Fallback to all enemies if zone pool is empty
@@ -278,63 +285,11 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			}
 			m.SetActiveEnemy(nil)
 
-			// Post-combat logic...
-			pSnap := m.Player.Snapshot()
-			if pSnap.HP <= 0 {
-				reviveDelay := pSnap.ReviveDelay
-				if reviveDelay <= 0 {
-					reviveDelay = 60 * time.Second
-				}
-				m.PushLog(LogEvent{
-					Type:      LogSystem,
-					SystemMsg: fmt.Sprintf("%s was defeated! Awaiting Auto-Healer (%v)...", pSnap.Name, reviveDelay.Round(100*time.Millisecond)),
-				})
-
-				select {
-				case <-ctx.Done():
-					m.SetActiveEnemy(nil)
-					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
+			// 4. Post-combat check: if player fell in battle, run revival sequence for fresh defeat!
+			if m.Player.Snapshot().HP <= 0 || m.Player.IsReviving() {
+				if !m.RunRevivalSequence(ctx, false) {
 					return
-				default:
 				}
-
-				reportInterval := 5 * time.Second
-				if m.ReviveIntervalOverride > 0 {
-					reportInterval = m.ReviveIntervalOverride
-				}
-
-				reviveTimer := time.NewTimer(reviveDelay)
-				ticker := time.NewTicker(reportInterval)
-				reviveEnd := time.Now().Add(reviveDelay)
-
-			reviveWait:
-				for {
-					select {
-					case <-ctx.Done():
-						ticker.Stop()
-						reviveTimer.Stop()
-						m.SetActiveEnemy(nil)
-						m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
-						return
-					case <-ticker.C:
-						remaining := time.Until(reviveEnd).Round(time.Second)
-						if remaining <= 0 && m.ReviveIntervalOverride > 0 {
-							remaining = time.Until(reviveEnd).Round(time.Millisecond)
-						}
-						if remaining > 0 {
-							m.PushLog(LogEvent{
-								Type:      LogSystem,
-								SystemMsg: fmt.Sprintf("Auto-Healer: %v remaining before revive...", remaining),
-							})
-						}
-					case <-reviveTimer.C:
-						ticker.Stop()
-						break reviveWait
-					}
-				}
-
-				m.Player.ModifyHP(pSnap.MaxHP)
-				m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Auto-Healer restored %s to full HP.", pSnap.Name)})
 			}
 
 			// Brief pause before next encounter that responds instantly to cancellation
@@ -348,6 +303,94 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			}
 		}
 	})
+}
+
+// RunRevivalSequence executes the Auto-Healer revival countdown, safely tracking and persisting
+// remaining time, and restoring the player to full HP upon completion.
+// Returns true if revival completed successfully, or false if interrupted by context cancellation.
+func (m *Manager) RunRevivalSequence(ctx context.Context, isResuming bool) bool {
+	m.SetActiveEnemy(nil)
+
+	pSnap := m.Player.Snapshot()
+	remaining := m.Player.ReviveRemaining()
+	if remaining <= 0 {
+		remaining = pSnap.ReviveDelay
+		if remaining <= 0 {
+			remaining = 60 * time.Second
+		}
+	}
+
+	m.Player.SetReviving(true, remaining)
+
+	if isResuming {
+		remDisplay := remaining.Round(time.Second)
+		if remDisplay <= 0 && m.ReviveIntervalOverride > 0 {
+			remDisplay = remaining.Round(time.Millisecond)
+		}
+		m.PushLog(LogEvent{
+			Type:      LogSystem,
+			SystemMsg: fmt.Sprintf("Resuming revival for %s (%v remaining)...", pSnap.Name, remDisplay),
+		})
+	} else {
+		m.PushLog(LogEvent{
+			Type:      LogSystem,
+			SystemMsg: fmt.Sprintf("%s was defeated! Awaiting Auto-Healer (%v)...", pSnap.Name, remaining.Round(100*time.Millisecond)),
+		})
+	}
+
+	select {
+	case <-ctx.Done():
+		m.SetActiveEnemy(nil)
+		m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
+		return false
+	default:
+	}
+
+	reportInterval := 5 * time.Second
+	if m.ReviveIntervalOverride > 0 {
+		reportInterval = m.ReviveIntervalOverride
+	}
+
+	reviveTimer := time.NewTimer(remaining)
+	defer reviveTimer.Stop()
+
+	ticker := time.NewTicker(reportInterval)
+	defer ticker.Stop()
+
+	reviveEnd := time.Now().Add(remaining)
+
+	for {
+		select {
+		case <-ctx.Done():
+			left := max(0, time.Until(reviveEnd))
+			m.Player.SetReviveRemaining(left)
+			m.SetActiveEnemy(nil)
+			m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Auto-combat stopped."})
+			return false
+
+		case <-ticker.C:
+			left := max(0, time.Until(reviveEnd))
+			m.Player.SetReviveRemaining(left)
+
+			remainingDisplay := left.Round(time.Second)
+			if remainingDisplay <= 0 && m.ReviveIntervalOverride > 0 {
+				remainingDisplay = left.Round(time.Millisecond)
+			}
+			if remainingDisplay > 0 {
+				m.PushLog(LogEvent{
+					Type:      LogSystem,
+					SystemMsg: fmt.Sprintf("Auto-Healer: %v remaining before revive...", remainingDisplay),
+				})
+			}
+
+		case <-reviveTimer.C:
+			m.Player.SetReviving(false, 0)
+			curSnap := m.Player.Snapshot()
+			m.Player.ModifyHP(curSnap.MaxHP)
+			m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Auto-Healer restored %s to full HP.", curSnap.Name)})
+			return true
+		}
+	}
 }
 
 // StartPassiveRegen runs the auto-healer periodic recovery cycle in the background.
@@ -370,7 +413,7 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, defaultInterval time.Du
 			}
 
 			snap = m.Player.Snapshot()
-			if snap.HP < snap.MaxHP && snap.HP > 0 {
+			if snap.HP < snap.MaxHP && snap.HP > 0 && !snap.IsReviving {
 				rate := snap.RegenRate
 				if len(defaultRegenPct) > 0 && defaultRegenPct[0] > rate {
 					rate = defaultRegenPct[0]
