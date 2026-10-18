@@ -1297,7 +1297,11 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
-	var status statusBanner
+	var (
+		status     statusBanner
+		page       = 0
+		totalPages = 1
+	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		var snap player.Snapshot
@@ -1305,7 +1309,8 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			snap = nf.Player.Snapshot()
 		}
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatHelpMenu(Version, termWidth, statusMsg, snap)
+		var frame string
+		frame, totalPages = nf.Theme.FormatHelpMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1341,10 +1346,6 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			nextView = viewStats
 			return true
 		}
-		if strings.EqualFold(choice, "p") {
-			nextView = viewPets
-			return true
-		}
 		if strings.EqualFold(choice, "c") {
 			nextView = viewThemes
 			return true
@@ -1354,7 +1355,37 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		status.Set(nf.Theme.Hint.Sprint("Press [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [P] Pets, [C] Themes, or [qa] Quit."))
+		// Pagination controls (N/P, arrows, < / >)
+		switch {
+		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
+			if totalPages <= 1 {
+				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
+			} else if page < totalPages-1 {
+				page++
+				status.Clear()
+			} else {
+				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
+			}
+			return false
+		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+			if totalPages <= 1 {
+				nextView = viewPets
+				return true
+			}
+			if page > 0 {
+				page--
+				status.Clear()
+			} else {
+				status.Set(nf.Theme.Hint.Sprint("Already on the first page."))
+			}
+			return false
+		}
+
+		if totalPages > 1 {
+			status.Set(nf.Theme.Hint.Sprint("Press [N/P] Page, [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [qa] Quit."))
+		} else {
+			status.Set(nf.Theme.Hint.Sprint("Press [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [P] Pets, [C] Themes, or [qa] Quit."))
+		}
 		return false
 	}, 500*time.Millisecond)
 

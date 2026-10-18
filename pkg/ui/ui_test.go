@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -1023,7 +1024,10 @@ func TestFormatHelpMenu(t *testing.T) {
 		},
 	}
 
-	frame := thm.FormatHelpMenu("v1.0.0", 80, "Help active", snap)
+	frame, totalPages := thm.FormatHelpMenu("v1.0.0", 80, 0, 0, "Help active", snap)
+	if totalPages != 1 {
+		t.Errorf("Expected 1 page when termHeight is 0, got %d", totalPages)
+	}
 	if !strings.Contains(frame, "Game Guide & Help") {
 		t.Errorf("FormatHelpMenu missing title header")
 	}
@@ -1045,7 +1049,7 @@ func TestFormatHelpMenu(t *testing.T) {
 	}
 
 	// Test without player snapshot
-	emptyFrame := thm.FormatHelpMenu("v1.0.0", 80, "", player.Snapshot{})
+	emptyFrame, _ := thm.FormatHelpMenu("v1.0.0", 80, 0, 0, "", player.Snapshot{})
 	if !strings.Contains(emptyFrame, "Game Guide & Help") {
 		t.Errorf("FormatHelpMenu empty player snapshot missing title header")
 	}
@@ -1053,6 +1057,197 @@ func TestFormatHelpMenu(t *testing.T) {
 		t.Errorf("FormatHelpMenu should not display player badges when snapshot is empty")
 	}
 }
+
+func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
+	thm := NewTheme("pastel")
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{Name: "GuideHero"},
+		CombatStats: player.CombatStats{
+			Level: 5,
+			HP:    100,
+			MaxHP: 100,
+		},
+	}
+
+	testWidths := []int{120, 100, 80, 65, 50, 45}
+
+	for _, w := range testWidths {
+		frame, _ := thm.FormatHelpMenu("v1.0.0", w, 0, 0, "", snap)
+		lines := strings.Split(frame, "\n")
+
+		for lineIdx, line := range lines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > w {
+				t.Errorf("[Width %d] Line %d exceeds terminal width (%d > %d):\n%q", w, lineIdx, visLen, w, line)
+			}
+		}
+
+		// Ensure all essential content remains discoverable in the output
+		clean := ansiPattern.ReplaceAllString(frame, "")
+		requiredSnippets := []string{
+			"Universal Navigation",
+			"[L] Logs",
+			"[U] Upgrades",
+			"[R] Roll Tickets",
+			"The Gameplay Loop",
+			"Auto-Combat",
+			"reviving you",
+			"Tickets can be redeemed",
+			"guaranteed!",
+			"Zone Mastery",
+			"drop buffs!",
+			"Companions",
+			"level up with XP",
+		}
+
+		for _, snippet := range requiredSnippets {
+			if !strings.Contains(clean, snippet) {
+				t.Errorf("[Width %d] Expected to find snippet %q in formatted help menu frame", w, snippet)
+			}
+		}
+	}
+
+	// Detailed verification on standard 80-column terminal (the issue from user screenshot)
+	frame80, _ := thm.FormatHelpMenu("v1.0.0", 80, 0, 0, "", snap)
+	clean80 := ansiPattern.ReplaceAllString(frame80, "")
+	lines80 := strings.Split(clean80, "\n")
+
+	// 1. Verify Companions description wrapped and did not get truncated at "level u"
+	foundCompanionsWrapped := false
+	for i, l := range lines80 {
+		if strings.Contains(l, "Companions") && strings.Contains(l, "battle pets") {
+			for j := i + 1; j < min(len(lines80), i+4); j++ {
+				if strings.Contains(lines80[j], "level up with XP") {
+					foundCompanionsWrapped = true
+					break
+				}
+			}
+		}
+	}
+	if !foundCompanionsWrapped {
+		t.Errorf("[Width 80] Expected Companions description to wrap cleanly with 'level up with XP'")
+	}
+
+	// 2. Verify [U] Upgrades description wrapped with hanging indent and contains [R] Roll Tickets
+	foundUpgradesRollWrapped := false
+	for i, l := range lines80 {
+		if strings.Contains(l, "[U] Upgrades") {
+			for j := i; j < min(len(lines80), i+3); j++ {
+				if strings.Contains(lines80[j], "[R] Roll Tickets") {
+					foundUpgradesRollWrapped = true
+					break
+				}
+			}
+		}
+	}
+	if !foundUpgradesRollWrapped {
+		t.Errorf("[Width 80] Expected [U] Upgrades description to wrap with '[R] Roll Tickets'")
+	}
+
+	// 3. Verify centered indentation on wide terminal (100 cols)
+	frame100, _ := thm.FormatHelpMenu("v1.0.0", 100, 0, 0, "", snap)
+	clean100 := ansiPattern.ReplaceAllString(frame100, "")
+	for _, l := range strings.Split(clean100, "\n") {
+		if strings.Contains(l, "Universal Navigation") {
+			leadingSpaces := len(l) - len(strings.TrimLeft(l, " "))
+			if leadingSpaces < 4 {
+				t.Errorf("[Width 100] Expected centered guide indentation >= 4 spaces, got %d", leadingSpaces)
+			}
+			break
+		}
+	}
+}
+
+func TestFormatHelpMenuPaginationAndSmallHeights(t *testing.T) {
+	thm := NewTheme("pastel")
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{Name: "GuideHero"},
+		CombatStats: player.CombatStats{
+			Level: 5,
+			HP:    100,
+			MaxHP: 100,
+		},
+	}
+
+	testCases := []struct {
+		width       int
+		height      int
+		minPages    int
+		checkSingle bool
+	}{
+		{width: 80, height: 24, minPages: 2, checkSingle: false},
+		{width: 80, height: 20, minPages: 3, checkSingle: false},
+		{width: 80, height: 30, minPages: 2, checkSingle: false},
+		{width: 60, height: 24, minPages: 2, checkSingle: false},
+		{width: 50, height: 20, minPages: 3, checkSingle: false},
+		{width: 100, height: 60, minPages: 1, checkSingle: true},
+	}
+
+	for _, tc := range testCases {
+		_, totalPages := thm.FormatHelpMenu("v1.0.0", tc.width, tc.height, 0, "", snap)
+		if tc.checkSingle && totalPages != 1 {
+			t.Errorf("[Width %d Height %d] Expected single unified page on tall screen, got %d", tc.width, tc.height, totalPages)
+		}
+		if totalPages < tc.minPages {
+			t.Errorf("[Width %d Height %d] Expected at least %d pages, got %d", tc.width, tc.height, tc.minPages, totalPages)
+		}
+
+		allPagesContent := ""
+		for p := 0; p < totalPages; p++ {
+			pFrame, pagesCount := thm.FormatHelpMenu("v1.0.0", tc.width, tc.height, p, "", snap)
+			if pagesCount != totalPages {
+				t.Errorf("[Width %d Height %d Page %d] Inconsistent totalPages: %d vs %d", tc.width, tc.height, p, pagesCount, totalPages)
+			}
+
+			lines := strings.Split(pFrame, "\n")
+			if len(lines) > tc.height {
+				t.Errorf("[Width %d Height %d Page %d] Frame line count %d exceeds terminal height %d", tc.width, tc.height, p, len(lines), tc.height)
+			}
+
+			for lineIdx, line := range lines {
+				visLen := renderer.VisibleLen(line)
+				if visLen > tc.width {
+					t.Errorf("[Width %d Height %d Page %d] Line %d width %d exceeds termWidth %d: %q", tc.width, tc.height, p, lineIdx, visLen, tc.width, line)
+				}
+			}
+
+			if totalPages > 1 {
+				expectedTracker := fmt.Sprintf("Page %d of %d", p+1, totalPages)
+				if !strings.Contains(pFrame, expectedTracker) {
+					t.Errorf("[Width %d Height %d Page %d] Expected page tracker %q in frame", tc.width, tc.height, p, expectedTracker)
+				}
+				if !strings.Contains(pFrame, "N/P") {
+					t.Errorf("[Width %d Height %d Page %d] Expected footer pagination hotkey [N/P] in multi-page frame", tc.width, tc.height, p)
+				}
+			}
+
+			allPagesContent += "\n" + ansiPattern.ReplaceAllString(pFrame, "")
+		}
+
+		// Ensure all essential content is preserved across the paginated pages
+		requiredContent := []string{
+			"Universal Navigation",
+			"[L] Logs",
+			"[U] Upgrades",
+			"[Z] Zones",
+			"[S] Stats",
+			"[P] Pets",
+			"[qa] Quit",
+			"The Gameplay Loop",
+			"Auto-Combat",
+			"Upgrades",
+			"New Zones",
+			"Companions",
+			"Repeat",
+		}
+		for _, req := range requiredContent {
+			if !strings.Contains(allPagesContent, req) {
+				t.Errorf("[Width %d Height %d] Missing essential content %q across paginated pages", tc.width, tc.height, req)
+			}
+		}
+	}
+}
+
 
 func TestInputBufferFormatting(t *testing.T) {
 	thm := NewTheme("pastel")
