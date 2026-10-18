@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/save"
 	"sneeder/pkg/ui"
 	"sneeder/pkg/zone"
 )
@@ -284,15 +286,35 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			targetSlot := slots[idInput-1]
+			if targetSlot.IsLocked {
+				status.Set(nf.Theme.Error.Sprintf("Slot %d is currently active in another instance (PID %d)! Cannot load.", idInput, targetSlot.LockPID))
+				return false
+			}
+
 			if targetSlot.Exists {
 				if targetSlot.IsCorrupt {
 					status.Set(nf.Theme.Error.Sprintf("Slot %d is corrupt or tampered with! Use [D] to delete and reset it.", idInput))
 					return false
 				}
 
+				// 1. Acquire exclusive lock on this slot
+				lock, err := nf.Save.LockSlot(idInput)
+				if err != nil {
+					var lockErr *save.LockError
+					if errors.As(err, &lockErr) {
+						status.Set(nf.Theme.Error.Sprintf("Slot %d is currently active in another instance (PID %d)! Cannot load.", idInput, lockErr.PID))
+					} else {
+						status.Set(nf.Theme.Error.Sprintf("Failed to lock slot %d: %v", idInput, err))
+					}
+					return false
+				}
+				nf.activeSlotLock = lock
+
 				// LOAD EXISTING CHARACTER
 				loadedPlayer, err := nf.Save.LoadFromFile(idInput)
 				if err != nil {
+					_ = lock.Close()
+					nf.activeSlotLock = nil
 					status.Set(nf.Theme.Error.Sprintf("Failed to load character: %v", err))
 					return false
 				}
@@ -310,6 +332,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false // Keep menu loop available after exiting game session
 			} else {
 				// START CHARACTER CREATION FOR THIS SLOT
+				locked, pid := nf.Save.IsSlotLocked(idInput)
+				if locked {
+					status.Set(nf.Theme.Error.Sprintf("Slot %d is currently in use by another instance (PID %d)!", idInput, pid))
+					return false
+				}
+
 				pendingSlot = idInput
 				currentState = stateCreate
 				nameInputBuffer = ""
@@ -378,17 +406,36 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
-			// 1. Create player in-memory
+			// 1. Acquire lock on pendingSlot
+			lock, err := nf.Save.LockSlot(pendingSlot)
+			if err != nil {
+				var lockErr *save.LockError
+				if errors.As(err, &lockErr) {
+					status.Set(nf.Theme.Error.Sprintf("Slot %d was claimed by another instance (PID %d)!", pendingSlot, lockErr.PID))
+				} else {
+					status.Set(nf.Theme.Error.Sprintf("Failed to lock slot %d: %v", pendingSlot, err))
+				}
+				currentState = stateSelect
+				pendingSlot = 0
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				return false
+			}
+			nf.activeSlotLock = lock
+
+			// 2. Create player in-memory
 			nf.createPlayer(name)
 			nf.Player.SetTheme(nf.Theme.Name)
 
-			// 2. Perform initial save to the chosen pendingSlot
+			// 3. Perform initial save to the chosen pendingSlot
 			if err := nf.Save.SaveAtomic(pendingSlot, nf.Player); err != nil {
+				_ = lock.Close()
+				nf.activeSlotLock = nil
 				status.Set(nf.Theme.Error.Sprintf("Failed to create save file: %v", err))
 				return false
 			}
 
-			// 3. Start game routines with target pendingSlot
+			// 4. Start game routines with target pendingSlot
 			nf.gameManagerStart(pendingSlot)
 
 			// Reset state
@@ -397,7 +444,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			nameInputBuffer = ""
 			nf.clearInputBuffer()
 
-			// 4. Launch Game Session directly into Log Viewer
+			// 5. Launch Game Session directly into Log Viewer
 			nf.runGameSession()
 			status.Clear()
 			return false
@@ -417,6 +464,10 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			targetSlot := slots[idInput-1]
+			if targetSlot.IsLocked {
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Cannot delete Slot %d: actively in use by process PID %d!", idInput, targetSlot.LockPID), 0)
+				return false
+			}
 			if !targetSlot.Exists {
 				status.SetWithDuration(nf.Theme.Error.Sprint("That slot is already empty! Select 1-3 (or 'c' to cancel):"), 0)
 				return false
@@ -429,10 +480,16 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		// MODE 3: Delete - Confirm Action
 		case stateDeleteConfirm:
 			if strings.EqualFold(choice, "y") {
-				if err := nf.Save.DeleteSave(pendingSlot); err != nil {
-					status.Set(nf.Theme.Error.Sprintf("Failed to delete save: %v", err))
+				lock, err := nf.Save.LockSlot(pendingSlot)
+				if err != nil {
+					status.Set(nf.Theme.Error.Sprintf("Cannot delete Slot %d: actively in use by another instance!", pendingSlot))
 				} else {
-					status.Set(nf.Theme.Notify.Sprintf("Slot %d was wiped successfully.", pendingSlot))
+					if err := nf.Save.DeleteSave(pendingSlot); err != nil {
+						status.Set(nf.Theme.Error.Sprintf("Failed to delete save: %v", err))
+					} else {
+						status.Set(nf.Theme.Notify.Sprintf("Slot %d was wiped successfully.", pendingSlot))
+					}
+					_ = lock.Close()
 				}
 			} else {
 				status.Set(nf.Theme.Hint.Sprint("Deletion cancelled."))

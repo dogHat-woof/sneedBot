@@ -1560,7 +1560,26 @@ func TestFormatTextCenterAutoWraps(t *testing.T) {
 	}
 }
 
+func TestFormatCharacterSelectionMenuLockedSlots(t *testing.T) {
+	thm := NewTheme("pastel")
+	slots := []save.SaveSlotPreview{
+		{Slot: 1, Exists: true, Name: "ActiveHero", Level: 12, TimePlayed: 30 * time.Minute, IsLocked: true, LockPID: 4321},
+		{Slot: 2, Exists: false, IsLocked: true, LockPID: 9876},
+		{Slot: 3, Exists: false},
+	}
+	frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 80, "")
 
-
-
+	if !strings.Contains(frame, "ActiveHero") {
+		t.Errorf("Expected ActiveHero in locked slot 1")
+	}
+	if !strings.Contains(frame, "[IN USE - PID 4321]") {
+		t.Errorf("Expected [IN USE - PID 4321] badge for slot 1")
+	}
+	if !strings.Contains(frame, "[IN USE - PID 9876]") {
+		t.Errorf("Expected [IN USE - PID 9876] badge for slot 2")
+	}
+	if !strings.Contains(frame, "[3] [ EMPTY SLOT ]") {
+		t.Errorf("Expected empty slot 3 to be formatted normally")
+	}
+}
 

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -43,6 +44,10 @@ type Sneed struct {
 	pendingQuitTime time.Time
 	inputBuffer     string
 
+	// Active file locks
+	activeSlotLock *save.FileLock
+	instanceLock   *save.FileLock
+
 	// Long-lived context for background routines (combat, regen, autosave)
 	gameCtx    context.Context
 	gameCancel context.CancelFunc
@@ -67,6 +72,10 @@ func (nf *Sneed) stopGame() {
 		nf.gameCancel()
 		nf.Manager.Wait() // Wait for routines to finish saving and exiting
 		nf.gameCancel = nil
+	}
+	if nf.activeSlotLock != nil {
+		_ = nf.activeSlotLock.Close()
+		nf.activeSlotLock = nil
 	}
 }
 
@@ -124,10 +133,11 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 }
 
 var (
-	Version     = "dev"
-	versionFlag = flag.Bool("version", false, "Print version and exit.")                                       // version flag
-	debugFlag   = flag.Bool("debug", false, "Enable debug logging to file")                                   // debug logging flag
-	themeFlag   = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")     // UI color theme flag
+	Version           = "dev"
+	versionFlag       = flag.Bool("version", false, "Print version and exit.")                                       // version flag
+	debugFlag         = flag.Bool("debug", false, "Enable debug logging to file")                                   // debug logging flag
+	themeFlag         = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")     // UI color theme flag
+	multiInstanceFlag = flag.Bool("multi-instance", false, "Allow running multiple sneedBot instances concurrently") // multi-instance flag
 )
 
 func main() {
@@ -143,6 +153,27 @@ func main() {
 	nf, cleanupLog := startGame(*debugFlag, *themeFlag)
 	defer cleanupLog()
 	defer nf.stopGame()
+
+	// Single-instance protection: prevent multiple terminal instances in same directory
+	if !*multiInstanceFlag {
+		instLock, err := nf.Save.LockInstance()
+		if err != nil {
+			var lockErr *save.LockError
+			if errors.As(err, &lockErr) {
+				fmt.Fprintf(os.Stderr, "\n[ERROR] sneedBot is already running in this directory (PID %d).\n"+
+					"Running multiple instances simultaneously can cause save data conflicts and corruption.\n\n"+
+					"Options:\n"+
+					"  - Switch to the already running terminal window or close process %d.\n"+
+					"  - Or pass --multi-instance to launch anyway with per-slot locking protection.\n\n", lockErr.PID, lockErr.PID)
+				os.Exit(1)
+			}
+			fmt.Fprintf(os.Stderr, "Warning: failed acquiring instance lock: %v\n", err)
+		}
+		if instLock != nil {
+			defer instLock.Close()
+			nf.instanceLock = instLock
+		}
+	}
 
 	if *debugFlag {
 		snap := nf.Player.Snapshot()

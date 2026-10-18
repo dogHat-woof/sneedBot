@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	"sneeder/pkg/save"
 )
 
 func TestMainVersion(t *testing.T) {
@@ -219,5 +222,83 @@ func TestStatusBanner(t *testing.T) {
 			t.Errorf("Expected overwritten message, got %q", got)
 		}
 	})
+}
+
+func TestInstanceLockingPreventsConcurrentInstances(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("SNEEDBOT", tempDir)
+
+	nf1, cleanup1 := startGame(false, "pastel")
+	defer cleanup1()
+	defer nf1.stopGame()
+
+	// 1. Acquire instance lock in instance 1
+	lock1, err := nf1.Save.LockInstance()
+	if err != nil {
+		t.Fatalf("Failed to acquire instance lock for instance 1: %v", err)
+	}
+	defer lock1.Close()
+
+	// 2. Second instance starts in same directory
+	nf2, cleanup2 := startGame(false, "pastel")
+	defer cleanup2()
+	defer nf2.stopGame()
+
+	// 3. Second instance tries to acquire instance lock -> must fail with LockError
+	lock2, err := nf2.Save.LockInstance()
+	if err == nil {
+		lock2.Close()
+		t.Fatalf("Expected instance 2 to fail acquiring directory instance lock, but succeeded")
+	}
+
+	var lockErr *save.LockError
+	if !errors.As(err, &lockErr) {
+		t.Errorf("Expected *save.LockError, got: %v", err)
+	}
+
+	// 4. Close first instance lock -> now second instance can acquire it
+	if err := lock1.Close(); err != nil {
+		t.Fatalf("Failed closing lock1: %v", err)
+	}
+
+	lock2After, err := nf2.Save.LockInstance()
+	if err != nil {
+		t.Fatalf("Expected instance 2 to acquire lock after instance 1 released: %v", err)
+	}
+	_ = lock2After.Close()
+}
+
+func TestSlotLockingPreventsConcurrentPlaySameSlot(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("SNEEDBOT", tempDir)
+
+	nf1, cleanup1 := startGame(false, "pastel")
+	defer cleanup1()
+	defer nf1.stopGame()
+
+	// Instance 1 claims slot 1
+	lock1, err := nf1.Save.LockSlot(1)
+	if err != nil {
+		t.Fatalf("Instance 1 failed to lock slot 1: %v", err)
+	}
+	defer lock1.Close()
+
+	// Instance 2 attempts to lock slot 1 -> must fail
+	nf2, cleanup2 := startGame(false, "pastel")
+	defer cleanup2()
+	defer nf2.stopGame()
+
+	lock2, err := nf2.Save.LockSlot(1)
+	if err == nil {
+		lock2.Close()
+		t.Fatalf("Instance 2 should not be able to lock slot 1 while held by Instance 1")
+	}
+
+	// But Instance 2 CAN lock slot 2 without conflict!
+	lockSlot2, err := nf2.Save.LockSlot(2)
+	if err != nil {
+		t.Fatalf("Instance 2 should be able to lock slot 2 independently: %v", err)
+	}
+	_ = lockSlot2.Close()
 }
 

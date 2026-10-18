@@ -33,7 +33,11 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		var line string
 		if slot.Exists {
 			slotLabel := t.OpenBracket + t.ID.Sprint(slot.Slot) + t.CloseBracket
-			if slot.IsCorrupt {
+			if slot.IsLocked {
+				paddedName := padRight(slot.Name, 16)
+				slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
+				line = slotLabel + " " + slotNameLabel + " " + t.Error.Sprintf("🔒 [IN USE - PID %d]", slot.LockPID)
+			} else if slot.IsCorrupt {
 				line = slotLabel + " " + t.Error.Sprint("[ CORRUPT / TAMPERED SAVE ]")
 			} else {
 				// 1. Pad name visually to 16 columns (CJK characters count as 2 columns each)
@@ -46,7 +50,11 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 				line = slotLabel + " " + slotNameLabel + " " + timeLabel
 			}
 		} else {
-			line = t.FormatRainbow("[" + strconv.Itoa(slot.Slot) + "] [ EMPTY SLOT ]")
+			if slot.IsLocked {
+				line = t.FormatRainbow("["+strconv.Itoa(slot.Slot)+"] ") + t.Error.Sprintf("🔒 [IN USE - PID %d]", slot.LockPID)
+			} else {
+				line = t.FormatRainbow("[" + strconv.Itoa(slot.Slot) + "] [ EMPTY SLOT ]")
+			}
 		}
 		sb.WriteLine(leftIndent + line)
 	}
