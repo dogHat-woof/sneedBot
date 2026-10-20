@@ -123,6 +123,62 @@ func TestEmojiWidthDetectionAndSetting(t *testing.T) {
 	}
 }
 
+func TestDetectDefaultEmojiWidth(t *testing.T) {
+	// 1. Explicit env override 1
+	t.Setenv("SNEED_EMOJI_WIDTH", "1")
+	if w := DetectDefaultEmojiWidth(); w != 1 {
+		t.Errorf("DetectDefaultEmojiWidth with SNEED_EMOJI_WIDTH=1 = %d, want 1", w)
+	}
+
+	// 2. Explicit env override 2
+	t.Setenv("SNEED_EMOJI_WIDTH", "2")
+	if w := DetectDefaultEmojiWidth(); w != 2 {
+		t.Errorf("DetectDefaultEmojiWidth with SNEED_EMOJI_WIDTH=2 = %d, want 2", w)
+	}
+
+	t.Setenv("SNEED_EMOJI_WIDTH", "")
+
+	// 3. Apple_Terminal
+	t.Setenv("TERM_PROGRAM", "Apple_Terminal")
+	if w := DetectDefaultEmojiWidth(); w != 2 {
+		t.Errorf("DetectDefaultEmojiWidth for Apple_Terminal = %d, want 2", w)
+	}
+
+	// 4. Suckless ST
+	t.Setenv("TERM_PROGRAM", "")
+	t.Setenv("TERM", "st-256color")
+	if w := DetectDefaultEmojiWidth(); w != 2 {
+		t.Errorf("DetectDefaultEmojiWidth for st-256color = %d, want 2", w)
+	}
+
+	// 5. Antigravity CFBundleIdentifier
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("__CFBundleIdentifier", "com.google.antigravity")
+	if w := DetectDefaultEmojiWidth(); w != 1 {
+		t.Errorf("DetectDefaultEmojiWidth for Antigravity CFBundleIdentifier = %d, want 1", w)
+	}
+
+	// 6. VSCode CFBundleIdentifier
+	t.Setenv("__CFBundleIdentifier", "com.microsoft.VSCode")
+	if w := DetectDefaultEmojiWidth(); w != 1 {
+		t.Errorf("DetectDefaultEmojiWidth for VSCode CFBundleIdentifier = %d, want 1", w)
+	}
+
+	// 7. AGY_* environment variable
+	t.Setenv("__CFBundleIdentifier", "")
+	t.Setenv("AGY_BROWSER_ACTIVE_PORT_FILE", "/some/path")
+	if w := DetectDefaultEmojiWidth(); w != 1 {
+		t.Errorf("DetectDefaultEmojiWidth with AGY_* env = %d, want 1", w)
+	}
+
+	// 8. ANTIGRAVITY_* environment variable
+	t.Setenv("AGY_BROWSER_ACTIVE_PORT_FILE", "")
+	t.Setenv("ANTIGRAVITY_APP_DATA_DIR", "/some/path")
+	if w := DetectDefaultEmojiWidth(); w != 1 {
+		t.Errorf("DetectDefaultEmojiWidth with ANTIGRAVITY_* env = %d, want 1", w)
+	}
+}
+
 func TestRendererOutput(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewCustomRenderer(&buf, func() (int, int) {

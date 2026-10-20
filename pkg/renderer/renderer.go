@@ -88,7 +88,7 @@ var (
 )
 
 // DetectDefaultEmojiWidth detects the appropriate emoji column width for the current terminal.
-// Web/IDE embedded terminals (like Antigravity/xterm.js) typically render emojis in 1 cell.
+// Web/IDE embedded terminals (like Antigravity, VS Code, xterm.js) typically render emojis in 1 cell.
 // Standard desktop terminals (like macOS Terminal.app, suckless ST, iTerm2) render emojis in 2 cells.
 func DetectDefaultEmojiWidth() int {
 	// 1. Explicit user environment override
@@ -101,15 +101,49 @@ func DetectDefaultEmojiWidth() int {
 		}
 	}
 
-	// 2. Embedded web/IDE terminal detection (Antigravity, VS Code, xterm.js)
-	if os.Getenv("ANTIGRAVITY_AGENT") != "" ||
-		os.Getenv("ANTIGRAVITY_APP_DATA_DIR") != "" ||
-		os.Getenv("TERM_PROGRAM") == "vscode" ||
-		os.Getenv("TERM_PROGRAM") == "antigravity" {
+	// 2. Explicit native desktop terminal checks (macOS Terminal.app, suckless ST)
+	if os.Getenv("TERM_PROGRAM") == "Apple_Terminal" {
+		return 2
+	}
+	term := os.Getenv("TERM")
+	if term == "st" || strings.HasPrefix(term, "st-") {
+		return 2
+	}
+
+	// 3. macOS Application Bundle Identifier (__CFBundleIdentifier is injected by macOS launchd
+	// into the environment of any terminal/subprocess spawned by Antigravity or VS Code)
+	bundleID := strings.ToLower(os.Getenv("__CFBundleIdentifier"))
+	if strings.Contains(bundleID, "antigravity") || strings.Contains(bundleID, "vscode") || strings.Contains(bundleID, "cursor") {
 		return 1
 	}
 
-	// 3. Standard native terminal default (macOS Terminal, suckless ST, Linux console, iTerm, etc.)
+	// 4. Known IDE / Web terminal programs
+	tp := strings.ToLower(os.Getenv("TERM_PROGRAM"))
+	if tp == "vscode" || tp == "antigravity" || tp == "warpterminal" {
+		return 1
+	}
+
+	// 5. Environment variables set by Antigravity or Electron IDEs (e.g. AGY_*, ANTIGRAVITY_*, VSCODE_*)
+	for _, env := range os.Environ() {
+		parts := strings.SplitN(env, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		key := strings.ToUpper(parts[0])
+		val := strings.ToLower(parts[1])
+
+		if strings.HasPrefix(key, "ANTIGRAVITY_") ||
+			strings.HasPrefix(key, "AGY_") ||
+			strings.HasPrefix(key, "VSCODE_") {
+			return 1
+		}
+
+		if strings.Contains(val, "antigravity.app") || strings.Contains(val, "/.gemini/antigravity") {
+			return 1
+		}
+	}
+
+	// 6. Standard native terminal default (macOS Terminal, suckless ST, Linux console, iTerm, etc.)
 	return 2
 }
 
