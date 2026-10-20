@@ -1072,7 +1072,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 	var (
 		status     statusBanner
-		currentTab = 1 // 1: Bestiary, 2: Player Records, 3: Achievements, 4: Attributes
+		currentTab = 1 // 1: Attributes, 2: Player Records, 3: Achievements, 4: Bestiary
 		page       = 0
 		totalPages = 1
 	)
@@ -1084,13 +1084,13 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 		var frame string
 		switch currentTab {
 		case 1:
-			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+			frame, totalPages = nf.Theme.FormatPlayerAttributesMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		case 2:
 			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
 		case 3:
 			frame, totalPages = nf.Theme.FormatAchievementsMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		case 4:
-			frame, totalPages = nf.Theme.FormatPlayerAttributesMenu(Version, termWidth, termHeight, page, statusMsg, snap)
+			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
 		}
 		nf.Renderer.RenderFrame(frame)
 

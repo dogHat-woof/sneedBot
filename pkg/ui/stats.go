@@ -102,10 +102,10 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
 		num  int
 		name string
 	}{
-		{1, "Bestiary"},
+		{1, "Attributes"},
 		{2, "Player Records"},
 		{3, "Achievements"},
-		{4, "Attributes"},
+		{4, "Bestiary"},
 	}
 
 	var parts []string
@@ -170,7 +170,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth))
 	sb.WriteByte('\n')
 
 	// 3. Completion Progress Bar
@@ -792,7 +792,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth))
 	sb.WriteByte('\n')
 
 	// 3. Section Overview

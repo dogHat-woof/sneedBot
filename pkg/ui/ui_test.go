@@ -2145,8 +2145,8 @@ func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
 		if !strings.Contains(bar, "(Active)") {
 			t.Errorf("Expected active badge in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[1] Bestiary") {
-			t.Errorf("Expected [1] Bestiary in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "[1] Attributes") {
+			t.Errorf("Expected [1] Attributes in tab bar for tab %d", tab)
 		}
 		if !strings.Contains(bar, "[2] Player Records") {
 			t.Errorf("Expected [2] Player Records in tab bar for tab %d", tab)
@@ -2154,8 +2154,8 @@ func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
 		if !strings.Contains(bar, "[3] Achievements") {
 			t.Errorf("Expected [3] Achievements in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[4] Attributes") {
-			t.Errorf("Expected [4] Attributes in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "[4] Bestiary") {
+			t.Errorf("Expected [4] Bestiary in tab bar for tab %d", tab)
 		}
 	}
 
