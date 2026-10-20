@@ -3297,6 +3297,159 @@ func TestVictoryMessageUniqueThemingAndResourceLogs(t *testing.T) {
 	}
 }
 
+func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+	petCache, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		t.Fatalf("Failed to load pet seeds: %v", err)
+	}
+
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("CompletionHero")
+	snap := p.Snapshot()
+
+	// 1. Initial State:
+	// - Bestiary: 0 / 42 (0.0%)
+	// - Pets: Trusty Mouse unlocked at 0% -> 1 / 6 (16.7%)
+	// - Achievements: 0 / 792 (0.0%)
+	// - Upgrades: 0 / 891 (0.0%)
+	// - Total Game Completion: (0 + 16.666 + 0 + 0) / 4 = 4.2%
+	rows := BuildPlayerStats(snap, eCache, petCache)
+	rowMap := make(map[string]string)
+	for _, r := range rows {
+		if r.Category == "Records" {
+			rowMap[r.Label] = r.Value
+		}
+	}
+
+	requiredLabels := []string{
+		"Total Game Completion",
+		"Bestiary Discovery Rate",
+		"Pet Discovery Rate",
+		"Achievement Completion Rate",
+		"Upgrade Completion Rate",
+		"Permanent Upgrades Bought",
+	}
+	for _, lbl := range requiredLabels {
+		if _, ok := rowMap[lbl]; !ok {
+			t.Errorf("Missing expected Records stat row: %q", lbl)
+		}
+	}
+
+	if !strings.Contains(rowMap["Total Game Completion"], "4.2%") {
+		t.Errorf("Expected Total Game Completion ~4.2%% initially, got: %s", rowMap["Total Game Completion"])
+	}
+	if !strings.Contains(rowMap["Bestiary Discovery Rate"], "0 / 42 Unique Foes (0.0%)") {
+		t.Errorf("Expected Bestiary Discovery Rate 0 / 42 (0.0%%), got: %s", rowMap["Bestiary Discovery Rate"])
+	}
+	if !strings.Contains(rowMap["Pet Discovery Rate"], "1 / 6 Pets (16.7%)") {
+		t.Errorf("Expected Pet Discovery Rate 1 / 6 (16.7%%), got: %s", rowMap["Pet Discovery Rate"])
+	}
+	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 792 Total Ranks (0.0%)") {
+		t.Errorf("Expected Achievement Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
+	}
+	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 891 Upgrades (0.0%)") {
+		t.Errorf("Expected Upgrade Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])
+	}
+
+	// 2. Progression & Equal Weighting:
+	// Give resources to buy upgrades
+	p.AddIron(100000000)
+	p.AddSilver(100000000)
+	p.AddGold(100000000)
+	p.AddTicket(100000)
+
+	// 1st upgrade on MaxHP adds 1 upgrade level
+	ok, msg := p.BuyUpgrade(player.UpgradeMaxHP)
+	if !ok {
+		t.Fatalf("BuyUpgrade failed: %s", msg)
+	}
+	snap1 := p.Snapshot()
+	if snap1.Upgrades.TotalPurchased() != 1 {
+		t.Errorf("Expected 1 upgrade purchased, got %d", snap1.Upgrades.TotalPurchased())
+	}
+	rows1 := BuildPlayerStats(snap1, eCache, petCache)
+	for _, r := range rows1 {
+		if r.Label == "Upgrade Completion Rate" {
+			if !strings.Contains(r.Value, "1 / 891 Upgrades (0.1%)") {
+				t.Errorf("Expected 1 / 891 Upgrades (0.1%%), got: %s", r.Value)
+			}
+		}
+	}
+
+	// Buy up to 99th upgrade on MaxHP
+	for p.Snapshot().Upgrades.MaxHP < 99 {
+		ok, msg := p.BuyUpgrade(player.UpgradeMaxHP)
+		if !ok {
+			t.Fatalf("BuyUpgrade MaxHP failed at lvl %d: %s", p.Snapshot().Upgrades.MaxHP, msg)
+		}
+	}
+	snap99 := p.Snapshot()
+	if snap99.Upgrades.MaxHP != 99 || snap99.Upgrades.TotalPurchased() != 99 {
+		t.Errorf("Expected 99 upgrades purchased on MaxHP, got %d", snap99.Upgrades.TotalPurchased())
+	}
+	rows99 := BuildPlayerStats(snap99, eCache, petCache)
+	for _, r := range rows99 {
+		if r.Label == "Upgrade Completion Rate" {
+			// 99 / 891 = 11.1%
+			if !strings.Contains(r.Value, "99 / 891 Upgrades (11.1%)") {
+				t.Errorf("Expected 99 / 891 Upgrades (11.1%%), got: %s", r.Value)
+			}
+		}
+	}
+
+	// Defeat 9 unique enemies (9 / 42 = 21.4% Bestiary)
+	// At >20% Bestiary, Friendly Bat also unlocks! (2 / 6 Pets = 33.3%)
+	uniqueEnemies := []string{
+		"goblin_scout", "forest_spider", "wolf_stalker", "skeleton_warrior",
+		"cave_bat", "stone_golem", "dungeon_zombie", "bandit_raider", "swamp_crawler",
+	}
+	for _, id := range uniqueEnemies {
+		p.RecordEnemyDefeat(id)
+	}
+	snapEnemies := p.Snapshot()
+	rowsEnemies := BuildPlayerStats(snapEnemies, eCache, petCache)
+	for _, r := range rowsEnemies {
+		if r.Label == "Bestiary Discovery Rate" {
+			if !strings.Contains(r.Value, "9 / 42 Unique Foes (21.4%)") {
+				t.Errorf("Expected 9 / 42 Unique Foes (21.4%%), got: %s", r.Value)
+			}
+		}
+		if r.Label == "Pet Discovery Rate" {
+			if !strings.Contains(r.Value, "2 / 6 Pets (33.3%)") {
+				t.Errorf("Expected 2 / 6 Pets (33.3%%) unlocked at 21.4%% bestiary, got: %s", r.Value)
+			}
+		}
+	}
+
+	// 3. Verify FormatPlayerStatsMenu rendering
+	// Tall terminal (60 lines): contains all completion rates on single page
+	frameTall, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snapEnemies, eCache, petCache)
+	for _, lbl := range requiredLabels {
+		if !strings.Contains(frameTall, lbl) {
+			t.Errorf("Tall menu missing %q in frame", lbl)
+		}
+	}
+
+	// 24-line terminal Page 1: contains Records rows
+	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snapEnemies, eCache, petCache)
+	if !strings.Contains(frameP1, "Total Game Completion") || !strings.Contains(frameP1, "Bestiary Discovery Rate") {
+		t.Errorf("Page 1 of 24-line menu missing Records completion rows: %s", frameP1)
+	}
+
+	// 50-col narrow terminal: no line exceeds 50 columns
+	frameNarrow, _ := thm.FormatPlayerStatsMenu("v1.0.0", 50, 40, 1, "", snapEnemies, eCache, petCache)
+	for i, line := range strings.Split(frameNarrow, "\n") {
+		w := renderer.VisibleLen(line)
+		if w > 50 {
+			t.Errorf("Line %d on 50-col terminal exceeds 50 cols (%d): %s", i, w, line)
+		}
+	}
+}
+
 
 
 

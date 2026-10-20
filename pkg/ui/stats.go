@@ -12,9 +12,11 @@ import (
 	"github.com/fatih/color"
 
 	"sneeder/pkg/enemy"
+	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/zone"
+	"sneeder/resources"
 )
 
 var (
@@ -380,26 +382,56 @@ func wrapWords(text string, maxWidth int) []string {
 }
 
 // BuildPlayerStats compiles all lifetime meta statistics into an ordered list.
-func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerStatRow {
+func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches ...*pet.Cache) []PlayerStatRow {
 	var rows []PlayerStatRow
 
-	// Calculate Bestiary completion
+	if enemyCache == nil {
+		if ec, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json"); err == nil {
+			enemyCache = ec
+		}
+	}
+
+	var petCache *pet.Cache
+	if len(petCaches) > 0 {
+		petCache = petCaches[0]
+	}
+	if petCache == nil {
+		if pc, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json"); err == nil {
+			petCache = pc
+		}
+	}
+
+	// 1. Calculate Bestiary completion
 	totalUnique := 0
 	discoveredUnique := 0
 	if enemyCache != nil {
 		all := enemyCache.All()
 		totalUnique = len(all)
-		for id, count := range pSnap.Meta.EnemyDefeats {
+		for _, count := range pSnap.Meta.EnemyDefeats {
 			if count > 0 {
 				discoveredUnique++
 			}
-			_ = id
 		}
 	}
-	bestiaryPct := 0.0
-	if totalUnique > 0 {
-		bestiaryPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
+	bestiaryPct := pSnap.BestiaryCompletionPct(totalUnique)
+
+	// 2. Calculate Pet completion
+	var allPets []*pet.Pet
+	if petCache != nil {
+		allPets = petCache.All()
 	}
+	unlockedPets, totalPets, petPct := pSnap.PetCompletionCount(allPets, bestiaryPct)
+
+	// 3. Calculate Achievements completion
+	totalRanks, maxTotalRanks, achPct := pSnap.AchievementCompletion()
+
+	// 4. Calculate Upgrades completion (each level 1..99 weighted equally)
+	totalUpgrades := pSnap.Upgrades.TotalPurchased()
+	maxUpgrades := pSnap.Upgrades.MaxPurchasable()
+	upgradePct := pSnap.Upgrades.CompletionPct()
+
+	// 5. Total Game % Completion across all 4 game activities (equally weighted)
+	totalGamePct := pSnap.TotalGameCompletionPct(bestiaryPct, petPct, achPct, upgradePct)
 
 	reqXP := player.RequiredXP(pSnap.Level)
 	xpNeeded := reqXP - pSnap.XP
@@ -443,9 +475,13 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 		PlayerStatRow{"Progression", "Lifetime Total XP Gained", fmt.Sprintf("%.0f XP", pSnap.Meta.TotalXPGained)},
 	)
 
-	// 3. Bestiary & Upgrades
+	// 3. Records & Completion Rates
 	rows = append(rows,
+		PlayerStatRow{"Records", "Total Game Completion", fmt.Sprintf("%.1f%%", totalGamePct)},
 		PlayerStatRow{"Records", "Bestiary Discovery Rate", fmt.Sprintf("%d / %d Unique Foes (%.1f%%)", discoveredUnique, totalUnique, bestiaryPct)},
+		PlayerStatRow{"Records", "Pet Discovery Rate", fmt.Sprintf("%d / %d Pets (%.1f%%)", unlockedPets, totalPets, petPct)},
+		PlayerStatRow{"Records", "Achievement Completion Rate", fmt.Sprintf("%d / %d Total Ranks (%.1f%%)", totalRanks, maxTotalRanks, achPct)},
+		PlayerStatRow{"Records", "Upgrade Completion Rate", fmt.Sprintf("%d / %d Upgrades (%.1f%%)", totalUpgrades, maxUpgrades, upgradePct)},
 		PlayerStatRow{"Records", "Permanent Upgrades Bought", fmt.Sprintf("%d upgrades purchased", pSnap.Meta.TotalUpgradesPurchased)},
 	)
 
@@ -466,8 +502,8 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 }
 
 // FormatPlayerStatsMenu renders the Player Lifetime Records tab with dynamic height awareness and pagination.
-func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
-	rows := BuildPlayerStats(pSnap, enemyCache)
+func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches ...*pet.Cache) (string, int) {
+	rows := BuildPlayerStats(pSnap, enemyCache, petCaches...)
 
 	linesPerItem := 1
 	if termWidth < 74 {

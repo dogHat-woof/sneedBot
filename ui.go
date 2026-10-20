@@ -1086,7 +1086,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 		case 1:
 			frame, totalPages = nf.Theme.FormatPlayerAttributesMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		case 2:
-			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies, nf.Cache.Pets)
 		case 3:
 			frame, totalPages = nf.Theme.FormatAchievementsMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		case 4:

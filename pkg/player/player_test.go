@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"sneeder/pkg/pet"
 	"sneeder/pkg/zone"
 )
 
@@ -1165,6 +1166,134 @@ func TestPlayerLastSavedMetadata(t *testing.T) {
 	reloaded := NewPlayerFromSave(sd)
 	if !reloaded.LastSaved().Equal(saveTime) {
 		t.Errorf("Reloaded player LastSaved mismatch: got %v, want %v", reloaded.LastSaved(), saveTime)
+	}
+}
+
+func TestUpgradeLevelsTotalPurchasedAndCompletion(t *testing.T) {
+	// Baseline: 0 upgrades
+	u := UpgradeLevels{}
+	if u.TotalPurchased() != 0 {
+		t.Errorf("Expected 0 total upgrades, got %d", u.TotalPurchased())
+	}
+	if u.MaxPurchasable() != 891 {
+		t.Errorf("Expected 891 max purchasable upgrades, got %d", u.MaxPurchasable())
+	}
+	if u.CompletionPct() != 0.0 {
+		t.Errorf("Expected 0.0%% completion, got %f", u.CompletionPct())
+	}
+
+	// 1st upgrade bought (MaxHP = 1): should contribute exactly 1 / 891
+	u.MaxHP = 1
+	if u.TotalPurchased() != 1 {
+		t.Errorf("Expected 1 total upgrade, got %d", u.TotalPurchased())
+	}
+	expectedPct1 := 1.0 / 891.0 * 100.0
+	if math.Abs(u.CompletionPct()-expectedPct1) > 1e-6 {
+		t.Errorf("Expected %f%%, got %f%%", expectedPct1, u.CompletionPct())
+	}
+
+	// 99th upgrade bought on MaxHP: MaxHP = 99
+	// The 99th upgrade contributes the same 1 level as the 1st
+	u.MaxHP = 99
+	if u.TotalPurchased() != 99 {
+		t.Errorf("Expected 99 total upgrades, got %d", u.TotalPurchased())
+	}
+	expectedPct99 := 99.0 / 891.0 * 100.0
+	if math.Abs(u.CompletionPct()-expectedPct99) > 1e-6 {
+		t.Errorf("Expected %f%%, got %f%%", expectedPct99, u.CompletionPct())
+	}
+
+	// Increment other upgrades: each level is weighted equally (1 / 891)
+	u.Hit = 10
+	u.Speed = 5
+	if u.TotalPurchased() != 99+10+5 {
+		t.Errorf("Expected %d total upgrades, got %d", 99+10+5, u.TotalPurchased())
+	}
+
+	// Max out all 9 stats to 99
+	u = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+	if u.TotalPurchased() != 891 {
+		t.Errorf("Expected 891 total upgrades, got %d", u.TotalPurchased())
+	}
+	if u.CompletionPct() != 100.0 {
+		t.Errorf("Expected 100.0%% completion, got %f%%", u.CompletionPct())
+	}
+}
+
+func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
+	p := NewPlayer("CompletionHero")
+	snap := p.Snapshot()
+
+	// 1. Initial Achievement Completion: 8 achievements at lvl 0 -> 0 / 792 (0.0%)
+	totalRanks, maxRanks, achPct := snap.AchievementCompletion()
+	if totalRanks != 0 {
+		t.Errorf("Expected 0 total ranks initially, got %d", totalRanks)
+	}
+	if maxRanks != 792 {
+		t.Errorf("Expected 792 max ranks (8 * 99), got %d", maxRanks)
+	}
+	if achPct != 0.0 {
+		t.Errorf("Expected 0.0%% achievement completion, got %f", achPct)
+	}
+
+	// 2. Pet Completion with mock pet templates
+	mockPets := []*pet.Pet{
+		{ID: "trusty_mouse", Name: "Trusty Mouse", UnlockPercent: 0.0},
+		{ID: "friendly_bat", Name: "Friendly Bat", UnlockPercent: 20.0},
+		{ID: "rumble_rodent", Name: "Rumble Rodent", UnlockPercent: 40.0},
+		{ID: "regal_hawk", Name: "Regal Hawk", UnlockPercent: 60.0},
+		{ID: "black_snake", Name: "Black Snake", UnlockPercent: 80.0},
+		{ID: "loyal_wolf", Name: "Loyal Wolf", UnlockPercent: 100.0},
+	}
+
+	// At 0% Bestiary: trusty_mouse is unlocked -> 1/6 (16.7%)
+	unlocked, total, petPct := snap.PetCompletionCount(mockPets, 0.0)
+	if unlocked != 1 || total != 6 {
+		t.Errorf("Expected 1/6 unlocked pets at 0%% Bestiary, got %d/%d", unlocked, total)
+	}
+	expectedPetPct := 1.0 / 6.0 * 100.0
+	if math.Abs(petPct-expectedPetPct) > 1e-4 {
+		t.Errorf("Expected %.2f%% pet completion, got %.2f%%", expectedPetPct, petPct)
+	}
+
+	// At 50% Bestiary: trusty_mouse (0%), friendly_bat (20%), rumble_rodent (40%) unlocked -> 3/6 (50.0%)
+	unlocked50, total50, petPct50 := snap.PetCompletionCount(mockPets, 50.0)
+	if unlocked50 != 3 || total50 != 6 || petPct50 != 50.0 {
+		t.Errorf("Expected 3/6 (50.0%%) at 50%% Bestiary, got %d/%d (%.2f%%)", unlocked50, total50, petPct50)
+	}
+
+	// At 100% Bestiary: all 6 pets unlocked -> 6/6 (100.0%)
+	unlocked100, total100, petPct100 := snap.PetCompletionCount(mockPets, 100.0)
+	if unlocked100 != 6 || total100 != 6 || petPct100 != 100.0 {
+		t.Errorf("Expected 6/6 (100.0%%) at 100%% Bestiary, got %d/%d (%.2f%%)", unlocked100, total100, petPct100)
+	}
+
+	// 3. Total Game Completion equal weighting across 4 activities
+	// 0% on all
+	if tot := snap.TotalGameCompletionPct(0, 0, 0, 0); tot != 0.0 {
+		t.Errorf("Expected 0.0%% total game completion, got %f", tot)
+	}
+	// 100% on all
+	if tot := snap.TotalGameCompletionPct(100, 100, 100, 100); tot != 100.0 {
+		t.Errorf("Expected 100.0%% total game completion, got %f", tot)
+	}
+	// 50% on all
+	if tot := snap.TotalGameCompletionPct(50, 50, 50, 50); tot != 50.0 {
+		t.Errorf("Expected 50.0%% total game completion, got %f", tot)
+	}
+	// Mixed: 100% Bestiary, 50% Pets, 0% Achievements, 50% Upgrades -> (100 + 50 + 0 + 50) / 4 = 50.0%
+	if tot := snap.TotalGameCompletionPct(100, 50, 0, 50); tot != 50.0 {
+		t.Errorf("Expected 50.0%% total game completion, got %f", tot)
 	}
 }
 

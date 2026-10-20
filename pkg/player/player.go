@@ -324,6 +324,25 @@ func (u UpgradeLevels) Get(t UpgradeType) int {
 	}
 }
 
+// TotalPurchased returns the total number of purchased upgrade levels across all 9 upgrade stats.
+func (u UpgradeLevels) TotalPurchased() int {
+	return u.MaxHP + u.Hit + u.HitChance + u.Speed + u.CritChance + u.CritDamage + u.AutoHealer + u.Lifesteal + u.DoubleHit
+}
+
+// MaxPurchasable returns the maximum total upgrade levels possible (9 stats * 99 = 891).
+func (u UpgradeLevels) MaxPurchasable() int {
+	return len(AllUpgradeTypes) * MaxUpgradeLevel
+}
+
+// CompletionPct calculates the percentage of total upgrades purchased (0.0 to 100.0).
+func (u UpgradeLevels) CompletionPct() float64 {
+	maxUpgrades := u.MaxPurchasable()
+	if maxUpgrades <= 0 {
+		return 0.0
+	}
+	return float64(u.TotalPurchased()) / float64(maxUpgrades) * 100.0
+}
+
 // UpgradeCost encapsulates the required quantities of each currency for an upgrade level.
 type UpgradeCost struct {
 	Iron   int64 `json:"iron"`
@@ -1581,6 +1600,41 @@ func (s Snapshot) BestiaryCompletionPct(totalEnemies int) float64 {
 		}
 	}
 	return float64(discovered) / float64(totalEnemies) * 100.0
+}
+
+// PetCompletionCount calculates how many companions are unlocked given all pet templates and bestiary percent.
+func (s Snapshot) PetCompletionCount(allPets []*pet.Pet, bestiaryPct float64) (unlocked int, total int, pct float64) {
+	total = len(allPets)
+	if total == 0 {
+		return 0, 0, 0.0
+	}
+	for _, p := range allPets {
+		if s.HasUnlockedPet(p.ID, bestiaryPct, p) {
+			unlocked++
+		}
+	}
+	pct = float64(unlocked) / float64(total) * 100.0
+	return unlocked, total, pct
+}
+
+// AchievementCompletion returns the total earned ranks, max achievable ranks, and completion percentage.
+func (s Snapshot) AchievementCompletion() (totalRanks int, maxRanks int, pct float64) {
+	statuses, _ := EvaluateAchievements(s.Meta, s)
+	maxRanks = len(statuses) * MaxAchievementLevel
+	for _, st := range statuses {
+		totalRanks += st.CurrentLevel
+	}
+	if maxRanks > 0 {
+		pct = float64(totalRanks) / float64(maxRanks) * 100.0
+	}
+	return totalRanks, maxRanks, pct
+}
+
+// TotalGameCompletionPct computes the average completion percentage across all 4 game activities:
+// Bestiary, Pet Companions, Lifetime Achievements, and Permanent Upgrades.
+func (s Snapshot) TotalGameCompletionPct(bestiaryPct, petPct, achPct, upgradePct float64) float64 {
+	total := (bestiaryPct + petPct + achPct + upgradePct) / 4.0
+	return math.Min(100.0, math.Max(0.0, total))
 }
 
 // GetPetProgress returns progress for a specific pet from the snapshot.
