@@ -233,15 +233,17 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "P", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
+	keys = append(keys, "Esc", "qa")
+	labels = append(labels, "Back", "Quit")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteByte('\n')
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -360,12 +362,18 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 		xpNeeded = 0
 	}
 
+	lastSavedStr := "Session in progress"
+	if !pSnap.Metadata.LastSaved.IsZero() {
+		lastSavedStr = pSnap.Metadata.LastSaved.Format("2006-01-02 15:04:05")
+	}
+
 	// 1. Character Overview
 	rows = append(rows,
 		PlayerStatRow{"Character", "Hero Name", pSnap.Name},
 		PlayerStatRow{"Character", "Current Level", fmt.Sprintf("Level %d", pSnap.Level)},
 		PlayerStatRow{"Character", "Active Zone", pSnap.CurrentZone.String()},
 		PlayerStatRow{"Character", "Lifetime Time Played", pSnap.Metadata.TimePlayed.Round(time.Second).String()},
+		PlayerStatRow{"Character", "Last Saved", lastSavedStr},
 	)
 
 	// 2. Combat & Progression
@@ -536,15 +544,17 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "P", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
+	keys = append(keys, "Esc", "qa")
+	labels = append(labels, "Back", "Quit")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteByte('\n')
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -667,15 +677,17 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "P", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
+	keys = append(keys, "Esc", "qa")
+	labels = append(labels, "Back", "Quit")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteByte('\n')
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -855,15 +867,17 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "P", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
+	keys = append(keys, "Esc", "qa")
+	labels = append(labels, "Back", "Quit")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteByte('\n')
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

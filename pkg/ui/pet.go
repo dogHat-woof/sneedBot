@@ -22,8 +22,8 @@ func (t *Theme) FormatPetMenu(
 	allPets []*pet.Pet,
 	bestiaryPct float64,
 ) string {
-	keys := []string{"1-6", "0", "L", "U", "Z", "S", "C", "H", "Esc"}
-	labels := []string{"Equip", "Unequip", "Logs", "Upgrades", "Zones", "Stats", "Themes", "Help", "Back"}
+	keys := []string{"1-6", "0", "Esc", "qa"}
+	labels := []string{"Equip", "Unequip", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -150,7 +150,7 @@ func (t *Theme) FormatPetMenu(
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-6 to equip/toggle companion, [0] to unequip"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-6 to equip companion, [0] to unequip, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

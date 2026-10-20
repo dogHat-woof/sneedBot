@@ -254,6 +254,7 @@ func copyFile(src, dst string) error {
 }
 
 func (m *Manager) SaveAtomic(slot int, p *player.Player) error {
+	p.SetLastSaved(time.Now())
 	saveData := p.SaveData()
 
 	checksum, err := m.ComputeChecksum(saveData)

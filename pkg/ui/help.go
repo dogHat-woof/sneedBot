@@ -201,19 +201,21 @@ func (t *Theme) buildHelpFooter(termWidth int, totalPages int, statusMsg string)
 	sb.WriteLine(t.formatDelim(termWidth))
 	var keys, labels []string
 	if totalPages > 1 {
-		keys = []string{"N/P", "L", "U", "Z", "S", "C", "qa"}
-		labels = []string{"Page", "Logs", "Upgrades", "Zones", "Stats", "Themes", "Quit"}
+		keys = []string{"N/P", "Esc", "qa"}
+		labels = []string{"Page", "Back", "Quit"}
 	} else {
-		keys = []string{"L", "U", "Z", "S", "P", "C", "qa"}
-		labels = []string{"Logs", "Upgrades", "Zones", "Stats", "Pets", "Themes", "Quit"}
+		keys = []string{"Esc", "qa"}
+		labels = []string{"Back", "Quit"}
 	}
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press any menu key to navigate"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 	return sb.String()
@@ -266,12 +268,12 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		{tag: "[L] Logs", desc: "Live auto-combat battle feed and primary screen."},
 		{tag: "[U] Upgrades", desc: "Spend Iron, Silver, Gold on 9 permanent stats; [R] Roll Tickets."},
 		{tag: "[Z] Zones", desc: "Travel between unlocked world regions (level-gated)."},
-		{tag: "[S] Stats", desc: "Monster Bestiary discovery & lifetime combat records."},
+		{tag: "[S] Stats", desc: "Bestiary, Lifetime Records, Achievements, Attributes."},
 		{tag: "[P] Pets", desc: "Battle companions, equip active pet & unlock hero buffs."},
-		{tag: "[C] Themes / Config", desc: "Switch color schemes and configure combat log stream filters."},
-		{tag: "[H] Help", desc: "View this guide anytime from any screen."},
+		{tag: "[C] Themes", desc: "Configuration: Color themes & combat log stream filters."},
+		{tag: "[H] Help", desc: "View this game guide anytime from the base Log Viewer."},
 		{tag: "[T] Top", desc: "Covert Unix top-style disguise monitor."},
-		{tag: "[Esc] Back", desc: "Return to previous view / Live battle feed."},
+		{tag: "[Esc] Back", desc: "Return to the base battle log viewer from any screen."},
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}
 

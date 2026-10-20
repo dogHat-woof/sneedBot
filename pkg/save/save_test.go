@@ -45,6 +45,12 @@ func TestSaveAndLoad(t *testing.T) {
 	if snapLoaded.Silver != snapOriginal.Silver {
 		t.Errorf("Silver mismatch: got %d, want %d", snapLoaded.Silver, snapOriginal.Silver)
 	}
+	if snapLoaded.Metadata.LastSaved.IsZero() {
+		t.Errorf("Expected snapLoaded.Metadata.LastSaved to be non-zero after SaveAtomic")
+	}
+	if snapOriginal.Metadata.LastSaved.IsZero() {
+		t.Errorf("Expected snapOriginal.Metadata.LastSaved to be non-zero after SaveAtomic")
+	}
 }
 
 func TestScanSaveSlots(t *testing.T) {

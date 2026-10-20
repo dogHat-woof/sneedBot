@@ -5,12 +5,10 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"sneeder/pkg/combat"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
-	"sneeder/pkg/renderer"
 )
 
 // FormatCombatEvent formats a combat event into a themed visual string
@@ -189,34 +187,8 @@ func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWid
 	return sb.String()
 }
 
-var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
-// FormatAutoSaveBadge returns a styled ASCII spinning badge or success stamp for the top display.
-func (t *Theme) FormatAutoSaveBadge(status game.AutoSaveStatus, frame int) string {
-	switch status.State {
-	case game.AutoSaveSaving:
-		spin := spinnerFrames[frame%len(spinnerFrames)]
-		return t.Highlight.Sprintf("💾 %s Saving...", spin)
-	case game.AutoSaveSuccess:
-		if !status.LastSaved.IsZero() && time.Since(status.LastSaved) < 3*time.Second {
-			return t.Success.Sprintf("💾 [Saved %s ✔]", status.LastSaved.Format("15:04:05"))
-		}
-		if !status.LastSaved.IsZero() {
-			return t.Hint.Sprintf("💾 Saved %s", status.LastSaved.Format("15:04:05"))
-		}
-		return t.Hint.Sprint("💾 Autosave Ready")
-	case game.AutoSaveError:
-		return t.Error.Sprintf("💾 ✖ Save Error: %s", status.ErrMessage)
-	default:
-		if !status.LastSaved.IsZero() {
-			return t.Hint.Sprintf("💾 Saved %s", status.LastSaved.Format("15:04:05"))
-		}
-		return t.Hint.Sprint("💾 Autosave Active")
-	}
-}
-
 // FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
-func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot, autoSaveBadge ...string) string {
+func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
 	keys := []string{"U", "Z", "S", "P", "C", "H", "qa"}
 	labels := []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Help", "Quit"}
 
@@ -225,24 +197,7 @@ func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string
 	// Header
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
 	sb.WriteByte('\n')
-
-	versionStr := t.FormatRainbow(version)
-	badge := ""
-	if len(autoSaveBadge) > 0 && autoSaveBadge[0] != "" {
-		badge = autoSaveBadge[0]
-	}
-
-	if badge != "" {
-		headerLine := versionStr + "   " + badge
-		if renderer.VisibleLen(headerLine) <= max(20, termWidth-4) {
-			sb.WriteLine(t.formatTextCenter(headerLine, termWidth))
-		} else {
-			sb.WriteLine(t.formatTextCenter(versionStr, termWidth))
-			sb.WriteLine(t.formatTextCenter(badge, termWidth))
-		}
-	} else {
-		sb.WriteLine(t.formatTextCenter(versionStr, termWidth))
-	}
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
 	// Player Status Bar (if player initialized)

@@ -626,10 +626,7 @@ func (nf *Sneed) gameManagerStart(slot int) {
 // =====================================================================
 
 func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
-	var (
-		logs      []string
-		animFrame int
-	)
+	var logs []string
 
 	// Height taken up by static UI elements in FormatLogViewerMenu:
 	// - Logo block (~5 lines depending on ascii art)
@@ -697,11 +694,7 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			}
 		}
 
-		saveStatus := nf.Manager.AutoSaveStatus()
-		saveBadge := nf.Theme.FormatAutoSaveBadge(saveStatus, animFrame)
-		animFrame++
-
-		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap, saveBadge)
+		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -781,36 +774,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
-			return false
-		}
-		if strings.EqualFold(choice, "z") {
-			nextView = viewZones
-			return true
-		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "p") {
-			nextView = viewPets
-			return true
-		}
-		if strings.EqualFold(choice, "c") {
-			nextView = viewThemes
-			return true
-		}
-		if strings.EqualFold(choice, "h") || choice == "?" {
-			nextView = viewHelp
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
@@ -972,42 +937,14 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "u") {
-			nextView = viewUpgrades
-			return true
-		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "p") {
-			nextView = viewPets
-			return true
-		}
-		if strings.EqualFold(choice, "c") {
-			nextView = viewThemes
-			return true
-		}
-		if strings.EqualFold(choice, "h") || choice == "?" {
-			nextView = viewHelp
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
 		idx, err := strconv.Atoi(choice)
 		if err != nil || idx < 1 || idx > len(availableZones) {
-			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [Esc] Back, or menu key.", len(availableZones)))
+			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, or [Esc] Back to Logs.", len(availableZones)))
 			return false
 		}
 
@@ -1066,38 +1003,8 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			if currentTab != 1 {
-				currentTab = 1
-				page = 0
-				status.Clear()
-				return false
-			}
-			status.Set(nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [C] Themes, or [H] Help."))
-			return false
-		}
-		if strings.EqualFold(choice, "u") {
-			nextView = viewUpgrades
-			return true
-		}
-		if strings.EqualFold(choice, "z") {
-			nextView = viewZones
-			return true
-		}
-		if strings.EqualFold(choice, "c") {
-			nextView = viewThemes
-			return true
-		}
-		if strings.EqualFold(choice, "h") || choice == "?" {
-			nextView = viewHelp
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
@@ -1135,15 +1042,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			} else {
 				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
 			}
-		case strings.EqualFold(choice, "p"):
-			if page > 0 {
-				page--
-				status.Clear()
-			} else {
-				nextView = viewPets
-				return true
-			}
-		case choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
 			if totalPages <= 1 {
 				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
 			} else if page > 0 {
@@ -1154,9 +1053,9 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			}
 		default:
 			if totalPages > 1 {
-				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs."))
 			} else {
-				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs."))
 			}
 		}
 		return false
@@ -1270,36 +1169,8 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
-			return false
-		}
-		if strings.EqualFold(choice, "u") {
-			nextView = viewUpgrades
-			return true
-		}
-		if strings.EqualFold(choice, "z") {
-			nextView = viewZones
-			return true
-		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "p") {
-			nextView = viewPets
-			return true
-		}
-		if strings.EqualFold(choice, "h") || choice == "?" {
-			nextView = viewHelp
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
@@ -1346,7 +1217,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			case "4":
 				targetTheme = "tokyonight"
 			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [F] Filters, or menu key."))
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [F] Filters, or [Esc] Back to Logs."))
 				return false
 			}
 
@@ -1418,7 +1289,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
 			status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, or menu key."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, or [Esc] Back to Logs."))
 		}
 		return false
 	}, 500*time.Millisecond)
@@ -1460,32 +1331,8 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
-			return false
-		}
-		if strings.EqualFold(choice, "u") {
-			nextView = viewUpgrades
-			return true
-		}
-		if strings.EqualFold(choice, "z") {
-			nextView = viewZones
-			return true
-		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "c") {
-			nextView = viewThemes
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
@@ -1501,16 +1348,7 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
 			}
 			return false
-		case strings.EqualFold(choice, "p"):
-			if page > 0 {
-				page--
-				status.Clear()
-			} else {
-				nextView = viewPets
-				return true
-			}
-			return false
-		case choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
 			if totalPages <= 1 {
 				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
 			} else if page > 0 {
@@ -1523,9 +1361,9 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 		}
 
 		if totalPages > 1 {
-			status.Set(nf.Theme.Hint.Sprint("Press [N/P] Page, [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [C] Themes, or [qa] Quit."))
+			status.Set(nf.Theme.Hint.Sprint("Press [N/P] to turn pages, or [Esc] Back to Logs."))
 		} else {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] Logs, [U] Upgrades, [Z] Zones, [S] Stats, [P] Pets, [C] Themes, or [qa] Quit."))
+			status.Set(nf.Theme.Hint.Sprint("Press [Esc] Back to Logs."))
 		}
 		return false
 	}, 500*time.Millisecond)
@@ -1563,36 +1401,8 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
-			return true
-		}
-		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
-			return false
-		}
-		if strings.EqualFold(choice, "u") {
-			nextView = viewUpgrades
-			return true
-		}
-		if strings.EqualFold(choice, "z") {
-			nextView = viewZones
-			return true
-		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
-		if strings.EqualFold(choice, "c") {
-			nextView = viewThemes
-			return true
-		}
-		if strings.EqualFold(choice, "h") || choice == "?" {
-			nextView = viewHelp
-			return true
-		}
-		if strings.EqualFold(choice, "t") {
-			nextView = viewCovertTop
 			return true
 		}
 
@@ -1610,7 +1420,7 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 		// Numeric selection 1-N
 		idx, err := strconv.Atoi(choice)
 		if err != nil || idx < 1 || idx > len(allPets) {
-			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [0] Unequip, [Esc] Back, or menu key.", len(allPets)))
+			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [0] Unequip, or [Esc] Back to Logs.", len(allPets)))
 			return false
 		}
 

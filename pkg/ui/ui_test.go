@@ -1906,57 +1906,46 @@ func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
 	}
 }
 
-func TestZoneMenuBestiaryCrossNav(t *testing.T) {
+func TestZoneMenuCleanFooter(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("Explorer")
 	snap := p.Snapshot()
 	zones := zone.GetAvailableZones(snap.Level)
 
 	frame := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)
-	if !strings.Contains(frame, "[B] Monster Bestiary") {
-		t.Errorf("Expected [B] Monster Bestiary in Zone menu header")
+	if !strings.Contains(frame, "World Zones") {
+		t.Errorf("Expected World Zones in Zone menu header")
 	}
-	if !strings.Contains(frame, "Bestiary") {
-		t.Errorf("Expected Bestiary navigation key in Zone menu controls")
+	if !strings.Contains(frame, "Back") || !strings.Contains(frame, "Quit") {
+		t.Errorf("Expected Back and Quit navigation keys in Zone menu controls: %s", frame)
+	}
+	if strings.Contains(frame, "Bestiary") || strings.Contains(frame, "Themes") || strings.Contains(frame, "Config") {
+		t.Errorf("Zone menu should not display cross-nav to isolated menus: %s", frame)
 	}
 }
 
-func TestFormatAutoSaveBadge(t *testing.T) {
+func TestPlayerRecordsLastSavedDate(t *testing.T) {
 	thm := NewTheme("pastel")
-
-	// 1. Idle without prior save: returns active indicator
-	idleEmpty := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveIdle}, 0)
-	if !strings.Contains(idleEmpty, "Autosave Active") {
-		t.Errorf("Expected badge to show 'Autosave Active' when idle with zero LastSaved, got %q", idleEmpty)
+	p := player.NewPlayer("SavedHero")
+	enemies, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
 	}
 
-	// 2. Idle with prior save: displays saved timestamp
-	t0 := time.Date(2026, 10, 19, 14, 30, 0, 0, time.UTC)
-	idleSaved := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveIdle, LastSaved: t0}, 0)
-	if !strings.Contains(idleSaved, "Saved 14:30:00") {
-		t.Errorf("Expected idle badge to show 'Saved 14:30:00', got %q", idleSaved)
+	// 1. Before save: displays session in progress
+	snap := p.Snapshot()
+	frame0, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 0, "", snap, enemies)
+	if !strings.Contains(frame0, "Last Saved") || !strings.Contains(frame0, "Session in progress") {
+		t.Errorf("Expected initial player records to show Last Saved: Session in progress: %s", frame0)
 	}
 
-	// 3. Saving animation frames
-	frame0 := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSaving}, 0)
-	frame1 := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSaving}, 1)
-	if !strings.Contains(frame0, "Saving...") || !strings.Contains(frame0, "💾") {
-		t.Errorf("Expected saving badge to show 'Saving...' and icon, got %q", frame0)
-	}
-	if frame0 == frame1 {
-		t.Errorf("Expected consecutive animation frames to show distinct spinning dots, got %q == %q", frame0, frame1)
-	}
-
-	// 4. Success stamp within 3 seconds
-	succ := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSuccess, LastSaved: time.Now()}, 0)
-	if !strings.Contains(succ, "Saved") || !strings.Contains(succ, "✔") {
-		t.Errorf("Expected success badge to contain 'Saved' and checkmark, got %q", succ)
-	}
-
-	// 5. Error stamp
-	errBadge := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveError, ErrMessage: "Disk full"}, 0)
-	if !strings.Contains(errBadge, "Save Error") || !strings.Contains(errBadge, "Disk full") {
-		t.Errorf("Expected error badge to contain 'Save Error' and error message, got %q", errBadge)
+	// 2. Set saved timestamp
+	t0 := time.Date(2026, 10, 19, 15, 30, 45, 0, time.UTC)
+	p.SetLastSaved(t0)
+	snap2 := p.Snapshot()
+	frame1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 0, "", snap2, enemies)
+	if !strings.Contains(frame1, "Last Saved") || !strings.Contains(frame1, "2026-10-19 15:30:45") {
+		t.Errorf("Expected player records to show formatted date 2026-10-19 15:30:45: %s", frame1)
 	}
 }
 
@@ -2006,7 +1995,7 @@ func TestFormatConfigMenu(t *testing.T) {
 	}
 }
 
-func TestStatsMenuPetNavigationFooter(t *testing.T) {
+func TestStatsMenuIsolatedNavigation(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("PetTester")
 	snap := p.Snapshot()
@@ -2017,26 +2006,26 @@ func TestStatsMenuPetNavigationFooter(t *testing.T) {
 
 	// Test Bestiary Menu
 	bestiary, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, enemies)
-	if !strings.Contains(bestiary, "Pets") || !strings.Contains(bestiary, "Config") {
-		t.Errorf("FormatBestiaryMenu missing 'Pets' or 'Config' in footer controls: %s", bestiary)
+	if !strings.Contains(bestiary, "Back") || !strings.Contains(bestiary, "Tabs") {
+		t.Errorf("FormatBestiaryMenu missing 'Back' or 'Tabs' in footer controls: %s", bestiary)
 	}
 
 	// Test Player Records Menu
 	records, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 0, "", snap, enemies)
-	if !strings.Contains(records, "Pets") || !strings.Contains(records, "Config") {
-		t.Errorf("FormatPlayerStatsMenu missing 'Pets' or 'Config' in footer controls: %s", records)
+	if !strings.Contains(records, "Back") || !strings.Contains(records, "Tabs") {
+		t.Errorf("FormatPlayerStatsMenu missing 'Back' or 'Tabs' in footer controls: %s", records)
 	}
 
 	// Test Achievements Menu
 	achievements, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 24, 0, "", snap)
-	if !strings.Contains(achievements, "Pets") || !strings.Contains(achievements, "Config") {
-		t.Errorf("FormatAchievementsMenu missing 'Pets' or 'Config' in footer controls: %s", achievements)
+	if !strings.Contains(achievements, "Back") || !strings.Contains(achievements, "Tabs") {
+		t.Errorf("FormatAchievementsMenu missing 'Back' or 'Tabs' in footer controls: %s", achievements)
 	}
 
 	// Test Player Attributes Menu
 	attributes, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 0, "", snap)
-	if !strings.Contains(attributes, "Pets") || !strings.Contains(attributes, "Config") {
-		t.Errorf("FormatPlayerAttributesMenu missing 'Pets' or 'Config' in footer controls: %s", attributes)
+	if !strings.Contains(attributes, "Back") || !strings.Contains(attributes, "Tabs") {
+		t.Errorf("FormatPlayerAttributesMenu missing 'Back' or 'Tabs' in footer controls: %s", attributes)
 	}
 }
 

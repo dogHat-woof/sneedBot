@@ -78,6 +78,7 @@ type Resources struct {
 type Metadata struct {
 	CreatedAt  time.Time     `json:"createdAt"`
 	TimePlayed time.Duration `json:"timePlayed"`
+	LastSaved  time.Time     `json:"lastSaved,omitempty"`
 }
 
 // UpgradeType identifies the specific player stat upgrade being purchased.
@@ -565,6 +566,20 @@ func (p *Player) AddPlayTime(delta time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.metadata.TimePlayed += delta
+}
+
+// SetLastSaved safely sets the timestamp when the character was saved to disk.
+func (p *Player) SetLastSaved(t time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.metadata.LastSaved = t
+}
+
+// LastSaved returns the timestamp when the character was saved to disk.
+func (p *Player) LastSaved() time.Time {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.metadata.LastSaved
 }
 
 // ResetSessionStats clears current session counters and resets the session start timer.

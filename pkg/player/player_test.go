@@ -992,6 +992,40 @@ func TestPlayerLogFilterConfig(t *testing.T) {
 	}
 }
 
+func TestPlayerLastSavedMetadata(t *testing.T) {
+	p := NewPlayer("SaveTimestampHero")
+
+	// Initially zero
+	if !p.LastSaved().IsZero() {
+		t.Errorf("Expected initial LastSaved to be zero, got %v", p.LastSaved())
+	}
+	if !p.Snapshot().Metadata.LastSaved.IsZero() {
+		t.Errorf("Expected initial snapshot LastSaved to be zero")
+	}
+
+	// Set timestamp
+	saveTime := time.Date(2026, 10, 19, 21, 0, 0, 0, time.UTC)
+	p.SetLastSaved(saveTime)
+
+	if !p.LastSaved().Equal(saveTime) {
+		t.Errorf("LastSaved mismatch: got %v, want %v", p.LastSaved(), saveTime)
+	}
+	if !p.Snapshot().Metadata.LastSaved.Equal(saveTime) {
+		t.Errorf("Snapshot LastSaved mismatch: got %v, want %v", p.Snapshot().Metadata.LastSaved, saveTime)
+	}
+
+	// Persists through SaveData and NewPlayerFromSave
+	sd := p.SaveData()
+	if !sd.Metadata.LastSaved.Equal(saveTime) {
+		t.Errorf("SaveData.Metadata.LastSaved mismatch: got %v, want %v", sd.Metadata.LastSaved, saveTime)
+	}
+
+	reloaded := NewPlayerFromSave(sd)
+	if !reloaded.LastSaved().Equal(saveTime) {
+		t.Errorf("Reloaded player LastSaved mismatch: got %v, want %v", reloaded.LastSaved(), saveTime)
+	}
+}
+
 
 
 

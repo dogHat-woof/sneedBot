@@ -31,8 +31,8 @@ func formatToggleBadge(enabled bool, t *Theme) string {
 
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
 func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg string, filters player.LogFilterConfig, pSnap player.Snapshot) string {
-	keys := []string{"1-6", "7", "C", "L", "U", "Z", "S", "P", "H", "Esc"}
-	labels := []string{"Toggle", "Reset", "Themes", "Logs", "Upgrades", "Zones", "Stats", "Pets", "Help", "Back"}
+	keys := []string{"1-6", "7", "C", "Esc", "qa"}
+	labels := []string{"Toggle", "Reset", "Themes", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -110,7 +110,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-6] to toggle, [7] to reset, [C] for Themes, or menu key"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-6] to toggle, [7] to reset, [C] for Themes, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -119,8 +119,8 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 
 // FormatConfigThemeTab renders Tab 1 of the configuration menu (Themes with Config header and tabs).
 func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	keys := []string{"1-4", "C", "F", "L", "U", "Z", "S", "P", "H", "Esc"}
-	labels := []string{"Select", "Cycle", "Filters", "Logs", "Upgrades", "Zones", "Stats", "Pets", "Help", "Back"}
+	keys := []string{"1-4", "C", "F", "Esc", "qa"}
+	labels := []string{"Select", "Cycle", "Filters", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -203,7 +203,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [F] for Log Filters, [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [F] for Filters, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

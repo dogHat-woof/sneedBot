@@ -25,11 +25,11 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	var keys []string
 	var labels []string
 	if travelKey != "" {
-		keys = []string{travelKey, "B", "L", "U", "S", "P", "C", "H", "Esc"}
-		labels = []string{"Travel", "Bestiary", "Logs", "Upgrades", "Stats", "Pets", "Themes", "Help", "Back"}
+		keys = []string{travelKey, "Esc", "qa"}
+		labels = []string{"Travel", "Back", "Quit"}
 	} else {
-		keys = []string{"B", "L", "U", "S", "P", "C", "H", "Esc"}
-		labels = []string{"Bestiary", "Logs", "Upgrades", "Stats", "Pets", "Themes", "Help", "Back"}
+		keys = []string{"Esc", "qa"}
+		labels = []string{"Back", "Quit"}
 	}
 
 	var sb LineBuilder
@@ -46,10 +46,8 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 		sb.WriteByte('\n')
 	}
 
-	// Zones Section Header & Cross-Nav Tab
-	sb.WriteLine(t.formatRainbowHeader("🗺️ World Zones & Bestiary", termWidth))
-	tabBar := t.Highlight.Sprint("[Z] World Zones (Active)") + "    " + t.Hint.Sprint("[B] Monster Bestiary")
-	sb.WriteLine(t.formatTextCenter(tabBar, termWidth))
+	// Zones Section Header
+	sb.WriteLine(t.formatRainbowHeader("🗺️ World Zones", termWidth))
 	sb.WriteByte('\n')
 
 	type zoneRow struct {
@@ -133,8 +131,10 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if travelKey != "" {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Enter %s to travel, or [Esc] Back to Logs", travelKey), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter a zone number to travel"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
