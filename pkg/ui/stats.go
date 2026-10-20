@@ -482,7 +482,6 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Records", "Pet Discovery Rate", fmt.Sprintf("%d / %d Pets (%.1f%%)", unlockedPets, totalPets, petPct)},
 		PlayerStatRow{"Records", "Achievement Completion Rate", fmt.Sprintf("%d / %d Total Ranks (%.1f%%)", totalRanks, maxTotalRanks, achPct)},
 		PlayerStatRow{"Records", "Upgrade Completion Rate", fmt.Sprintf("%d / %d Upgrades (%.1f%%)", totalUpgrades, maxUpgrades, upgradePct)},
-		PlayerStatRow{"Records", "Permanent Upgrades Bought", fmt.Sprintf("%d upgrades purchased", pSnap.Meta.TotalUpgradesPurchased)},
 	)
 
 	// 4. Resource Economy (Gained / Spent)
@@ -499,6 +498,23 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 	)
 
 	return rows
+}
+
+func getCategoryHeader(category string) (string, string) {
+	switch category {
+	case "Character":
+		return "👤", "Character"
+	case "Combat":
+		return "⚔️", "Combat"
+	case "Progression":
+		return "📈", "Progression"
+	case "Records":
+		return "🏆", "Records"
+	case "Economy":
+		return "💰", "Economy"
+	default:
+		return "📜", category
+	}
 }
 
 // FormatPlayerStatsMenu renders the Player Lifetime Records tab with dynamic height awareness and pagination.
@@ -544,8 +560,14 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	// 4. Render Stat Rows
+	// 4. Render Stat Rows with Section Subheaders
 	useTwoLines := termWidth < 74
+
+	boxWidth := min(termWidth-2, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
+	innerWidth := max(20, boxWidth-4)
 
 	maxLabelLen := 0
 	for i := startIndex; i < endIndex; i++ {
@@ -553,71 +575,52 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 			maxLabelLen = l
 		}
 	}
-	targetLabelWidth := max(30, maxLabelLen+3)
+	targetLabelWidth := max(28, maxLabelLen+1)
 
-	type renderedStatRow struct {
-		isTwoLines bool
-		line1      string
-		line2      string
-	}
-
-	rendered := make([]renderedStatRow, 0, endIndex-startIndex)
-	maxBlockWidth := 0
+	var recordLines []string
+	var lastCategory string
 
 	for i := startIndex; i < endIndex; i++ {
 		row := rows[i]
-		catBadge := t.AltTextBold.Sprintf("[%s]", padRight(row.Category, 11))
-		valStr := t.TextBold.Sprint(row.Value)
 
-		singleLineWidth := 13 + 1 + targetLabelWidth + renderer.VisibleLen(row.Value)
-		rowTwoLines := useTwoLines || singleLineWidth > termWidth-4
+		// Section subheader whenever category begins or changes
+		if i == startIndex || row.Category != lastCategory {
+			if i > startIndex {
+				recordLines = append(recordLines, "")
+			}
+			icon, catName := getCategoryHeader(row.Category)
+			prefix := fmt.Sprintf("── %s %s ", icon, catName)
+			prefixLen := renderer.VisibleLen(prefix)
+			ruleLen := max(3, innerWidth-prefixLen)
+			subLine := fmt.Sprintf("%s%s%s%s",
+				t.Grey.Sprint("── "),
+				icon+" ",
+				t.AltTextBold.Sprint(catName),
+				t.Grey.Sprint(" "+strings.Repeat("─", ruleLen)),
+			)
+			recordLines = append(recordLines, subLine)
+			lastCategory = row.Category
+		}
+
+		valStr := t.TextBold.Sprint(row.Value)
+		singleLineWidth := 2 + targetLabelWidth + 1 + renderer.VisibleLen(row.Value)
+		rowTwoLines := useTwoLines || singleLineWidth > innerWidth
 
 		if !rowTwoLines {
 			dotsPart := formatLeaderDots(row.Label, targetLabelWidth, t.Grey)
-			line := fmt.Sprintf("%s %s%s", catBadge, dotsPart, valStr)
-			w := renderer.VisibleLen(line)
-			if w > maxBlockWidth {
-				maxBlockWidth = w
-			}
-			rendered = append(rendered, renderedStatRow{
-				isTwoLines: false,
-				line1:      line,
-			})
+			line := fmt.Sprintf("  %s %s", dotsPart, valStr)
+			recordLines = append(recordLines, line)
 		} else {
-			line1 := fmt.Sprintf("%s %s:", catBadge, t.TextBold.Sprint(row.Label))
+			line1 := fmt.Sprintf("  %s:", t.TextBold.Sprint(row.Label))
 			line2 := "      " + valStr
-			w1 := renderer.VisibleLen(line1)
-			w2 := renderer.VisibleLen(line2)
-			w := max(w1, w2)
-			if w > maxBlockWidth {
-				maxBlockWidth = w
-			}
-			rendered = append(rendered, renderedStatRow{
-				isTwoLines: true,
-				line1:      line1,
-				line2:      line2,
-			})
-		}
-	}
-
-	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
-		boxWidth = termWidth
-	}
-
-	var recordLines []string
-	for _, r := range rendered {
-		if !r.isTwoLines {
-			recordLines = append(recordLines, r.line1)
-		} else {
-			recordLines = append(recordLines, r.line1)
-			if renderer.VisibleLen(r.line2) > boxWidth-6 && boxWidth > 20 {
-				wrapped := t.WrapStatusMessage(strings.TrimSpace(r.line2), boxWidth-6)
+			recordLines = append(recordLines, line1)
+			if renderer.VisibleLen(line2) > innerWidth && innerWidth > 20 {
+				wrapped := t.WrapStatusMessage(strings.TrimSpace(line2), innerWidth-6)
 				for wl := range strings.SplitSeq(wrapped, "\n") {
 					recordLines = append(recordLines, "      "+wl)
 				}
 			} else {
-				recordLines = append(recordLines, r.line2)
+				recordLines = append(recordLines, line2)
 			}
 		}
 	}

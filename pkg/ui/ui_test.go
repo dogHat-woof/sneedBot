@@ -3331,12 +3331,14 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		"Pet Discovery Rate",
 		"Achievement Completion Rate",
 		"Upgrade Completion Rate",
-		"Permanent Upgrades Bought",
 	}
 	for _, lbl := range requiredLabels {
 		if _, ok := rowMap[lbl]; !ok {
 			t.Errorf("Missing expected Records stat row: %q", lbl)
 		}
+	}
+	if _, ok := rowMap["Permanent Upgrades Bought"]; ok {
+		t.Errorf("Permanent Upgrades Bought should be removed from Records")
 	}
 
 	if !strings.Contains(rowMap["Total Game Completion"], "4.2%") {
@@ -3426,12 +3428,25 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	}
 
 	// 3. Verify FormatPlayerStatsMenu rendering
-	// Tall terminal (60 lines): contains all completion rates on single page
+	// Tall terminal (60 lines): contains all completion rates on single page and subheaders
 	frameTall, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snapEnemies, eCache, petCache)
 	for _, lbl := range requiredLabels {
 		if !strings.Contains(frameTall, lbl) {
 			t.Errorf("Tall menu missing %q in frame", lbl)
 		}
+	}
+
+	// Verify all 5 category subheaders appear in the frame
+	expectedSubheaders := []string{"Character", "Combat", "Progression", "Records", "Economy"}
+	for _, sh := range expectedSubheaders {
+		if !strings.Contains(frameTall, sh) {
+			t.Errorf("Tall menu missing subheader %q", sh)
+		}
+	}
+
+	// Verify Active Zone Mastery fits cleanly on a single line on 80-col terminal (no two-line split)
+	if strings.Contains(frameTall, "Active Zone Mastery:\n") {
+		t.Errorf("Active Zone Mastery wrapped to two lines on 80-width terminal")
 	}
 
 	// 24-line terminal Page 1: contains Records rows
