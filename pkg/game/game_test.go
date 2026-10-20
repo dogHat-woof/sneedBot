@@ -565,7 +565,7 @@ func TestAllowsLogFilter(t *testing.T) {
 	if def.ShowAutosave {
 		t.Errorf("DefaultLogFilterConfig must have ShowAutosave=false")
 	}
-	if !def.ShowEnemy || !def.ShowPet || !def.ShowPlayer || !def.ShowRewards || !def.ShowSystem {
+	if !def.ShowEnemy || !def.ShowPet || !def.ShowPlayer || !def.ShowRewards || !def.ShowResources || !def.ShowSystem {
 		t.Errorf("DefaultLogFilterConfig must have combat categories enabled")
 	}
 
@@ -670,6 +670,23 @@ func TestAllowsLogFilter(t *testing.T) {
 	filters.ShowRewards = false
 	if AllowsLog(victoryEvt, filters) {
 		t.Errorf("Expected victory reward to be filtered when ShowRewards=false")
+	}
+
+	// 7. Resource gain logs
+	lootEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventResource,
+			Message: "Loot: +12 XP, ⛏️ 5 Iron",
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(lootEvt, filters) {
+		t.Errorf("Expected resource loot to be allowed by default")
+	}
+	filters.ShowResources = false
+	if AllowsLog(lootEvt, filters) {
+		t.Errorf("Expected resource loot to be filtered when ShowResources=false")
 	}
 }
 

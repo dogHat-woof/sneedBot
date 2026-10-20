@@ -144,6 +144,8 @@ func formatLogEvent(evt LogEvent) string {
 		return ce.Message
 	case combat.EventPetLevelUp:
 		return ce.Message
+	case combat.EventResource:
+		return ce.Message
 	default:
 		return ""
 	}
@@ -163,6 +165,9 @@ func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
 		}
 		if strings.Contains(lower, "pet") {
 			return f.ShowPet
+		}
+		if strings.Contains(lower, "loot:") || strings.Contains(lower, "gained:") || strings.Contains(lower, "resource") {
+			return f.ShowResources
 		}
 		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") || strings.Contains(lower, "victory") {
 			return f.ShowRewards
@@ -184,6 +189,9 @@ func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
 				return f.ShowPlayer
 			}
 			return f.ShowPlayer
+
+		case combat.EventResource:
+			return f.ShowResources
 
 		case combat.EventVictory, combat.EventDefeat, combat.EventZoneLevelUp:
 			return f.ShowRewards

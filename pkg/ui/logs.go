@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"sneeder/pkg/combat"
@@ -105,7 +106,45 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		return t.MissedHit.Sprintf("💨 %s", ce.Message)
 
 	case combat.EventVictory:
-		return t.Success.Sprintf("★ VICTORY: %s", ce.Message)
+		msg := ce.Message
+		if strings.HasPrefix(msg, "★ VICTORY: ") {
+			msg = strings.TrimPrefix(msg, "★ VICTORY: ")
+		} else if strings.HasPrefix(msg, "VICTORY: ") {
+			msg = strings.TrimPrefix(msg, "VICTORY: ")
+		}
+		if strings.HasSuffix(msg, " Defeated!") {
+			enemyName := strings.TrimSuffix(msg, " Defeated!")
+			return fmt.Sprintf("%s %s %s",
+				t.VictoryBold.Sprint("★ VICTORY:"),
+				t.MonsterBold.Sprint(enemyName),
+				t.VictoryBold.Sprint("Defeated!"),
+			)
+		}
+		return t.VictoryBold.Sprintf("★ VICTORY: %s", msg)
+
+	case combat.EventResource:
+		if ce.ResourceData != nil {
+			var parts []string
+			if ce.ResourceData.XP > 0 {
+				parts = append(parts, t.XPBold.Sprintf("+%.0f XP", ce.ResourceData.XP))
+			}
+			if ce.ResourceData.Iron > 0 {
+				parts = append(parts, t.IronBold.Sprintf("⛏️ %d Iron", ce.ResourceData.Iron))
+			}
+			if ce.ResourceData.Silver > 0 {
+				parts = append(parts, t.SilverBold.Sprintf("🪙 %d Silver", ce.ResourceData.Silver))
+			}
+			if ce.ResourceData.Gold > 0 {
+				parts = append(parts, t.GoldBold.Sprintf("👑 %d Gold", ce.ResourceData.Gold))
+			}
+			if ce.ResourceData.Ticket > 0 {
+				parts = append(parts, t.TicketBold.Sprintf("🎟️ %d Ticket", ce.ResourceData.Ticket))
+			}
+			if len(parts) > 0 {
+				return fmt.Sprintf("%s %s", t.GoldBold.Sprint("💰 Loot:"), strings.Join(parts, "  "))
+			}
+		}
+		return t.GoldBold.Sprintf("💰 %s", ce.Message)
 
 	case combat.EventDefeat:
 		return t.Error.Sprintf("💀 DEFEAT: %s", ce.Message)
@@ -130,6 +169,9 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 		}
 		if strings.Contains(lower, "pet level up") {
 			return t.PetBold.Sprintf("🐾 %s", evt.SystemMsg)
+		}
+		if strings.Contains(lower, "loot:") || strings.Contains(lower, "gained:") || strings.Contains(lower, "resource") {
+			return t.GoldBold.Sprintf("💰 %s", evt.SystemMsg)
 		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
 			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)

@@ -17,23 +17,25 @@ import (
 
 // LogFilterConfig controls which categories of events appear in the live log viewer.
 type LogFilterConfig struct {
-	ShowAutosave bool `json:"show_autosave"`
-	ShowEnemy    bool `json:"show_enemy"`
-	ShowPet      bool `json:"show_pet"`
-	ShowPlayer   bool `json:"show_player"`
-	ShowRewards  bool `json:"show_rewards"`
-	ShowSystem   bool `json:"show_system"`
+	ShowAutosave  bool `json:"show_autosave"`
+	ShowEnemy     bool `json:"show_enemy"`
+	ShowPet       bool `json:"show_pet"`
+	ShowPlayer    bool `json:"show_player"`
+	ShowRewards   bool `json:"show_rewards"`
+	ShowResources bool `json:"show_resources"`
+	ShowSystem    bool `json:"show_system"`
 }
 
 // DefaultLogFilterConfig returns the default filter settings with autosave disabled to protect combat logs.
 func DefaultLogFilterConfig() LogFilterConfig {
 	return LogFilterConfig{
-		ShowAutosave: false, // Default false to prevent flooding early combat logs
-		ShowEnemy:    true,
-		ShowPet:      true,
-		ShowPlayer:   true,
-		ShowRewards:  true,
-		ShowSystem:   true,
+		ShowAutosave:  false, // Default false to prevent flooding early combat logs
+		ShowEnemy:     true,
+		ShowPet:       true,
+		ShowPlayer:    true,
+		ShowRewards:   true,
+		ShowResources: true,
+		ShowSystem:    true,
 	}
 }
 
@@ -1018,6 +1020,8 @@ func (p *Player) ToggleLogFilter(category string) LogFilterConfig {
 		p.base.LogFilters.ShowPlayer = !p.base.LogFilters.ShowPlayer
 	case "rewards":
 		p.base.LogFilters.ShowRewards = !p.base.LogFilters.ShowRewards
+	case "resources", "resource", "loot":
+		p.base.LogFilters.ShowResources = !p.base.LogFilters.ShowResources
 	case "system":
 		p.base.LogFilters.ShowSystem = !p.base.LogFilters.ShowSystem
 	}

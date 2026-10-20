@@ -2245,7 +2245,8 @@ func TestFormatConfigMenu(t *testing.T) {
 	}
 	if !strings.Contains(tab2, "Autosave Logs") || !strings.Contains(tab2, "Enemy Attack Logs") ||
 		!strings.Contains(tab2, "Companion Pet Logs") || !strings.Contains(tab2, "Player Attack Logs") ||
-		!strings.Contains(tab2, "Rewards & Drops") || !strings.Contains(tab2, "System & Recovery") {
+		!strings.Contains(tab2, "Rewards & Drops") || !strings.Contains(tab2, "Resource Gain Logs") ||
+		!strings.Contains(tab2, "System & Recovery") {
 		t.Errorf("ConfigMenu Tab 2 missing filter categories")
 	}
 	// By default, Autosave is OFF, while combat streams are ON
@@ -2418,6 +2419,9 @@ func TestThemeAuditRegistryAndCaching(t *testing.T) {
 		}
 		if thm.AutoHealer != thm.Heal || thm.AutoHealerBold != thm.HealBold {
 			t.Errorf("Theme %q AutoHealer does not match Heal", name)
+		}
+		if thm.Victory == nil || thm.VictoryBold == nil {
+			t.Errorf("Theme %q missing Victory / VictoryBold", name)
 		}
 
 		// Swatch and descriptions
@@ -3222,6 +3226,74 @@ func TestModularBlockAlignmentAcrossAllCards(t *testing.T) {
 				t.Errorf("[Width %d] Res+Upgrade row %d visible length = %d, want %d", termW, i, vLen, termW)
 			}
 		}
+	}
+}
+
+func TestVictoryMessageUniqueThemingAndResourceLogs(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. Victory message unique theming
+	vicEvt := &combat.CombatEvent{
+		Type:    combat.EventVictory,
+		Message: "Bird Defeated!",
+	}
+	vicFormatted := thm.FormatCombatEvent(vicEvt)
+
+	// Must contain gold victory banner
+	if !strings.Contains(vicFormatted, thm.VictoryBold.Sprint("★ VICTORY:")) {
+		t.Errorf("Victory message missing gold ★ VICTORY: header: %s", vicFormatted)
+	}
+	// Must highlight enemy name in MonsterBold
+	if !strings.Contains(vicFormatted, thm.MonsterBold.Sprint("Bird")) {
+		t.Errorf("Victory message missing highlighted MonsterBold name 'Bird': %s", vicFormatted)
+	}
+	if !strings.Contains(vicFormatted, thm.VictoryBold.Sprint("Defeated!")) {
+		t.Errorf("Victory message missing VictoryBold 'Defeated!': %s", vicFormatted)
+	}
+	// VictoryBold must be distinct from PetBold (gold vs green)
+	if thm.VictoryBold == thm.PetBold {
+		t.Errorf("VictoryBold must be distinct from PetBold")
+	}
+
+	// 2. Pet attack uses PetBold (green)
+	petEvt := &combat.CombatEvent{
+		Type: combat.EventMiss,
+		HitData: &combat.HitContext{
+			IsPet:        true,
+			AttackerName: "Trusty Mouse",
+		},
+	}
+	petFormatted := thm.FormatCombatEvent(petEvt)
+	if !strings.Contains(petFormatted, thm.PetBold.Sprint("Trusty Mouse")) {
+		t.Errorf("Pet event should use PetBold color: %s", petFormatted)
+	}
+
+	// 3. Resource gain log event formatting
+	lootEvt := &combat.CombatEvent{
+		Type:    combat.EventResource,
+		Message: "Loot: +15 XP  ⛏️ 5 Iron  🪙 1 Silver",
+		ResourceData: &combat.ResourceContext{
+			XP:     15.0,
+			Iron:   5,
+			Silver: 1,
+		},
+	}
+	lootFormatted := thm.FormatCombatEvent(lootEvt)
+	if !strings.Contains(lootFormatted, "💰 Loot:") {
+		t.Errorf("Resource log missing '💰 Loot:': %s", lootFormatted)
+	}
+	if !strings.Contains(lootFormatted, "+15 XP") || !strings.Contains(lootFormatted, "5 Iron") || !strings.Contains(lootFormatted, "1 Silver") {
+		t.Errorf("Resource log missing resource details: %s", lootFormatted)
+	}
+
+	// 4. System loot formatting
+	sysLoot := game.LogEvent{
+		Type:      game.LogSystem,
+		SystemMsg: "Loot: Gained 100 Iron",
+	}
+	sysFormatted := thm.FormatLogEvent(sysLoot)
+	if !strings.Contains(sysFormatted, "💰") {
+		t.Errorf("System loot log missing 💰 prefix: %s", sysFormatted)
 	}
 }
 

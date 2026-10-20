@@ -395,6 +395,8 @@ type Theme struct {
 	PetBold     *color.Color
 	Monster     *color.Color
 	MonsterBold *color.Color
+	Victory     *color.Color
+	VictoryBold *color.Color
 
 	// Inputs
 	InputBracket *color.Color
@@ -757,6 +759,8 @@ func setThemes(name string, p Palette) *Theme {
 		PetBold:     getColor(p.Green).Add(color.Bold),
 		Monster:     getColor(p.Red),
 		MonsterBold: getColor(p.Red).Add(color.Bold),
+		Victory:     getColor(p.Gold),
+		VictoryBold: getColor(p.Gold).Add(color.Bold),
 
 		// Input Functions
 		InputBracket: getColor(p.Blue).Add(color.Bold),

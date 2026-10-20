@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"sneeder/pkg/enemy"
@@ -24,13 +25,24 @@ const (
 	EventVictory
 	EventZoneLevelUp
 	EventPetLevelUp
+	EventResource
 )
+
+// ResourceContext holds the breakdown of XP and currencies awarded from a victory.
+type ResourceContext struct {
+	XP     float64
+	Iron   int64
+	Silver int64
+	Gold   int64
+	Ticket int64
+}
 
 // CombatEvent encapsulates the outcome and context of an action round or combat conclusion.
 type CombatEvent struct {
-	Type    EventType
-	Message string
-	HitData *HitContext
+	Type         EventType
+	Message      string
+	HitData      *HitContext
+	ResourceData *ResourceContext
 }
 
 // Session coordinates a 1-on-1 battle between a Player and an Enemy instance.
@@ -162,17 +174,21 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	playerXP := eSnap.XP * xpMultiplier
 	s.Player.AddXP(playerXP)
 
+	var ironGained, silverGained, goldGained int64
 	if eSnap.Iron > 0 {
 		iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*ironMultiplier)))
 		s.Player.AddIron(iron)
+		ironGained = iron
 	}
 	if eSnap.Silver > 0 {
 		silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*silverMultiplier)))
 		s.Player.AddSilver(silver)
+		silverGained = silver
 	}
 	if eSnap.Gold > 0 {
 		gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*goldMultiplier)))
 		s.Player.AddGold(gold)
+		goldGained = gold
 	}
 	if eSnap.Ticket > 0 {
 		s.Player.AddTicket(eSnap.Ticket)
@@ -205,6 +221,42 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	select {
 	case <-ctx.Done():
 	case s.Events <- CombatEvent{Type: EventVictory, Message: eSnap.Name + " Defeated!"}:
+	}
+
+	var dropParts []string
+	if playerXP > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("+%.0f XP", playerXP))
+	}
+	if ironGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("⛏️ %d Iron", ironGained))
+	}
+	if silverGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("🪙 %d Silver", silverGained))
+	}
+	if goldGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("👑 %d Gold", goldGained))
+	}
+	if eSnap.Ticket > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("🎟️ %d Ticket", eSnap.Ticket))
+	}
+
+	if len(dropParts) > 0 {
+		lootMsg := "Loot: " + strings.Join(dropParts, "  ")
+		select {
+		case <-ctx.Done():
+			return true
+		case s.Events <- CombatEvent{
+			Type:    EventResource,
+			Message: lootMsg,
+			ResourceData: &ResourceContext{
+				XP:     playerXP,
+				Iron:   ironGained,
+				Silver: silverGained,
+				Gold:   goldGained,
+				Ticket: eSnap.Ticket,
+			},
+		}:
+		}
 	}
 
 	if eSnap.Ticket > 0 {

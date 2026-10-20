@@ -1498,19 +1498,26 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				if updated.ShowRewards {
 					stateStr = "ON"
 				}
-				status.Set(nf.Theme.Success.Sprintf("Rewards & drop log stream set to %s.", stateStr))
+				status.Set(nf.Theme.Success.Sprintf("Rewards & outcomes log stream set to %s.", stateStr))
 			case "6":
+				updated := nf.Player.ToggleLogFilter("resources")
+				stateStr := "OFF"
+				if updated.ShowResources {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Resource gain log stream set to %s.", stateStr))
+			case "7":
 				updated := nf.Player.ToggleLogFilter("system")
 				stateStr := "OFF"
 				if updated.ShowSystem {
 					stateStr = "ON"
 				}
 				status.Set(nf.Theme.Success.Sprintf("System recovery log stream set to %s.", stateStr))
-			case "7":
+			case "8":
 				nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
 				status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
 			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, [B] for Blocks, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-7] to toggle, [8] to reset, [C] for Themes, [B] for Blocks, or [Esc] Back to Logs."))
 			}
 			return false
 		}

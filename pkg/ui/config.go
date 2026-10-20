@@ -36,7 +36,7 @@ func formatToggleBadge(enabled bool, t *Theme) string {
 }
 
 var (
-	configFilterKeys   = []string{"1-6", "7", "C", "B", "Esc", "qa"}
+	configFilterKeys   = []string{"1-7", "8", "C", "B", "Esc", "qa"}
 	configFilterLabels = []string{"Toggle", "Reset", "Themes", "Blocks", "Back", "Quit"}
 
 	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
@@ -80,7 +80,8 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 		{"3", "🐾", "Companion Pet Logs", filters.ShowPet, "Pet companion attacks, crits, and pet level-up notices"},
 		{"4", "🗡️", "Player Attack Logs", filters.ShowPlayer, "Player strikes, crits, double hits, and missed swings"},
 		{"5", "🏆", "Rewards & Drops", filters.ShowRewards, "Encounter victories, ticket rewards, and zone level-ups"},
-		{"6", "💚", "System & Recovery", filters.ShowSystem, "Auto-Healer passive HP regeneration and revival countdowns"},
+		{"6", "💰", "Resource Gain Logs", filters.ShowResources, "Loot dropped from defeats: Iron, Silver, Gold, Tickets & XP"},
+		{"7", "💚", "System & Recovery", filters.ShowSystem, "Auto-Healer passive HP regeneration and revival countdowns"},
 	}
 
 	boxWidth := min(termWidth-4, 84)
@@ -111,7 +112,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 		filterLines = append(filterLines, "")
 	}
 
-	resetLine := fmt.Sprintf("%s%s %s", leftPad, t.OpenBracket+t.ID.Sprint("7")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
+	resetLine := fmt.Sprintf("%s%s %s", leftPad, t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
 	filterLines = append(filterLines, resetLine)
 
 	card := t.FrameBlock("📜 Live Combat Log Filters", filterLines, boxWidth, len(filterLines)+2, t.OrangeBold)
@@ -126,7 +127,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-6] toggle, [7] reset, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-7] toggle, [8] reset, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

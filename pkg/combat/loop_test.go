@@ -53,6 +53,7 @@ func TestSessionVictory(t *testing.T) {
 	session.RunBackground(ctx)
 
 	var victoryReceived bool
+	var resourceReceived bool
 	for evt := range events {
 		if evt.Type == EventHit && evt.HitData != nil {
 			if evt.HitData.TargetHP < 0 {
@@ -62,10 +63,21 @@ func TestSessionVictory(t *testing.T) {
 		if evt.Type == EventVictory {
 			victoryReceived = true
 		}
+		if evt.Type == EventResource {
+			resourceReceived = true
+			if evt.ResourceData == nil {
+				t.Errorf("Expected ResourceData to be populated on EventResource")
+			} else if evt.ResourceData.Iron <= 0 {
+				t.Errorf("Expected ResourceData.Iron > 0, got %d", evt.ResourceData.Iron)
+			}
+		}
 	}
 
 	if !victoryReceived {
 		t.Fatalf("Expected EventVictory event, but none was received")
+	}
+	if !resourceReceived {
+		t.Fatalf("Expected EventResource event, but none was received")
 	}
 
 	snap := fastPlayer.Snapshot()
