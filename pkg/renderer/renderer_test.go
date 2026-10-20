@@ -19,6 +19,12 @@ func TestVisibleLen(t *testing.T) {
 		{"CJK wide characters", "四川简州猫", 10},
 		{"Mixed ASCII and CJK", "Hero 四川简州猫", 15},
 		{"CJK with ANSI colors", "\x1b[32m四川简州猫\x1b[0m", 10},
+		{"Standard emoji", "📊", 2},
+		{"Emoji with VS-16 presentation", "🗺️", 2},
+		{"Stopwatch emoji with VS-16", "⏱️", 2},
+		{"Combat dagger emoji with VS-16", "🗡️", 2},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 11},
+		{"Full location line with emoji", "🗺️ Current Location", 19},
 	}
 
 	for _, tt := range tests {

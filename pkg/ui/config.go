@@ -319,47 +319,72 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	sb.WriteByte('\n')
 
 	// Sample Layout Preview
-	previewTitle := t.AltTextBold.Sprint("Sample Stack Preview: ")
-	var previewItems []string
+	sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("Sample Stack Preview:"), termWidth))
+
+	blockPreviewName := map[string]string{
+		player.BlockBars:         "📊 Vitality & Combat",
+		player.BlockLocation:     "🗺️ Location & Mastery",
+		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
+		player.BlockAchievements: "🏆 Closest Achievements",
+		player.BlockSession:      "⏱️ Session Overview",
+	}
+
+	active := cfg.ActiveBlocks()
+	var previewRows []string
+
 	if cfg.LayoutMode != "stacked" && termWidth >= 78 {
-		active := cfg.ActiveBlocks()
 		for i := 0; i < len(active); {
 			b := active[i]
 			if b == player.BlockLogs {
-				previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint("📜 Live Combat Logs (Full Width)")+t.CloseBracket)
+				name := blockPreviewName[b]
+				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 				i++
 				continue
 			}
 			if i+1 < len(active) && active[i+1] != player.BlockLogs {
-				mA := blockMeta[b]
-				mB := blockMeta[active[i+1]]
-				paired := fmt.Sprintf("%s%s%s  %s%s%s",
-					t.OpenBracket, t.TextBold.Sprint(mA.icon+" "+mA.name), t.CloseBracket,
-					t.OpenBracket, t.TextBold.Sprint(mB.icon+" "+mB.name), t.CloseBracket,
+				nA := blockPreviewName[b]
+				nB := blockPreviewName[active[i+1]]
+				paired := fmt.Sprintf("%s%s%s   %s%s%s",
+					t.OpenBracket, t.TextBold.Sprint(nA), t.CloseBracket,
+					t.OpenBracket, t.TextBold.Sprint(nB), t.CloseBracket,
 				)
-				previewItems = append(previewItems, paired)
+				previewRows = append(previewRows, paired)
 				i += 2
 				continue
 			}
-			mA := blockMeta[b]
-			previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint(mA.icon+" "+mA.name)+t.CloseBracket)
+			nA := blockPreviewName[b]
+			previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(nA)+t.CloseBracket)
 			i++
 		}
 	} else {
-		for _, b := range cfg.ActiveBlocks() {
-			meta := blockMeta[b]
-			previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint(meta.icon+" "+meta.name)+t.CloseBracket)
+		for _, b := range active {
+			name := blockPreviewName[b]
+			if b == player.BlockLogs {
+				name = "📜 Live Combat Logs"
+			}
+			previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 		}
 	}
 
-	fullPreview := previewTitle + strings.Join(previewItems, " ↓ ")
-	if renderer.VisibleLen(fullPreview) > termWidth-4 && termWidth > 20 {
-		wrapped := t.WrapStatusMessage(fullPreview, termWidth-4)
-		for l := range strings.SplitSeq(wrapped, "\n") {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+	compactHeight := len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34
+
+	if len(previewRows) == 0 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("[ No Blocks Enabled ]"), termWidth))
+	} else if compactHeight {
+		// Single-line compact preview for short terminal displays
+		oneLine := strings.Join(previewRows, " ↓ ")
+		if renderer.VisibleLen(oneLine) > termWidth-4 && termWidth > 20 {
+			oneLine = renderer.TruncateVisible(oneLine, termWidth-4)
 		}
+		sb.WriteLine(t.formatTextCenter(oneLine, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(fullPreview, termWidth))
+		// Centered tiered layout preview reflecting the actual stacked screen rows
+		for rowIdx, rStr := range previewRows {
+			if rowIdx > 0 {
+				sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("↓"), termWidth))
+			}
+			sb.WriteLine(t.formatTextCenter(rStr, termWidth))
+		}
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))

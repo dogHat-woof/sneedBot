@@ -114,15 +114,14 @@ func (t *Theme) formatRainbowHeader(header string, length int) string {
 	}
 
 	maxHeaderLen := length - fixedWidth
-	headerLen := runewidth.StringWidth(header)
+	headerLen := renderer.VisibleLen(header)
 
 	if headerLen > maxHeaderLen {
-		runes := []rune(header)
-		header = string(runes[:maxHeaderLen])
-		headerLen = maxHeaderLen
+		header = renderer.TruncateVisible(header, maxHeaderLen)
+		headerLen = renderer.VisibleLen(header)
 	}
 
-	paddingLen := maxHeaderLen - headerLen
+	paddingLen := max(0, maxHeaderLen-headerLen)
 
 	var sb strings.Builder
 	sb.WriteString("  ─")
@@ -168,7 +167,7 @@ func wrapCleanText(text string, maxWidth int) []string {
 	if text == "" {
 		return nil
 	}
-	if runewidth.StringWidth(text) <= maxWidth {
+	if renderer.VisibleLen(text) <= maxWidth {
 		return []string{text}
 	}
 
@@ -176,7 +175,7 @@ func wrapCleanText(text string, maxWidth int) []string {
 	if colonIdx := strings.Index(text, ": "); colonIdx != -1 {
 		header := strings.TrimSpace(text[:colonIdx+1])
 		body := strings.TrimSpace(text[colonIdx+2:])
-		if runewidth.StringWidth(header) <= maxWidth && body != "" {
+		if renderer.VisibleLen(header) <= maxWidth && body != "" {
 			bodyLines := wrapCleanText(body, maxWidth)
 			return append([]string{header}, bodyLines...)
 		}
@@ -185,11 +184,10 @@ func wrapCleanText(text string, maxWidth int) []string {
 	// Strategy 2: Comma split (", ")
 	if strings.Contains(text, ", ") {
 		bestComma := -1
-		curWidth := 0
 		runes := []rune(text)
 		for i := range len(runes) - 1 {
-			curWidth += runewidth.RuneWidth(runes[i])
 			if runes[i] == ',' && runes[i+1] == ' ' {
+				curWidth := renderer.VisibleLen(string(runes[:i+1]))
 				if curWidth <= maxWidth {
 					bestComma = i
 				} else {
@@ -209,11 +207,10 @@ func wrapCleanText(text string, maxWidth int) []string {
 
 	// Strategy 3: Word split at last space before maxWidth
 	bestSpace := -1
-	curWidth := 0
 	runes := []rune(text)
 	for i := range runes {
-		curWidth += runewidth.RuneWidth(runes[i])
 		if runes[i] == ' ' {
+			curWidth := renderer.VisibleLen(string(runes[:i]))
 			if curWidth <= maxWidth {
 				bestSpace = i
 			} else {
@@ -231,15 +228,13 @@ func wrapCleanText(text string, maxWidth int) []string {
 	}
 
 	// Strategy 4: Hard break at maxWidth
-	curWidth = 0
 	breakIdx := len(runes)
 	for i := range runes {
-		w := runewidth.RuneWidth(runes[i])
-		if curWidth+w > maxWidth && i > 0 {
+		curWidth := renderer.VisibleLen(string(runes[:i+1]))
+		if curWidth > maxWidth && i > 0 {
 			breakIdx = i
 			break
 		}
-		curWidth += w
 	}
 	line1 := strings.TrimSpace(string(runes[:breakIdx]))
 	rest := strings.TrimSpace(string(runes[breakIdx:]))
@@ -583,7 +578,7 @@ func (t *Theme) menuFormatter(key, label string) string {
 
 // padRight pads a string with spaces until its visual terminal width reaches targetWidth.
 func padRight(s string, targetWidth int) string {
-	visLen := runewidth.StringWidth(s)
+	visLen := renderer.VisibleLen(s)
 	if visLen >= targetWidth {
 		return s
 	}

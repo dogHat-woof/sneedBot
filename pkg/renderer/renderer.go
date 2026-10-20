@@ -70,11 +70,67 @@ func NewCustomRenderer(w io.Writer, sizeFn func() (int, int)) *TerminalRenderer 
 
 var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
+// isEmojiOrWideSymbol returns true if a rune is an emoji or pictographic symbol that
+// modern terminal emulators render across 2 character cells.
+func isEmojiOrWideSymbol(r rune) bool {
+	// Full emoji plane (1F300 - 1FAFF) including flags (1F1E6 - 1F1FF)
+	if (r >= 0x1F300 && r <= 0x1FAFF) || (r >= 0x1F1E6 && r <= 0x1F1FF) {
+		return true
+	}
+	// Common BMP emoji symbols in Miscellaneous Symbols, Dingbats, and Misc Technical
+	switch r {
+	case 0x23F0, 0x23F1, 0x23F2, 0x23F3, // ⏰ ⏱ ⏲ ⏳
+		0x231A, 0x231B,                 // ⌚ ⌛
+		0x2694,                         // ⚔
+		0x26CF,                         // ⛏
+		0x2699,                         // ⚙
+		0x26A1,                         // ⚡
+		0x2764,                         // ❤
+		0x2728,                         // ✨
+		0x2B50,                         // ⭐
+		0x26A0,                         // ⚠
+		0x2705,                         // ✅
+		0x274C,                         // ❌
+		0x2753, 0x2754, 0x2755,         // ❓ ❔ ❕
+		0x2757,                         // ❗
+		0x2615:                         // ☕
+		return true
+	}
+	return false
+}
+
+// RuneWidth calculates the visual width of a single rune in terminal cells,
+// properly classifying emojis and symbols as 2 cells.
+func RuneWidth(r rune) int {
+	if r == 0xFE0F || r == 0xFE0E {
+		return 0
+	}
+	if isEmojiOrWideSymbol(r) {
+		return 2
+	}
+	return runewidth.RuneWidth(r)
+}
+
 // VisibleLen calculates the true visual column width of a string in terminal cells,
-// correctly handling both ANSI escape codes and double-width CJK characters.
+// correctly handling ANSI escape codes, double-width CJK characters, and Unicode emoji sequences.
 func VisibleLen(s string) int {
 	clean := ansiPattern.ReplaceAllString(s, "")
-	return runewidth.StringWidth(clean)
+	runes := []rune(clean)
+	w := 0
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == 0xFE0F || r == 0xFE0E {
+			continue
+		}
+		// If followed by VS-16 emoji presentation selector, it's always 2 cells
+		if i+1 < len(runes) && runes[i+1] == 0xFE0F {
+			w += 2
+			i++
+			continue
+		}
+		w += RuneWidth(r)
+	}
+	return w
 }
 
 // TruncateVisible truncates a string so that its visible column width does not exceed maxWidth.
@@ -90,8 +146,10 @@ func TruncateVisible(s string, maxWidth int) string {
 	var sb strings.Builder
 	curWidth := 0
 	inEscape := false
+	runes := []rune(s)
 
-	for _, r := range s {
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
 		if r == '\x1b' {
 			inEscape = true
 			sb.WriteRune(r)
@@ -105,11 +163,25 @@ func TruncateVisible(s string, maxWidth int) string {
 			continue
 		}
 
-		rw := runewidth.RuneWidth(r)
+		if r == 0xFE0F || r == 0xFE0E {
+			sb.WriteRune(r)
+			continue
+		}
+
+		rw := RuneWidth(r)
+		hasVS16 := (i+1 < len(runes) && runes[i+1] == 0xFE0F)
+		if hasVS16 {
+			rw = 2
+		}
+
 		if curWidth+rw > maxWidth {
 			break
 		}
 		sb.WriteRune(r)
+		if hasVS16 {
+			sb.WriteRune(runes[i+1])
+			i++
+		}
 		curWidth += rw
 	}
 

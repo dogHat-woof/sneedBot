@@ -15,10 +15,36 @@ run: build
 clean-run: clean run
 
 test:
-	go test -v ./...
+	@bash -c 'set -o pipefail; go test -v ./... | awk '\'' \
+	  { print } \
+	  /^--- PASS:/ { passed++ } \
+	  /^--- FAIL:/ { failed++ } \
+	  END { \
+	    total = passed + failed; \
+	    if (failed > 0) { \
+	      printf "\n❌ %d/%d successful tests (%d failed)\n", passed, total, failed; \
+	      exit 1; \
+	    } else if (total > 0) { \
+	      printf "\n✅ %d/%d successful tests\n", passed, total; \
+	    } \
+	  } \
+	'\'''
 
 test-race:
-	go test -v -race ./...
+	@bash -c 'set -o pipefail; go test -v -race ./... | awk '\'' \
+	  { print } \
+	  /^--- PASS:/ { passed++ } \
+	  /^--- FAIL:/ { failed++ } \
+	  END { \
+	    total = passed + failed; \
+	    if (failed > 0) { \
+	      printf "\n❌ %d/%d successful tests (%d failed)\n", passed, total, failed; \
+	      exit 1; \
+	    } else if (total > 0) { \
+	      printf "\n✅ %d/%d successful tests\n", passed, total; \
+	    } \
+	  } \
+	'\'''
 
 build-all:
 	# Linux

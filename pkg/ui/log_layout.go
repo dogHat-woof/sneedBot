@@ -36,7 +36,7 @@ func (t *Theme) renderProgressBar(pct float64, barWidth int, filledColor *color.
 	return filledColor.Sprint(filled) + emptyColor.Sprint(empty)
 }
 
-// FrameBlock frames a titled card with neat borders, padding each inner line to targetWidth.
+// FrameBlock frames a titled card with neat borders, centering the title and padding each inner line to targetWidth.
 func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height int) []string {
 	if targetWidth < 12 {
 		targetWidth = 12
@@ -48,10 +48,16 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 
 	var res []string
 
-	// Header: ┌── Title ────────────┐
+	// Header: ┌── Title ──┐ (centered)
 	titleVisible := renderer.VisibleLen(title)
-	borderDashes := max(0, targetWidth-titleVisible-5)
-	topBorder := t.Text.Sprint("┌─ ") + title + " " + t.Text.Sprint(strings.Repeat("─", borderDashes)) + t.Text.Sprint("┐")
+	if titleVisible > targetWidth-6 {
+		title = renderer.TruncateVisible(title, max(1, targetWidth-6))
+		titleVisible = renderer.VisibleLen(title)
+	}
+	totalDashes := max(0, targetWidth-titleVisible-4)
+	leftDashes := totalDashes / 2
+	rightDashes := totalDashes - leftDashes
+	topBorder := t.Text.Sprint("┌") + t.Text.Sprint(strings.Repeat("─", leftDashes)) + " " + title + " " + t.Text.Sprint(strings.Repeat("─", rightDashes)) + t.Text.Sprint("┐")
 	res = append(res, topBorder)
 
 	// Inner content
@@ -109,7 +115,11 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 		eGauge := t.renderProgressBar(ePct, barWidth, t.MonsterBold, t.Grey)
 		foeText = fmt.Sprintf("Foe: %s [%s] %d/%d", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP)
 	} else {
-		foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter...")
+		if innerWidth < 34 {
+			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter")
+		} else {
+			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter...")
+		}
 	}
 
 	return []string{hpText, xpText, foeText}
@@ -122,13 +132,23 @@ func (t *Theme) RenderLocationBlock(innerWidth int, pSnap player.Snapshot) []str
 	if zName == "" {
 		zName = pSnap.CurrentZone.String()
 	}
-	line1 := fmt.Sprintf("Zone: %s (Req. Lvl %d)", t.TextBold.Sprint(zName), zInfo.MinLevel)
+	var line1 string
+	if innerWidth < 38 {
+		line1 = fmt.Sprintf("Zone: %s (Lvl %d)", t.TextBold.Sprint(zName), zInfo.MinLevel)
+	} else {
+		line1 = fmt.Sprintf("Zone: %s (Req. Lvl %d)", t.TextBold.Sprint(zName), zInfo.MinLevel)
+	}
 
 	zm := pSnap.GetZoneProgress(pSnap.CurrentZone)
 	buffPct := player.ZoneBonusPercent(zm.Level) * 100.0
-	line2 := fmt.Sprintf("Mastery: %s (+%.1f%% XP & Drops)", t.GoldBold.Sprintf("Level %d/99", zm.Level), buffPct)
+	var line2 string
+	if innerWidth < 38 {
+		line2 = fmt.Sprintf("Mastery: %s (+%.1f%% Buff)", t.GoldBold.Sprintf("Lvl %d/99", zm.Level), buffPct)
+	} else {
+		line2 = fmt.Sprintf("Mastery: %s (+%.1f%% XP & Drops)", t.GoldBold.Sprintf("Level %d/99", zm.Level), buffPct)
+	}
 
-	barWidth := max(6, min(14, (innerWidth-22)/2))
+	barWidth := max(5, min(14, (innerWidth-22)/2))
 	reqXP := int64(player.RequiredZoneXP(zm.Level))
 	zmPct := 0.0
 	if reqXP > 0 {
@@ -173,19 +193,38 @@ func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) [
 		return candidates[i].pct > candidates[j].pct
 	})
 
-	barWidth := max(6, min(10, (innerWidth-26)/2))
+	barWidth := max(5, min(10, (innerWidth-24)/2))
 	var lines []string
 
 	for i := 0; i < 3 && i < len(candidates); i++ {
 		c := candidates[i]
 		gauge := t.renderProgressBar(c.pct, barWidth, t.YellowBold, t.Grey)
-		line := fmt.Sprintf("%s %s [%s] %d%% (Lvl %d)",
-			c.icon,
-			t.TextBold.Sprint(padRight(c.name, 11)),
-			gauge,
-			int(c.pct*100),
-			c.nextLvl,
-		)
+		nameWidth := 11
+		if innerWidth < 36 {
+			nameWidth = 10
+		}
+		nameStr := c.name
+		if renderer.VisibleLen(nameStr) > nameWidth {
+			nameStr = renderer.TruncateVisible(nameStr, nameWidth)
+		}
+		var line string
+		if innerWidth < 38 {
+			line = fmt.Sprintf("%s %s [%s] %d%% L%d",
+				c.icon,
+				t.TextBold.Sprint(padRight(nameStr, nameWidth)),
+				gauge,
+				int(c.pct*100),
+				c.nextLvl,
+			)
+		} else {
+			line = fmt.Sprintf("%s %s [%s] %d%% (Lvl %d)",
+				c.icon,
+				t.TextBold.Sprint(padRight(nameStr, nameWidth)),
+				gauge,
+				int(c.pct*100),
+				c.nextLvl,
+			)
+		}
 		lines = append(lines, line)
 	}
 
@@ -220,11 +259,20 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 		timeStr = fmt.Sprintf("%dh %02dm", hours, mins)
 	}
 
-	line1 := fmt.Sprintf("Time: %s  •  Slain: %s  •  Falls: %s",
-		t.TextBold.Sprint(timeStr),
-		t.Combat.Sprintf("%d", sess.EnemyDefeats),
-		t.Error.Sprintf("%d", sess.PlayerDefeats),
-	)
+	var line1 string
+	if innerWidth < 38 {
+		line1 = fmt.Sprintf("%s  •  Slain: %s  •  Falls: %s",
+			t.TextBold.Sprint(timeStr),
+			t.Combat.Sprintf("%d", sess.EnemyDefeats),
+			t.Error.Sprintf("%d", sess.PlayerDefeats),
+		)
+	} else {
+		line1 = fmt.Sprintf("Time: %s  •  Slain: %s  •  Falls: %s",
+			t.TextBold.Sprint(timeStr),
+			t.Combat.Sprintf("%d", sess.EnemyDefeats),
+			t.Error.Sprintf("%d", sess.PlayerDefeats),
+		)
+	}
 
 	line2 := fmt.Sprintf("Loot: %s  %s  %s  %s",
 		t.IronBold.Sprintf("⛏️%d", sess.IronGained),
@@ -233,7 +281,12 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 		t.TicketBold.Sprintf("🎟️%d", sess.TicketsGained),
 	)
 
-	xpStr := fmt.Sprintf("XP Gained: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+	var xpStr string
+	if innerWidth < 38 {
+		xpStr = fmt.Sprintf("XP: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+	} else {
+		xpStr = fmt.Sprintf("XP Gained: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+	}
 	petStatus := ""
 	if pSnap.EquippedPet != "" {
 		petStatus = fmt.Sprintf(" • Pet: %s", t.PetBold.Sprint(pSnap.EquippedPet))
