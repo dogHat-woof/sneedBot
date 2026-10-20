@@ -660,13 +660,17 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 			achLines = append(achLines, titleLine)
 		}
 
-		descLine := fmt.Sprintf("    %s", t.TextItalic.Sprint(st.Description))
-		if renderer.VisibleLen(descLine) > contentWidth {
-			descLine = "    " + t.WrapStatusMessage(st.Description, contentWidth-4)
+		availDescWidth := max(16, contentWidth-4)
+		if renderer.VisibleLen("    "+st.Description) <= contentWidth {
+			achLines = append(achLines, "    "+t.TextItalic.Sprint(st.Description))
+		} else {
+			wrapped := t.WrapStatusMessage(st.Description, availDescWidth)
+			for wl := range strings.SplitSeq(wrapped, "\n") {
+				achLines = append(achLines, "    "+t.TextItalic.Sprint(wl))
+			}
 		}
-		achLines = append(achLines, descLine)
 
-		// Visual progress bar
+		// Visual progress bar with width-aware adaptation
 		barWidth := min(20, max(8, boxWidth-45))
 		barStr := renderProgressBar(st.ProgressPct, barWidth)
 		var progText string
@@ -676,10 +680,21 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 			needed := math.Max(0, st.NextLevelReq-st.CurrentValue)
 			progText = fmt.Sprintf("Progress: [%s] %.0f / %.0f %s (%.1f%%, %.0f needed for Lvl %d)",
 				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
-		}
-		if renderer.VisibleLen("    "+progText) > contentWidth && termWidth < 75 {
-			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
-				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, math.Max(0, st.NextLevelReq-st.CurrentValue))
+			if renderer.VisibleLen("    "+progText) > contentWidth {
+				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.1f%%, %.0f req for Lvl %d)",
+					t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
+			}
+			if renderer.VisibleLen("    "+progText) > contentWidth {
+				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+					t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+			}
+			if renderer.VisibleLen("    "+progText) > contentWidth {
+				overflow := renderer.VisibleLen("    "+progText) - contentWidth
+				shrunkWidth := max(4, barWidth-overflow)
+				shrunkBar := renderProgressBar(st.ProgressPct, shrunkWidth)
+				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+					t.XP.Sprint(shrunkBar), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+			}
 		}
 		achLines = append(achLines, "    "+progText)
 		if i < endIndex-1 {

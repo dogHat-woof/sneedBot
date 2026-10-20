@@ -619,11 +619,11 @@ func setThemes(name string, p Palette) *Theme {
 	}
 
 	grey := getColor(p.Grey)
-	greyBold := grey.Add(color.Bold)
+	greyBold := getColor(p.Grey).Add(color.Bold)
 	heal := getColor(p.Yellow)
-	healBold := heal.Add(color.Bold)
+	healBold := getColor(p.Yellow).Add(color.Bold)
 	lifesteal := getColor(p.Lavender)
-	lifestealBold := lifesteal.Add(color.Bold)
+	lifestealBold := getColor(p.Lavender).Add(color.Bold)
 
 	theme := &Theme{
 		Name: name,

@@ -52,6 +52,18 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 		innerWidth = 1
 	}
 
+	// Flatten any multi-line elements defensively so each line gets its own box borders
+	var flatLines []string
+	for _, l := range lines {
+		if strings.Contains(l, "\n") {
+			parts := strings.Split(l, "\n")
+			flatLines = append(flatLines, parts...)
+		} else {
+			flatLines = append(flatLines, l)
+		}
+	}
+	lines = flatLines
+
 	var res []string
 
 	// Header: ┌── Title ──┐ (centered)
@@ -67,7 +79,7 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 	res = append(res, topBorder)
 
 	// Inner content
-	contentHeight := max(1, height-2)
+	contentHeight := max(max(1, height-2), len(lines))
 	for i := 0; i < contentHeight; i++ {
 		var content string
 		if i < len(lines) {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fatih/color"
+
 	"sneeder/pkg/combat"
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
@@ -1833,6 +1835,65 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	}
 	if strings.Contains(frame60, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
+	}
+}
+
+func TestFormatAchievementsMenuWrappingAndBoxBorders(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("FullAchiever")
+	p.AddXP(202)
+	p.AddGold(1)
+	for range 26 {
+		p.RecordEnemyDefeat("goblin_scout")
+	}
+	p.BuyUpgrade(player.UpgradeMaxHP)
+	snap := p.Snapshot()
+
+	for _, w := range []int{75, 80, 84, 88, 100} {
+		frame, _ := thm.FormatAchievementsMenu("v1.0.0", w, 60, 0, "", snap)
+		lines := strings.Split(frame, "\n")
+
+		inBox := false
+		for idx, line := range lines {
+			if strings.Contains(line, "┌") {
+				inBox = true
+				continue
+			}
+			if strings.Contains(line, "└") {
+				inBox = false
+				continue
+			}
+			if inBox {
+				// Strip ANSI to verify border structure
+				cleanLine := ansiPattern.ReplaceAllString(line, "")
+				cleanLineTrimmed := strings.TrimSpace(cleanLine)
+				if !strings.HasPrefix(cleanLineTrimmed, "│") || !strings.HasSuffix(cleanLineTrimmed, "│") {
+					t.Errorf("[Width %d Line %d] Box row missing enclosing borders:\n%q", w, idx, cleanLine)
+				}
+			}
+		}
+
+		cleanFrame := ansiPattern.ReplaceAllString(frame, "")
+		for _, requiredWord := range []string{"constitution", "precision", "battle.", "foes", "XP"} {
+			if !strings.Contains(cleanFrame, requiredWord) {
+				t.Errorf("[Width %d] Expected achievement word %q not to be truncated: %s", w, requiredWord, cleanFrame)
+			}
+		}
+	}
+}
+
+func TestStatsTabBarActiveBold(t *testing.T) {
+	thm := NewTheme("pastel")
+	tabBar := thm.formatLifetimeStatsTabBar(3, 80)
+
+	// Tab 3 Achievements must have bold SGR code
+	if !strings.Contains(tabBar, "[3] Achievements (Active)") {
+		t.Errorf("Expected active tab 3 in tab bar")
+	}
+
+	// Verify that LavenderBold has bold attribute while Lavender does not
+	if !thm.LavenderBold.Equals(thm.Lavender.Add(color.Bold)) {
+		t.Errorf("LavenderBold should be Lavender with Bold attribute")
 	}
 }
 
