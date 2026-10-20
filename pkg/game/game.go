@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,23 @@ const (
 	LogSystem
 )
 
+// AutoSaveState indicates the real-time operational status of background autosaving.
+type AutoSaveState int
+
+const (
+	AutoSaveIdle AutoSaveState = iota
+	AutoSaveSaving
+	AutoSaveSuccess
+	AutoSaveError
+)
+
+// AutoSaveStatus provides point-in-time state of the background autosave routine.
+type AutoSaveStatus struct {
+	State      AutoSaveState
+	LastSaved  time.Time
+	ErrMessage string
+}
+
 // LogEvent represents an entry in the game event logging pipeline.
 type LogEvent struct {
 	Type        LogType
@@ -47,10 +65,11 @@ type Manager struct {
 	LogChan                chan LogEvent
 	ReviveIntervalOverride time.Duration
 
-	history     []LogEvent
-	historyCap  int
-	lastOutcome *combat.CombatEvent
-	activeEnemy *enemy.Instance
+	history        []LogEvent
+	historyCap     int
+	lastOutcome    *combat.CombatEvent
+	activeEnemy    *enemy.Instance
+	autoSaveStatus AutoSaveStatus
 }
 
 // NewManager instantiates a background game manager with log buffers and runtime references.
@@ -133,6 +152,51 @@ func formatLogEvent(evt LogEvent) string {
 // FormatLogEvent exposes event formatting to the UI
 func FormatLogEvent(evt LogEvent) string {
 	return formatLogEvent(evt)
+}
+
+// AllowsLog reports whether an event passes the specified log filter configuration.
+func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
+	if evt.Type == LogSystem {
+		lower := strings.ToLower(evt.SystemMsg)
+		if strings.Contains(lower, "autosav") || strings.Contains(lower, "saved") {
+			return f.ShowAutosave
+		}
+		if strings.Contains(lower, "pet") {
+			return f.ShowPet
+		}
+		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") || strings.Contains(lower, "victory") {
+			return f.ShowRewards
+		}
+		return f.ShowSystem
+	}
+
+	if evt.CombatEvent != nil {
+		ce := evt.CombatEvent
+		switch ce.Type {
+		case combat.EventHit, combat.EventMiss:
+			if ce.HitData != nil {
+				if ce.HitData.IsEnemy {
+					return f.ShowEnemy
+				}
+				if ce.HitData.IsPet {
+					return f.ShowPet
+				}
+				return f.ShowPlayer
+			}
+			return f.ShowPlayer
+
+		case combat.EventVictory, combat.EventDefeat, combat.EventZoneLevelUp:
+			return f.ShowRewards
+
+		case combat.EventPetLevelUp:
+			return f.ShowPet
+
+		default:
+			return f.ShowSystem
+		}
+	}
+
+	return true
 }
 
 // PushLog safely enqueues a log event without ever blocking the simulation.
@@ -429,6 +493,37 @@ func (m *Manager) StartPassiveRegen(ctx context.Context, defaultInterval time.Du
 	})
 }
 
+// AutoSaveStatus returns a thread-safe snapshot of the background autosave state.
+func (m *Manager) AutoSaveStatus() AutoSaveStatus {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.autoSaveStatus
+}
+
+// setAutoSaveSaving marks that an autosave operation has started.
+func (m *Manager) setAutoSaveSaving() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.autoSaveStatus.State = AutoSaveSaving
+}
+
+// setAutoSaveSuccess marks that an autosave operation completed successfully.
+func (m *Manager) setAutoSaveSuccess(t time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.autoSaveStatus.State = AutoSaveSuccess
+	m.autoSaveStatus.LastSaved = t
+	m.autoSaveStatus.ErrMessage = ""
+}
+
+// setAutoSaveError marks that an autosave operation failed.
+func (m *Manager) setAutoSaveError(errMsg string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.autoSaveStatus.State = AutoSaveError
+	m.autoSaveStatus.ErrMessage = errMsg
+}
+
 // StartAutoSave periodically saves the player state to disk in the background and tracks time played.
 func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 	m.wg.Go(func() {
@@ -445,9 +540,12 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 				m.Player.AddPlayTime(now.Sub(lastCheck))
 
 				// 2. Perform final atomic save
+				m.setAutoSaveSaving()
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
+					m.setAutoSaveError(err.Error())
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Shutdown autosave error: %v", err)} )
 				} else {
+					m.setAutoSaveSuccess(now)
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Game saved on shutdown."})
 				}
 				return
@@ -458,9 +556,12 @@ func (m *Manager) StartAutoSave(ctx context.Context, interval time.Duration) {
 				lastCheck = now
 
 				// 2. Perform atomic save
+				m.setAutoSaveSaving()
 				if err := m.SaveManager.SaveAtomic(m.ActiveSlot, m.Player); err != nil {
+					m.setAutoSaveError(err.Error())
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Autosave error: %v", err)})
 				} else {
+					m.setAutoSaveSuccess(now)
 					m.PushLog(LogEvent{Type: LogSystem, SystemMsg: "Autosaved successfully."})
 				}
 			}

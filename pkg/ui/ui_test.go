@@ -1921,4 +1921,124 @@ func TestZoneMenuBestiaryCrossNav(t *testing.T) {
 	}
 }
 
+func TestFormatAutoSaveBadge(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. Idle without prior save: returns active indicator
+	idleEmpty := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveIdle}, 0)
+	if !strings.Contains(idleEmpty, "Autosave Active") {
+		t.Errorf("Expected badge to show 'Autosave Active' when idle with zero LastSaved, got %q", idleEmpty)
+	}
+
+	// 2. Idle with prior save: displays saved timestamp
+	t0 := time.Date(2026, 10, 19, 14, 30, 0, 0, time.UTC)
+	idleSaved := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveIdle, LastSaved: t0}, 0)
+	if !strings.Contains(idleSaved, "Saved 14:30:00") {
+		t.Errorf("Expected idle badge to show 'Saved 14:30:00', got %q", idleSaved)
+	}
+
+	// 3. Saving animation frames
+	frame0 := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSaving}, 0)
+	frame1 := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSaving}, 1)
+	if !strings.Contains(frame0, "Saving...") || !strings.Contains(frame0, "💾") {
+		t.Errorf("Expected saving badge to show 'Saving...' and icon, got %q", frame0)
+	}
+	if frame0 == frame1 {
+		t.Errorf("Expected consecutive animation frames to show distinct spinning dots, got %q == %q", frame0, frame1)
+	}
+
+	// 4. Success stamp within 3 seconds
+	succ := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveSuccess, LastSaved: time.Now()}, 0)
+	if !strings.Contains(succ, "Saved") || !strings.Contains(succ, "✔") {
+		t.Errorf("Expected success badge to contain 'Saved' and checkmark, got %q", succ)
+	}
+
+	// 5. Error stamp
+	errBadge := thm.FormatAutoSaveBadge(game.AutoSaveStatus{State: game.AutoSaveError, ErrMessage: "Disk full"}, 0)
+	if !strings.Contains(errBadge, "Save Error") || !strings.Contains(errBadge, "Disk full") {
+		t.Errorf("Expected error badge to contain 'Save Error' and error message, got %q", errBadge)
+	}
+}
+
+func TestFormatConfigMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("ConfigHero")
+	snap := p.Snapshot()
+	filters := p.LogFilters()
+
+	// Tab 1: Themes
+	tab1 := thm.FormatConfigMenu("v1.0.0", 80, 1, "", "pastel", filters, snap)
+	if !strings.Contains(tab1, "Game Configuration") {
+		t.Errorf("ConfigMenu Tab 1 missing title")
+	}
+	if !strings.Contains(tab1, "Color Themes (Active)") {
+		t.Errorf("ConfigMenu Tab 1 missing active theme tab indicator")
+	}
+	if !strings.Contains(tab1, "[F] Log Filters") {
+		t.Errorf("ConfigMenu Tab 1 missing Log Filters tab shortcut")
+	}
+	if !strings.Contains(tab1, "Sample Preview") {
+		t.Errorf("ConfigMenu Tab 1 missing live theme preview")
+	}
+	if !strings.Contains(tab1, "Tokyo Night") || !strings.Contains(tab1, "Catppuccin") {
+		t.Errorf("ConfigMenu Tab 1 missing theme list options")
+	}
+
+	// Tab 2: Log Filters
+	tab2 := thm.FormatConfigMenu("v1.0.0", 80, 2, "", "pastel", filters, snap)
+	if !strings.Contains(tab2, "Game Configuration") {
+		t.Errorf("ConfigMenu Tab 2 missing title")
+	}
+	if !strings.Contains(tab2, "Log Filters (Active)") {
+		t.Errorf("ConfigMenu Tab 2 missing active filters tab indicator")
+	}
+	if !strings.Contains(tab2, "Autosave Logs") || !strings.Contains(tab2, "Enemy Attack Logs") ||
+		!strings.Contains(tab2, "Companion Pet Logs") || !strings.Contains(tab2, "Player Attack Logs") ||
+		!strings.Contains(tab2, "Rewards & Drops") || !strings.Contains(tab2, "System & Recovery") {
+		t.Errorf("ConfigMenu Tab 2 missing filter categories")
+	}
+	// By default, Autosave is OFF, while combat streams are ON
+	if !strings.Contains(tab2, "[ OFF ]") || !strings.Contains(tab2, "[ ON  ]") {
+		t.Errorf("ConfigMenu Tab 2 missing ON/OFF badges")
+	}
+	if !strings.Contains(tab2, "Reset All Filters") {
+		t.Errorf("ConfigMenu Tab 2 missing reset option")
+	}
+}
+
+func TestStatsMenuPetNavigationFooter(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("PetTester")
+	snap := p.Snapshot()
+	enemies, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	// Test Bestiary Menu
+	bestiary, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, enemies)
+	if !strings.Contains(bestiary, "Pets") || !strings.Contains(bestiary, "Config") {
+		t.Errorf("FormatBestiaryMenu missing 'Pets' or 'Config' in footer controls: %s", bestiary)
+	}
+
+	// Test Player Records Menu
+	records, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 0, "", snap, enemies)
+	if !strings.Contains(records, "Pets") || !strings.Contains(records, "Config") {
+		t.Errorf("FormatPlayerStatsMenu missing 'Pets' or 'Config' in footer controls: %s", records)
+	}
+
+	// Test Achievements Menu
+	achievements, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 24, 0, "", snap)
+	if !strings.Contains(achievements, "Pets") || !strings.Contains(achievements, "Config") {
+		t.Errorf("FormatAchievementsMenu missing 'Pets' or 'Config' in footer controls: %s", achievements)
+	}
+
+	// Test Player Attributes Menu
+	attributes, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 0, "", snap)
+	if !strings.Contains(attributes, "Pets") || !strings.Contains(attributes, "Config") {
+		t.Errorf("FormatPlayerAttributesMenu missing 'Pets' or 'Config' in footer controls: %s", attributes)
+	}
+}
+
+
 

@@ -526,4 +526,176 @@ func TestQuitMidRevivalSavesRemainingTime(t *testing.T) {
 	}
 }
 
+func TestAllowsLogFilter(t *testing.T) {
+	// Default configuration: Autosave is OFF, all others ON
+	def := player.DefaultLogFilterConfig()
+	if def.ShowAutosave {
+		t.Errorf("DefaultLogFilterConfig must have ShowAutosave=false")
+	}
+	if !def.ShowEnemy || !def.ShowPet || !def.ShowPlayer || !def.ShowRewards || !def.ShowSystem {
+		t.Errorf("DefaultLogFilterConfig must have combat categories enabled")
+	}
+
+	// 1. Autosave logs
+	saveEvt := LogEvent{Type: LogSystem, SystemMsg: "Autosaved successfully."}
+	if AllowsLog(saveEvt, def) {
+		t.Errorf("Expected autosave log to be filtered out with default config")
+	}
+	def.ShowAutosave = true
+	if !AllowsLog(saveEvt, def) {
+		t.Errorf("Expected autosave log to be allowed when ShowAutosave=true")
+	}
+
+	// 2. System logs
+	sysEvt := LogEvent{Type: LogSystem, SystemMsg: "Auto-Healer restored Hero."}
+	filters := player.DefaultLogFilterConfig()
+	if !AllowsLog(sysEvt, filters) {
+		t.Errorf("Expected system log to be allowed by default")
+	}
+	filters.ShowSystem = false
+	if AllowsLog(sysEvt, filters) {
+		t.Errorf("Expected system log to be filtered out when ShowSystem=false")
+	}
+
+	// 3. Enemy attack logs
+	enemyHit := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				IsEnemy:      true,
+				AttackerName: "Goblin",
+				TargetName:   "Hero",
+				DamageDealt:  15,
+			},
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(enemyHit, filters) {
+		t.Errorf("Expected enemy attack to be allowed by default")
+	}
+	filters.ShowEnemy = false
+	if AllowsLog(enemyHit, filters) {
+		t.Errorf("Expected enemy attack to be filtered when ShowEnemy=false")
+	}
+
+	// 4. Pet attack logs
+	petHit := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				IsPet:        true,
+				AttackerName: "Dire Wolf",
+				TargetName:   "Goblin",
+				DamageDealt:  20,
+			},
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(petHit, filters) {
+		t.Errorf("Expected pet attack to be allowed by default")
+	}
+	filters.ShowPet = false
+	if AllowsLog(petHit, filters) {
+		t.Errorf("Expected pet attack to be filtered when ShowPet=false")
+	}
+
+	// 5. Player attack logs
+	playerHit := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Hero",
+				TargetName:   "Goblin",
+				DamageDealt:  30,
+			},
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(playerHit, filters) {
+		t.Errorf("Expected player attack to be allowed by default")
+	}
+	filters.ShowPlayer = false
+	if AllowsLog(playerHit, filters) {
+		t.Errorf("Expected player attack to be filtered when ShowPlayer=false")
+	}
+
+	// 6. Rewards logs
+	victoryEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventVictory,
+			Message: "Victory over Goblin!",
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(victoryEvt, filters) {
+		t.Errorf("Expected victory reward to be allowed by default")
+	}
+	filters.ShowRewards = false
+	if AllowsLog(victoryEvt, filters) {
+		t.Errorf("Expected victory reward to be filtered when ShowRewards=false")
+	}
+}
+
+func TestAutoSaveStatusTracking(t *testing.T) {
+	mgr := NewManager(nil, nil, nil, 1)
+
+	// Initial status should be idle
+	status := mgr.AutoSaveStatus()
+	if status.State != AutoSaveIdle {
+		t.Errorf("Expected initial state AutoSaveIdle, got %v", status.State)
+	}
+
+	// Transition to saving
+	mgr.setAutoSaveSaving()
+	status = mgr.AutoSaveStatus()
+	if status.State != AutoSaveSaving {
+		t.Errorf("Expected state AutoSaveSaving, got %v", status.State)
+	}
+
+	// Transition to success
+	saveTime := time.Now()
+	mgr.setAutoSaveSuccess(saveTime)
+	status = mgr.AutoSaveStatus()
+	if status.State != AutoSaveSuccess {
+		t.Errorf("Expected state AutoSaveSuccess, got %v", status.State)
+	}
+	if !status.LastSaved.Equal(saveTime) {
+		t.Errorf("Expected LastSaved %v, got %v", saveTime, status.LastSaved)
+	}
+
+	// Transition to error
+	mgr.setAutoSaveError("Disk quota exceeded")
+	status = mgr.AutoSaveStatus()
+	if status.State != AutoSaveError {
+		t.Errorf("Expected state AutoSaveError, got %v", status.State)
+	}
+	if status.ErrMessage != "Disk quota exceeded" {
+		t.Errorf("Expected ErrMessage 'Disk quota exceeded', got %q", status.ErrMessage)
+	}
+
+	// Verify concurrent access safety
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(2)
+		go func(idx int) {
+			defer wg.Done()
+			if idx%2 == 0 {
+				mgr.setAutoSaveSaving()
+			} else {
+				mgr.setAutoSaveSuccess(time.Now())
+			}
+		}(i)
+		go func() {
+			defer wg.Done()
+			_ = mgr.AutoSaveStatus()
+		}()
+	}
+	wg.Wait()
+}
+
+
 

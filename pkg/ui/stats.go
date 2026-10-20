@@ -233,8 +233,8 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	keys = append(keys, "L", "U", "Z", "P", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
@@ -536,8 +536,8 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	keys = append(keys, "L", "U", "Z", "P", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
@@ -667,8 +667,8 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	keys = append(keys, "L", "U", "Z", "P", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
@@ -855,8 +855,8 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		keys = append(keys, "N/P")
 		labels = append(labels, "Page")
 	}
-	keys = append(keys, "L", "U", "Z", "C", "H")
-	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	keys = append(keys, "L", "U", "Z", "P", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Pets", "Config", "Help")
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 

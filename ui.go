@@ -626,7 +626,10 @@ func (nf *Sneed) gameManagerStart(slot int) {
 // =====================================================================
 
 func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
-	var logs []string
+	var (
+		logs      []string
+		animFrame int
+	)
 
 	// Height taken up by static UI elements in FormatLogViewerMenu:
 	// - Logo block (~5 lines depending on ascii art)
@@ -636,17 +639,23 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 	// - Safe margins/padding (~2 lines)
 	const staticUIHeight = 14
 
-	// Pre-populate with recent logs from history so viewer is never empty upon opening!
-	initialLogs := nf.Manager.RecentLogs(25)
+	filters := nf.Player.LogFilters()
+
+	// Pre-populate with recent logs from history respecting current filters so viewer is never empty upon opening!
+	initialLogs := nf.Manager.RecentLogs(50)
 	for _, evt := range initialLogs {
-		msg := nf.Theme.FormatLogEvent(evt)
-		if msg != "" {
-			logs = append(logs, msg)
+		if game.AllowsLog(evt, filters) {
+			msg := nf.Theme.FormatLogEvent(evt)
+			if msg != "" {
+				logs = append(logs, msg)
+			}
 		}
 	}
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
+		filters = snap.LogFilters()
+
 		summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
 		summaryLineCount := strings.Count(summaryBlock, "\n")
 		if summaryLineCount > 0 {
@@ -661,9 +670,11 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		for {
 			select {
 			case evt := <-nf.Manager.LogChan:
-				msg := nf.Theme.FormatLogEvent(evt)
-				if msg != "" {
-					logs = append(logs, msg)
+				if game.AllowsLog(evt, filters) {
+					msg := nf.Theme.FormatLogEvent(evt)
+					if msg != "" {
+						logs = append(logs, msg)
+					}
 				}
 			default:
 				goto Drained
@@ -676,7 +687,7 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			logs = logs[len(logs)-maxLogs:]
 		}
 
-		// 3. Render frame with maxLogs passed down for consistent padding
+		// 3. Render frame with maxLogs and animated autosave badge passed down
 		displayLogs := logs
 		if nf.pendingQuit {
 			displayLogs = append([]string(nil), logs...)
@@ -685,7 +696,12 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 				displayLogs = displayLogs[len(displayLogs)-maxLogs:]
 			}
 		}
-		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap)
+
+		saveStatus := nf.Manager.AutoSaveStatus()
+		saveBadge := nf.Theme.FormatAutoSaveBadge(saveStatus, animFrame)
+		animFrame++
+
+		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap, saveBadge)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1119,10 +1135,17 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			} else {
 				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
 			}
-		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
-			if totalPages <= 1 {
+		case strings.EqualFold(choice, "p"):
+			if page > 0 {
+				page--
+				status.Clear()
+			} else {
 				nextView = viewPets
 				return true
+			}
+		case choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+			if totalPages <= 1 {
+				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
 			} else if page > 0 {
 				page--
 				status.Clear()
@@ -1214,19 +1237,24 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 }
 
 // =====================================================================
-// THEMES MENU
+// CONFIGURATION MENU (THEMES & LOG FILTERS)
 // =====================================================================
 
 func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
-	var status statusBanner
+	var (
+		status     statusBanner
+		currentTab = 1 // 1: Color Themes, 2: Log Filters
+	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		var snap player.Snapshot
+		filters := player.DefaultLogFilterConfig()
 		if nf.Player != nil {
 			snap = nf.Player.Snapshot()
+			filters = snap.LogFilters()
 		}
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatThemeMenu(Version, termWidth, statusMsg, nf.Theme.Name, snap)
+		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1275,40 +1303,123 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		// Cycle theme hotkey
-		if strings.EqualFold(choice, "c") || choice == "\t" {
-			next := ui.NextTheme(nf.Theme.Name)
-			nf.Theme = ui.NewTheme(next)
+		// Tab navigation via Tab key
+		if rawInput == "\t" {
+			if currentTab == 1 {
+				currentTab = 2
+			} else {
+				currentTab = 1
+			}
+			status.Clear()
+			return false
+		}
+
+		if currentTab == 1 {
+			// Switch to Tab 2 via 'F'
+			if strings.EqualFold(choice, "f") {
+				currentTab = 2
+				status.Clear()
+				return false
+			}
+
+			// Cycle theme hotkey
+			if strings.EqualFold(choice, "c") {
+				next := ui.NextTheme(nf.Theme.Name)
+				nf.Theme = ui.NewTheme(next)
+				nf.Theme.InputBuffer = nf.inputBuffer
+				if nf.Player != nil {
+					nf.Player.SetTheme(next)
+				}
+				status.Set(nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next)))
+				return false
+			}
+
+			// Direct 1-4 selection
+			var targetTheme string
+			switch choice {
+			case "1":
+				targetTheme = "pastel"
+			case "2":
+				targetTheme = "neon"
+			case "3":
+				targetTheme = "catppuccin"
+			case "4":
+				targetTheme = "tokyonight"
+			default:
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [F] Filters, or menu key."))
+				return false
+			}
+
+			nf.Theme = ui.NewTheme(targetTheme)
 			nf.Theme.InputBuffer = nf.inputBuffer
 			if nf.Player != nil {
-				nf.Player.SetTheme(next)
+				nf.Player.SetTheme(targetTheme)
 			}
-			status.Set(nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next)))
+			status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme)))
 			return false
 		}
 
-		// Direct 1-4 selection
-		var targetTheme string
+		// Tab 2: Log Filters
+		if strings.EqualFold(choice, "c") {
+			currentTab = 1
+			status.Clear()
+			return false
+		}
+
+		if nf.Player == nil {
+			status.Set(nf.Theme.Error.Sprint("No active player loaded."))
+			return false
+		}
+
 		switch choice {
 		case "1":
-			targetTheme = "pastel"
+			updated := nf.Player.ToggleLogFilter("autosave")
+			stateStr := "OFF"
+			if updated.ShowAutosave {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("Autosave log stream set to %s.", stateStr))
 		case "2":
-			targetTheme = "neon"
+			updated := nf.Player.ToggleLogFilter("enemy")
+			stateStr := "OFF"
+			if updated.ShowEnemy {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("Enemy attack log stream set to %s.", stateStr))
 		case "3":
-			targetTheme = "catppuccin"
+			updated := nf.Player.ToggleLogFilter("pet")
+			stateStr := "OFF"
+			if updated.ShowPet {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("Companion pet log stream set to %s.", stateStr))
 		case "4":
-			targetTheme = "tokyonight"
+			updated := nf.Player.ToggleLogFilter("player")
+			stateStr := "OFF"
+			if updated.ShowPlayer {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("Player attack log stream set to %s.", stateStr))
+		case "5":
+			updated := nf.Player.ToggleLogFilter("rewards")
+			stateStr := "OFF"
+			if updated.ShowRewards {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("Rewards & drop log stream set to %s.", stateStr))
+		case "6":
+			updated := nf.Player.ToggleLogFilter("system")
+			stateStr := "OFF"
+			if updated.ShowSystem {
+				stateStr = "ON"
+			}
+			status.Set(nf.Theme.Success.Sprintf("System recovery log stream set to %s.", stateStr))
+		case "7":
+			nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
+			status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [Esc] Back, or menu key."))
-			return false
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, or menu key."))
 		}
-
-		nf.Theme = ui.NewTheme(targetTheme)
-		nf.Theme.InputBuffer = nf.inputBuffer
-		if nf.Player != nil {
-			nf.Player.SetTheme(targetTheme)
-		}
-		status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme)))
 		return false
 	}, 500*time.Millisecond)
 
@@ -1390,12 +1501,19 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Hint.Sprint("Already on the last page."))
 			}
 			return false
-		case strings.EqualFold(choice, "p") || choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
-			if totalPages <= 1 {
+		case strings.EqualFold(choice, "p"):
+			if page > 0 {
+				page--
+				status.Clear()
+			} else {
 				nextView = viewPets
 				return true
 			}
-			if page > 0 {
+			return false
+		case choice == "<" || rawInput == "\x1b[D" || rawInput == "\x1b[A":
+			if totalPages <= 1 {
+				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
+			} else if page > 0 {
 				page--
 				status.Clear()
 			} else {

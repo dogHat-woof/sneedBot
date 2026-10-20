@@ -916,6 +916,83 @@ func TestPlayerRevivalStateAndPersistence(t *testing.T) {
 	}
 }
 
+func TestPlayerLogFilterConfig(t *testing.T) {
+	p := NewPlayer("FilterHero")
+
+	// 1. Initial defaults
+	filters := p.LogFilters()
+	if filters.ShowAutosave {
+		t.Errorf("Expected ShowAutosave=false by default")
+	}
+	if !filters.ShowEnemy || !filters.ShowPet || !filters.ShowPlayer || !filters.ShowRewards || !filters.ShowSystem {
+		t.Errorf("Expected all other filter flags to be true by default")
+	}
+
+	// 2. Toggle categories
+	updated := p.ToggleLogFilter("autosave")
+	if !updated.ShowAutosave {
+		t.Errorf("Expected ShowAutosave=true after toggle")
+	}
+
+	updated = p.ToggleLogFilter("enemy")
+	if updated.ShowEnemy {
+		t.Errorf("Expected ShowEnemy=false after toggle")
+	}
+
+	updated = p.ToggleLogFilter("pet")
+	if updated.ShowPet {
+		t.Errorf("Expected ShowPet=false after toggle")
+	}
+
+	updated = p.ToggleLogFilter("player")
+	if updated.ShowPlayer {
+		t.Errorf("Expected ShowPlayer=false after toggle")
+	}
+
+	updated = p.ToggleLogFilter("rewards")
+	if updated.ShowRewards {
+		t.Errorf("Expected ShowRewards=false after toggle")
+	}
+
+	updated = p.ToggleLogFilter("system")
+	if updated.ShowSystem {
+		t.Errorf("Expected ShowSystem=false after toggle")
+	}
+
+	// 3. Snapshot verification
+	snap := p.Snapshot()
+	if snap.LogFilters() != updated {
+		t.Errorf("Snapshot.LogFilters() mismatch: got %+v, want %+v", snap.LogFilters(), updated)
+	}
+
+	// 4. Persistence across SaveData and NewPlayerFromSave
+	sd := p.SaveData()
+	if sd.Base.LogFilters == nil || *sd.Base.LogFilters != updated {
+		t.Errorf("SaveData.Base.LogFilters mismatch: %+v", sd.Base.LogFilters)
+	}
+
+	reloaded := NewPlayerFromSave(sd)
+	if reloaded.LogFilters() != updated {
+		t.Errorf("Reloaded Player.LogFilters mismatch: got %+v, want %+v", reloaded.LogFilters(), updated)
+	}
+
+	// 5. Reset via SetLogFilters
+	def := DefaultLogFilterConfig()
+	reloaded.SetLogFilters(def)
+	if reloaded.LogFilters() != def {
+		t.Errorf("SetLogFilters failed: got %+v, want %+v", reloaded.LogFilters(), def)
+	}
+
+	// 6. Legacy save without LogFilters gets defaults
+	legacySD := p.SaveData()
+	legacySD.Base.LogFilters = nil
+	legacyPlayer := NewPlayerFromSave(legacySD)
+	if legacyPlayer.LogFilters() != def {
+		t.Errorf("Legacy save without LogFilters should return defaults, got %+v", legacyPlayer.LogFilters())
+	}
+}
+
+
 
 
 

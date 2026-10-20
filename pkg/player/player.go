@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,12 +15,35 @@ import (
 	"sneeder/pkg/zone"
 )
 
+// LogFilterConfig controls which categories of events appear in the live log viewer.
+type LogFilterConfig struct {
+	ShowAutosave bool `json:"show_autosave"`
+	ShowEnemy    bool `json:"show_enemy"`
+	ShowPet      bool `json:"show_pet"`
+	ShowPlayer   bool `json:"show_player"`
+	ShowRewards  bool `json:"show_rewards"`
+	ShowSystem   bool `json:"show_system"`
+}
+
+// DefaultLogFilterConfig returns the default filter settings with autosave disabled to protect combat logs.
+func DefaultLogFilterConfig() LogFilterConfig {
+	return LogFilterConfig{
+		ShowAutosave: false, // Default false to prevent flooding early combat logs
+		ShowEnemy:    true,
+		ShowPet:      true,
+		ShowPlayer:   true,
+		ShowRewards:  true,
+		ShowSystem:   true,
+	}
+}
+
 // BaseStats holds immutable or structural player stats
 type BaseStats struct {
-	Name         string        `json:"name"`
-	BaseInterval time.Duration `json:"base_interval"`
-	CurrentZone  zone.ID       `json:"current_zone"`
-	Theme        string        `json:"theme,omitempty"`
+	Name         string           `json:"name"`
+	BaseInterval time.Duration    `json:"base_interval"`
+	CurrentZone  zone.ID          `json:"current_zone"`
+	Theme        string           `json:"theme,omitempty"`
+	LogFilters   *LogFilterConfig `json:"log_filters,omitempty"`
 }
 
 // CombatStats holds dynamic combat attributes
@@ -356,11 +380,13 @@ type Player struct {
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
 func NewPlayer(name string) *Player {
+	defFilters := DefaultLogFilterConfig()
 	return &Player{
 		base: BaseStats{
 			Name:         name,
 			BaseInterval: 5 * time.Second,
 			CurrentZone:  zone.ProsperingGrounds,
+			LogFilters:   &defFilters,
 		},
 		stats: CombatStats{
 			Level:       1,
@@ -461,6 +487,10 @@ func NewPlayerFromSave(data SaveData) *Player {
 	}
 	if base.BaseInterval <= 0 {
 		base.BaseInterval = 5 * time.Second
+	}
+	if base.LogFilters == nil {
+		defFilters := DefaultLogFilterConfig()
+		base.LogFilters = &defFilters
 	}
 
 	meta := data.Meta
@@ -629,8 +659,17 @@ func (p *Player) Snapshot() Snapshot {
 		stats.DoubleHit = min(1.0, stats.DoubleHit+achBonuses.DoubleHit)
 	}
 
+	baseCopy := p.base
+	if p.base.LogFilters != nil {
+		lfCopy := *p.base.LogFilters
+		baseCopy.LogFilters = &lfCopy
+	} else {
+		def := DefaultLogFilterConfig()
+		baseCopy.LogFilters = &def
+	}
+
 	return Snapshot{
-		BaseStats:          p.base,
+		BaseStats:          baseCopy,
 		CombatStats:        stats,
 		Resources:          p.resources,
 		Upgrades:           p.upgrades,
@@ -650,6 +689,12 @@ func (p *Player) Snapshot() Snapshot {
 func (p *Player) SaveData() SaveData {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
+
+	baseCopy := p.base
+	if p.base.LogFilters != nil {
+		lfCopy := *p.base.LogFilters
+		baseCopy.LogFilters = &lfCopy
+	}
 
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
@@ -731,6 +776,56 @@ func (p *Player) SetTheme(theme string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.base.Theme = theme
+}
+
+// LogFilters returns the active log filter settings, returning defaults if unset.
+func (p *Player) LogFilters() LogFilterConfig {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.base.LogFilters == nil {
+		return DefaultLogFilterConfig()
+	}
+	return *p.base.LogFilters
+}
+
+// SetLogFilters updates the active log filter settings.
+func (p *Player) SetLogFilters(cfg LogFilterConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.base.LogFilters = &cfg
+}
+
+// ToggleLogFilter toggles a specific log filter category and returns the updated configuration.
+func (p *Player) ToggleLogFilter(category string) LogFilterConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base.LogFilters == nil {
+		def := DefaultLogFilterConfig()
+		p.base.LogFilters = &def
+	}
+	switch strings.ToLower(category) {
+	case "autosave":
+		p.base.LogFilters.ShowAutosave = !p.base.LogFilters.ShowAutosave
+	case "enemy":
+		p.base.LogFilters.ShowEnemy = !p.base.LogFilters.ShowEnemy
+	case "pet":
+		p.base.LogFilters.ShowPet = !p.base.LogFilters.ShowPet
+	case "player":
+		p.base.LogFilters.ShowPlayer = !p.base.LogFilters.ShowPlayer
+	case "rewards":
+		p.base.LogFilters.ShowRewards = !p.base.LogFilters.ShowRewards
+	case "system":
+		p.base.LogFilters.ShowSystem = !p.base.LogFilters.ShowSystem
+	}
+	return *p.base.LogFilters
+}
+
+// LogFilters returns the active log filter settings for this snapshot.
+func (s Snapshot) LogFilters() LogFilterConfig {
+	if s.BaseStats.LogFilters == nil {
+		return DefaultLogFilterConfig()
+	}
+	return *s.BaseStats.LogFilters
 }
 
 // effectiveMaxHPLocked computes the effective max HP including lifetime achievements while holding p.mu.
