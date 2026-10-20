@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
 	"sneeder/pkg/zone"
 )
 
@@ -50,6 +51,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	if boxWidth < 24 {
 		boxWidth = termWidth
 	}
+	contentWidth := boxWidth - 4
 
 	var zoneLines []string
 	for i, z := range availableZones {
@@ -70,35 +72,43 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 
 		var activeBadge string
 		if z.ID == pSnap.CurrentZone {
-			activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
+			if contentWidth >= 62 || actionTag == "" {
+				activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
+			}
 		}
 
 		titleLine := fmt.Sprintf("%s%s %s %s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
-		descLine := "    " + t.TextItalic.Sprint(z.Description)
+		zoneLines = append(zoneLines, titleLine)
+
+		// Description lines: auto-wrap to prevent clipping on smaller widths
+		availDescWidth := max(20, contentWidth-4)
+		if renderer.VisibleLen("    "+z.Description) <= contentWidth {
+			zoneLines = append(zoneLines, "    "+t.TextItalic.Sprint(z.Description))
+		} else {
+			for _, wl := range wrapWords(z.Description, availDescWidth) {
+				zoneLines = append(zoneLines, "    "+t.TextItalic.Sprint(wl))
+			}
+		}
 
 		prog := pSnap.GetZoneProgress(z.ID)
 		bonusPct := player.ZoneBonusPercent(prog.Level) * 100.0
 		ratMult := player.ZoneRatMultiplier(prog.Level)
 
-		var progLine string
 		if prog.Level >= player.MaxZoneLevel {
-			progLine = fmt.Sprintf("    %s  %s",
-				t.Gold.Sprint("★ Mastered (Lvl 99)"),
-				t.Success.Sprintf("+%.1f%% XP & Drops (%.1fx Rats)", bonusPct, ratMult),
-			)
-		} else if termWidth < 65 {
-			reqXP := player.RequiredZoneXP(prog.Level)
-			pct := (prog.XP / reqXP) * 100.0
-			progLine = fmt.Sprintf("    %s %s  %s  %s",
-				t.Hint.Sprint("Mastery:"),
-				t.TextBold.Sprintf("Lvl %d", prog.Level),
-				t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
-				t.Success.Sprintf("+%.1f%% Buff (%.1fx Rats)", bonusPct, ratMult),
-			)
+			masterBadge := t.Gold.Sprint("★ Mastered (Lvl 99)")
+			buffText := t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult)
+			singleLine := fmt.Sprintf("    %s  %s", masterBadge, buffText)
+			if renderer.VisibleLen(singleLine) <= contentWidth {
+				zoneLines = append(zoneLines, singleLine)
+			} else {
+				zoneLines = append(zoneLines, "    "+masterBadge)
+				zoneLines = append(zoneLines, "      "+t.Hint.Sprint("Buffs: ")+buffText)
+			}
 		} else {
 			reqXP := player.RequiredZoneXP(prog.Level)
 			pct := (prog.XP / reqXP) * 100.0
-			progLine = fmt.Sprintf("    %s %s  %s %s  %s %s",
+
+			singleLine := fmt.Sprintf("    %s %s  %s %s  %s %s",
 				t.Hint.Sprint("Mastery:"),
 				t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
 				t.Hint.Sprint("XP:"),
@@ -106,9 +116,35 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 				t.Hint.Sprint("Buff:"),
 				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
 			)
+
+			if renderer.VisibleLen(singleLine) <= contentWidth {
+				zoneLines = append(zoneLines, singleLine)
+			} else {
+				// Clean multi-line layout on narrower displays
+				var line1 string
+				if contentWidth >= 48 {
+					line1 = fmt.Sprintf("    %s %s    %s %s",
+						t.Hint.Sprint("Mastery:"),
+						t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
+						t.Hint.Sprint("XP:"),
+						t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
+					)
+				} else {
+					line1 = fmt.Sprintf("    %s %s  %s",
+						t.Hint.Sprint("Mastery:"),
+						t.TextBold.Sprintf("Lvl %d", prog.Level),
+						t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
+					)
+				}
+
+				line2 := fmt.Sprintf("      %s %s",
+					t.Hint.Sprint("Buffs:"),
+					t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
+				)
+				zoneLines = append(zoneLines, line1, line2)
+			}
 		}
 
-		zoneLines = append(zoneLines, titleLine, descLine, progLine)
 		if i < len(availableZones)-1 {
 			zoneLines = append(zoneLines, "")
 		}

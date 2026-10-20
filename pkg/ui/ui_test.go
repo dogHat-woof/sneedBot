@@ -1328,6 +1328,46 @@ func TestFormatZoneMenuWithMastery(t *testing.T) {
 	}
 }
 
+func TestFormatZoneMenuSpawnRateNoTruncation(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("NarrowZoneTester")
+	p.AddZoneXP(zone.ProsperingGrounds, 150.0) // Lvl 4
+	snap := p.Snapshot()
+	zones := zone.GetAvailableZones(1)
+
+	// Test across challenging widths where truncation previously happened (60, 68, 72, 75, 80, 88)
+	for _, w := range []int{60, 68, 72, 75, 80, 88} {
+		frame := thm.FormatZoneMenu("v1.0.0", w, "", snap, zones)
+		lines := strings.Split(frame, "\n")
+
+		foundRatBuff := false
+		for lineIdx, line := range lines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > w {
+				t.Errorf("[Width %d] Line %d exceeds width limit (%d > %d): %q", w, lineIdx, visLen, w, line)
+			}
+
+			clean := ansiPattern.ReplaceAllString(line, "")
+			if strings.Contains(clean, "Rats)") {
+				foundRatBuff = true
+			}
+			// Verify that "Rats)" was not truncated to "R" or "(1.06x"
+			if strings.Contains(clean, "(1.0") && !strings.Contains(clean, "Rats)") && strings.Contains(clean, "Buff") {
+				t.Errorf("[Width %d] Rat buff line was truncated: %q", w, clean)
+			}
+		}
+
+		if !foundRatBuff {
+			t.Errorf("[Width %d] Expected to find full 'Rats)' in frame:\n%s", w, frame)
+		}
+
+		// Ensure description words are preserved across wrapped lines
+		if !strings.Contains(frame, "gentle") || !strings.Contains(frame, "critters") {
+			t.Errorf("[Width %d] Expected description words 'gentle' and 'critters' in frame", w)
+		}
+	}
+}
+
 func TestFormatCombatEventZoneLevelUp(t *testing.T) {
 	thm := NewTheme("pastel")
 	evt := &combat.CombatEvent{
