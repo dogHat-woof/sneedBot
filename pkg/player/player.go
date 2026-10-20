@@ -318,14 +318,16 @@ type Snapshot struct {
 	BaseStats
 	CombatStats
 	Resources
-	Upgrades     UpgradeLevels
-	Metadata     Metadata
-	Meta         MetaStats
-	Session      SessionStats
-	ZoneProgress map[zone.ID]ZoneProgress
-	EquippedPet  string
-	Pets         map[string]pet.Progress
-	Pet          *pet.Snapshot
+	Upgrades           UpgradeLevels
+	Metadata           Metadata
+	Meta               MetaStats
+	Session            SessionStats
+	ZoneProgress       map[zone.ID]ZoneProgress
+	EquippedPet        string
+	Pets               map[string]pet.Progress
+	Pet                *pet.Snapshot
+	Achievements       []AchievementStatus
+	AchievementBonuses AchievementBonuses
 }
 
 // TicketsUntilBonus returns how many ticket redemptions remain until the next guaranteed 3+ bonus roll.
@@ -598,18 +600,49 @@ func (p *Player) Snapshot() Snapshot {
 		}
 	}
 
+	achStatuses, achBonuses := EvaluateAchievements(metaCopy, Snapshot{
+		BaseStats:   p.base,
+		CombatStats: stats,
+		Upgrades:    p.upgrades,
+		Meta:        metaCopy,
+		EquippedPet: p.equippedPet,
+		Pets:        petsCopy,
+		Pet:         petSnap,
+	})
+
+	if achBonuses.AttackPct > 0 {
+		stats.Hit = int64(math.Round(float64(stats.Hit) * (1.0 + achBonuses.AttackPct)))
+	}
+	if achBonuses.HPPct > 0 {
+		effectiveMax := int64(math.Round(float64(stats.MaxHP) * (1.0 + achBonuses.HPPct)))
+		if stats.HP >= stats.MaxHP {
+			stats.HP = effectiveMax
+		} else {
+			stats.HP = min(effectiveMax, stats.HP)
+		}
+		stats.MaxHP = effectiveMax
+	}
+	if achBonuses.CritChance > 0 {
+		stats.CritChance = min(1.0, stats.CritChance+achBonuses.CritChance)
+	}
+	if achBonuses.DoubleHit > 0 {
+		stats.DoubleHit = min(1.0, stats.DoubleHit+achBonuses.DoubleHit)
+	}
+
 	return Snapshot{
-		BaseStats:    p.base,
-		CombatStats:  stats,
-		Resources:    p.resources,
-		Upgrades:     p.upgrades,
-		Metadata:     p.metadata,
-		Meta:         metaCopy,
-		Session:      p.session,
-		ZoneProgress: zpCopy,
-		EquippedPet:  p.equippedPet,
-		Pets:         petsCopy,
-		Pet:          petSnap,
+		BaseStats:          p.base,
+		CombatStats:        stats,
+		Resources:          p.resources,
+		Upgrades:           p.upgrades,
+		Metadata:           p.metadata,
+		Meta:               metaCopy,
+		Session:            p.session,
+		ZoneProgress:       zpCopy,
+		EquippedPet:        p.equippedPet,
+		Pets:               petsCopy,
+		Pet:                petSnap,
+		Achievements:       achStatuses,
+		AchievementBonuses: achBonuses,
 	}
 }
 
@@ -700,12 +733,24 @@ func (p *Player) SetTheme(theme string) {
 	p.base.Theme = theme
 }
 
+// effectiveMaxHPLocked computes the effective max HP including lifetime achievements while holding p.mu.
+func (p *Player) effectiveMaxHPLocked() int64 {
+	baseMax := p.stats.MaxHP
+	achLvl := CalculateAchievementLevel(p.meta.TotalXPGained, MaxAchievementLevel, AllAchievements[1].ReqFunc)
+	if achLvl > 0 {
+		bonus := AllAchievements[1].BonusFunc(achLvl)
+		return int64(math.Round(float64(baseMax) * (1.0 + bonus)))
+	}
+	return baseMax
+}
+
 // ModifyHP safely adjusts health and returns the updated HP
 func (p *Player) ModifyHP(delta int64) int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	p.stats.HP = max(0, min(p.stats.MaxHP, p.stats.HP+delta))
+	effMax := p.effectiveMaxHPLocked()
+	p.stats.HP = max(0, min(effMax, p.stats.HP+delta))
 	return p.stats.HP
 }
 
@@ -875,7 +920,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.stats.Level++
 		// Bonus upon level up: increase MaxHP and restore HP
 		p.stats.MaxHP += 10
-		p.stats.HP = p.stats.MaxHP
+		p.stats.HP = p.effectiveMaxHPLocked()
 		p.resources.Ticket++
 		p.meta.TicketGained++
 		p.session.TicketsGained++
@@ -1164,7 +1209,7 @@ func (p *Player) BuyMaxHPUpgrade(cost float64, hpBonus int64) bool {
 		p.stats.XP = 0
 	}
 	p.stats.MaxHP += hpBonus
-	p.stats.HP += hpBonus
+	p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+hpBonus)
 	return true
 }
 
@@ -1211,7 +1256,7 @@ func (p *Player) BuyMaxHPUpgradeSilver(silverCost int64, hpBonus int64) bool {
 
 	p.resources.Silver -= silverCost
 	p.stats.MaxHP += hpBonus
-	p.stats.HP += hpBonus
+	p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+hpBonus)
 	return true
 }
 
@@ -1227,7 +1272,7 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 	case UpgradeMaxHP:
 		p.upgrades.MaxHP++
 		p.stats.MaxHP += 15
-		p.stats.HP += 15
+		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+15)
 		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+15 HP)", p.upgrades.MaxHP)
 
 	case UpgradeHit:

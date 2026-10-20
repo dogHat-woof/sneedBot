@@ -1777,3 +1777,148 @@ func TestFormatCharacterSelectionMenuLockedSlots(t *testing.T) {
 	}
 }
 
+func TestFormatAchievementsMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("AchieveTester")
+	for range 60 {
+		p.RecordEnemyDefeat("goblin_scout")
+	}
+	p.AddXP(500)
+	p.AddGold(50)
+	snap := p.Snapshot()
+
+	// 1. Standard Height (24 lines): Paginated
+	frame24Page0, totalPages24 := thm.FormatAchievementsMenu("v1.0.0", 80, 24, 0, "", snap)
+	if !strings.Contains(frame24Page0, "Foe Slayer") {
+		t.Errorf("Expected Foe Slayer on Page 0")
+	}
+	if !strings.Contains(frame24Page0, "Progress:") {
+		t.Errorf("Expected Progress: bar on Page 0")
+	}
+	if totalPages24 < 2 {
+		t.Errorf("Expected at least 2 pages on 24-height terminal, got %d", totalPages24)
+	}
+	if !strings.Contains(frame24Page0, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination control when totalPages > 1")
+	}
+
+	frame24Page1, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 24, 1, "", snap)
+	if !strings.Contains(frame24Page1, "Master Artisan") && !strings.Contains(frame24Page1, "Midas Touch") {
+		t.Errorf("Expected subsequent achievements on Page 1")
+	}
+
+	// 2. Tall Height (60 lines): Fits all achievements on 1 page
+	frame60, totalPages60 := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
+	if totalPages60 != 1 {
+		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
+	}
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Midas Touch", "High Roller", "Bestiary Scholar"} {
+		if !strings.Contains(frame60, expected) {
+			t.Errorf("Tall achievements frame missing %q", expected)
+		}
+	}
+	if strings.Contains(frame60, "[N/P]") {
+		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
+	}
+}
+
+func TestFormatPlayerAttributesMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("AttrMaster")
+	p.AddXP(1000)
+	p.AddIron(500)
+	p.BuyUpgrade(player.UpgradeMaxHP)
+	p.BuyUpgrade(player.UpgradeHit)
+	p.BuyUpgrade(player.UpgradeHitChance)
+	p.BuyUpgrade(player.UpgradeSpeed)
+	p.BuyUpgrade(player.UpgradeCritChance)
+	p.BuyUpgrade(player.UpgradeDoubleHit)
+	for range 30 {
+		p.RecordEnemyDefeat("goblin_scout")
+	}
+	snap := p.Snapshot()
+
+	// 1. Tall terminal (60 lines): Shows all sections on single page
+	frameTall, totalPages := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 60, 0, "", snap)
+	if totalPages != 1 {
+		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages)
+	}
+	sections := []string{
+		"OFFENSIVE COMBAT ATTRIBUTES",
+		"DEFENSE & SUSTAIN ATTRIBUTES",
+		"ACTIVE COMPANION DETAILS",
+		"WORLD & ECONOMY MULTIPLIERS",
+		"Attack Damage",
+		"Maximum Health",
+		"Zone Mastery",
+		"Resource Drops",
+	}
+	for _, sec := range sections {
+		if !strings.Contains(frameTall, sec) {
+			t.Errorf("Attributes menu missing section or attribute: %q", sec)
+		}
+	}
+
+	// 2. Compact height (24 lines): Paginated into 2 pages
+	frameP0, totalPages24 := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 0, "", snap)
+	if totalPages24 != 2 {
+		t.Errorf("Expected 2 pages on 24-height terminal, got %d", totalPages24)
+	}
+	if !strings.Contains(frameP0, "OFFENSIVE COMBAT ATTRIBUTES") {
+		t.Errorf("Expected Offense on Page 0")
+	}
+	if !strings.Contains(frameP0, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination control on Page 0")
+	}
+
+	frameP1, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 1, "", snap)
+	if !strings.Contains(frameP1, "WORLD & ECONOMY MULTIPLIERS") {
+		t.Errorf("Expected World Multipliers on Page 1")
+	}
+}
+
+func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	for tab := 1; tab <= 4; tab++ {
+		bar := thm.formatLifetimeStatsTabBar(tab, 80)
+		if !strings.Contains(bar, "(Active)") {
+			t.Errorf("Expected active badge in tab bar for tab %d", tab)
+		}
+		if !strings.Contains(bar, "[1] Bestiary") {
+			t.Errorf("Expected [1] Bestiary in tab bar for tab %d", tab)
+		}
+		if !strings.Contains(bar, "[2] Player Records") {
+			t.Errorf("Expected [2] Player Records in tab bar for tab %d", tab)
+		}
+		if !strings.Contains(bar, "[3] Achievements") {
+			t.Errorf("Expected [3] Achievements in tab bar for tab %d", tab)
+		}
+		if !strings.Contains(bar, "[4] Attributes") {
+			t.Errorf("Expected [4] Attributes in tab bar for tab %d", tab)
+		}
+	}
+
+	// Compact width (< 55 cols): two lines
+	narrowBar := thm.formatLifetimeStatsTabBar(1, 50)
+	if !strings.Contains(narrowBar, "\n") {
+		t.Errorf("Expected compact tab bar to wrap onto multiple lines")
+	}
+}
+
+func TestZoneMenuBestiaryCrossNav(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Explorer")
+	snap := p.Snapshot()
+	zones := zone.GetAvailableZones(snap.Level)
+
+	frame := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)
+	if !strings.Contains(frame, "[B] Monster Bestiary") {
+		t.Errorf("Expected [B] Monster Bestiary in Zone menu header")
+	}
+	if !strings.Contains(frame, "Bestiary") {
+		t.Errorf("Expected Bestiary navigation key in Zone menu controls")
+	}
+}
+
+

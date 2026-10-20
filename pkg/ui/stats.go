@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -87,6 +88,38 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 	return entries, totalUnique, discoveredUnique
 }
 
+// formatLifetimeStatsTabBar renders the 4-tab navigation bar for Lifetime Statistics.
+func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
+	tabs := []struct {
+		num  int
+		name string
+	}{
+		{1, "Bestiary"},
+		{2, "Player Records"},
+		{3, "Achievements"},
+		{4, "Attributes"},
+	}
+
+	var parts []string
+	for _, tab := range tabs {
+		if tab.num == activeTab {
+			parts = append(parts, t.Highlight.Sprintf("[%d] %s (Active)", tab.num, tab.name))
+		} else {
+			parts = append(parts, t.Hint.Sprintf("[%d] %s", tab.num, tab.name))
+		}
+	}
+
+	if termWidth >= 90 {
+		return t.formatTextCenter(strings.Join(parts, "    "), termWidth)
+	} else if termWidth >= 76 {
+		return t.formatTextCenter(strings.Join(parts, "  "), termWidth)
+	}
+	// For compact terminals (< 76 cols): two lines
+	line1 := parts[0] + "    " + parts[1]
+	line2 := parts[2] + "    " + parts[3]
+	return t.formatTextCenter(line1, termWidth) + "\n" + t.formatTextCenter(line2, termWidth)
+}
+
 // FormatBestiaryMenu renders the Bestiary tab with dynamic height awareness and pagination.
 func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
 	entries, totalUnique, discoveredUnique := BuildBestiaryEntries(pSnap, enemyCache)
@@ -124,8 +157,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	tabBar := t.Highlight.Sprint("[1] Bestiary (Active)") + "    " + t.Hint.Sprint("[2] Player Records")
-	sb.WriteLine(t.formatTextCenter(tabBar, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth))
 	sb.WriteByte('\n')
 
 	// 3. Completion Progress Bar
@@ -195,7 +227,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1/2"}
+	keys := []string{"1-4"}
 	labels := []string{"Tabs"}
 	if totalPages > 1 {
 		keys = append(keys, "N/P")
@@ -412,8 +444,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	tabBar := t.Hint.Sprint("[1] Bestiary") + "    " + t.Highlight.Sprint("[2] Player Records (Active)")
-	sb.WriteLine(t.formatTextCenter(tabBar, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth))
 	sb.WriteByte('\n')
 
 	// 3. Section Overview & Page Tracker
@@ -499,7 +530,326 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1/2"}
+	keys := []string{"1-4"}
+	labels := []string{"Tabs"}
+	if totalPages > 1 {
+		keys = append(keys, "N/P")
+		labels = append(labels, "Page")
+	}
+	keys = append(keys, "L", "U", "Z", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteByte('\n')
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return sb.String(), totalPages
+}
+
+// renderProgressBar renders a block-style visual progress bar.
+func renderProgressBar(pct float64, barWidth int) string {
+	if barWidth < 4 {
+		barWidth = 8
+	}
+	filled := int(math.Round(pct * float64(barWidth)))
+	if filled > barWidth {
+		filled = barWidth
+	}
+	if filled < 0 {
+		filled = 0
+	}
+	empty := barWidth - filled
+	return strings.Repeat("█", filled) + strings.Repeat("░", empty)
+}
+
+// FormatAchievementsMenu renders the Lifetime Milestones & Achievements tab with dynamic height awareness and pagination.
+func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
+	statuses, _ := player.EvaluateAchievements(pSnap.Meta, pSnap)
+
+	totalRanks := 0
+	maxTotalRanks := len(statuses) * player.MaxAchievementLevel
+	for _, st := range statuses {
+		totalRanks += st.CurrentLevel
+	}
+
+	const overheadLines = 14
+	linesPerItem := 4
+	if termWidth < 65 {
+		linesPerItem = 5
+	}
+	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
+
+	totalPages := 1
+	if len(statuses) > 0 {
+		totalPages = (len(statuses) + itemsPerPage - 1) / itemsPerPage
+	}
+
+	page = max(0, min(page, totalPages-1))
+	startIndex := page * itemsPerPage
+	endIndex := min(len(statuses), startIndex+itemsPerPage)
+
+	var sb LineBuilder
+
+	// 1. Header Banner & Title
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+	// 2. Submenu Tab Bar
+	sb.WriteLine(t.formatLifetimeStatsTabBar(3, termWidth))
+	sb.WriteByte('\n')
+
+	// 3. Section Overview & Overall Progress
+	milestonePct := float64(totalRanks) / float64(maxTotalRanks) * 100.0
+	subHeader := fmt.Sprintf("Hero Lifetime Milestones  •  %d / %d Total Ranks (%.1f%%)  •  Page %d of %d",
+		totalRanks, maxTotalRanks, milestonePct, page+1, totalPages)
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	// 4. Achievement Items
+	contentWidth := max(20, termWidth-4)
+	for i := startIndex; i < endIndex; i++ {
+		st := statuses[i]
+
+		var rankBadge string
+		if st.IsMaxed {
+			rankBadge = t.Gold.Sprintf("★ MASTERED [Lvl %d] ★", st.MaxLevel)
+		} else {
+			rankBadge = t.TextBold.Sprintf("[Lvl %d/%d]", st.CurrentLevel, st.MaxLevel)
+		}
+
+		bonusDesc := t.Success.Sprint(st.FormatBonus())
+		titleLine := fmt.Sprintf("  %s %s %s   %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
+		if renderer.VisibleLen(titleLine) > contentWidth && termWidth < 70 {
+			sb.WriteLine(fmt.Sprintf("  %s %s %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge))
+			sb.WriteLine(fmt.Sprintf("      %s", bonusDesc))
+		} else {
+			sb.WriteLine(titleLine)
+		}
+
+		descLine := fmt.Sprintf("    %s", t.TextItalic.Sprint(st.Description))
+		if renderer.VisibleLen(descLine) > contentWidth {
+			descLine = "    " + t.WrapStatusMessage(st.Description, contentWidth-4)
+		}
+		sb.WriteLine(descLine)
+
+		// Visual progress bar
+		barWidth := min(20, max(8, termWidth-45))
+		barStr := renderProgressBar(st.ProgressPct, barWidth)
+		var progText string
+		if st.IsMaxed {
+			progText = fmt.Sprintf("Progress: [%s] %.0f %s (Max Level Reached)", t.XP.Sprint(barStr), st.CurrentValue, st.Unit)
+		} else {
+			needed := math.Max(0, st.NextLevelReq-st.CurrentValue)
+			progText = fmt.Sprintf("Progress: [%s] %.0f / %.0f %s (%.1f%%, %.0f needed for Lvl %d)",
+				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth && termWidth < 75 {
+			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, math.Max(0, st.NextLevelReq-st.CurrentValue))
+		}
+		sb.WriteLine("    " + progText)
+		sb.WriteByte('\n')
+	}
+
+	// 5. Controls Footer
+	sb.WriteLine(t.formatDelim(termWidth))
+	keys := []string{"1-4"}
+	labels := []string{"Tabs"}
+	if totalPages > 1 {
+		keys = append(keys, "N/P")
+		labels = append(labels, "Page")
+	}
+	keys = append(keys, "L", "U", "Z", "C", "H")
+	labels = append(labels, "Logs", "Upgrades", "Zones", "Themes", "Help")
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteByte('\n')
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return sb.String(), totalPages
+}
+
+// FormatPlayerAttributesMenu renders the Final Calculated Attributes & Stat Breakdown tab.
+func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
+	eff := player.CalculateEffectiveStats(pSnap)
+
+	totalPages := 1
+	if termHeight < 36 {
+		totalPages = 2
+	}
+	page = max(0, min(page, totalPages-1))
+
+	var sb LineBuilder
+
+	// 1. Header Banner & Title
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+	// 2. Submenu Tab Bar
+	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth))
+	sb.WriteByte('\n')
+
+	// 3. Section Overview
+	pageTitle := "Comprehensive Combat & Progression Attributes"
+	if totalPages > 1 {
+		if page == 0 {
+			pageTitle = "Combat Attributes (Offense & Defense)  •  Page 1 of 2"
+		} else {
+			pageTitle = "Companion & World Multipliers  •  Page 2 of 2"
+		}
+	}
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(pageTitle), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	leftPad := "  "
+	contentWidth := max(20, termWidth-4)
+
+	renderAttributeRow := func(icon, label, value, breakdown string) {
+		valStyled := t.TextBold.Sprint(value)
+		header := fmt.Sprintf("%s%s %-18s %s", leftPad, icon, t.Highlight.Sprint(label+":"), valStyled)
+		sb.WriteLine(header)
+		if breakdown != "" {
+			bd := fmt.Sprintf("%s    %s %s", leftPad, t.Hint.Sprint("Breakdown:"), t.TextItalic.Sprint(breakdown))
+			if renderer.VisibleLen(bd) > contentWidth && termWidth > 25 {
+				wrapped := t.WrapStatusMessage(bd, contentWidth)
+				for wl := range strings.SplitSeq(wrapped, "\n") {
+					sb.WriteLine(wl)
+				}
+			} else {
+				sb.WriteLine(bd)
+			}
+		}
+	}
+
+	if totalPages == 1 || page == 0 {
+		// Section A: Offense
+		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("⚔️ OFFENSIVE COMBAT ATTRIBUTES"), termWidth))
+
+		// Attack Power (Hit)
+		hitVal := fmt.Sprintf("%d DMG", eff.Hit)
+		var hitBd string
+		if eff.AttackAchievementPct > 0 {
+			hitBd = fmt.Sprintf("Base %d + Upgrades (+%d) + Pet (+%d) × Foe Slayer (+%.1f%%)",
+				eff.BaseHit, eff.UpgradeHit, eff.PetBuffHit, eff.AttackAchievementPct*100.0)
+		} else {
+			hitBd = fmt.Sprintf("Base %d + Upgrades (+%d) + Pet (+%d)", eff.BaseHit, eff.UpgradeHit, eff.PetBuffHit)
+		}
+		renderAttributeRow("⚔️", "Attack Damage", hitVal, hitBd)
+
+		// Hit Accuracy
+		chanceVal := fmt.Sprintf("%.1f%%", eff.Chance*100.0)
+		chanceBd := fmt.Sprintf("Base 75.0%% + Upgrades (+%.1f%%) + Pet (+%.1f%%)",
+			eff.UpgradeChance*100.0, eff.PetBuffChance*100.0)
+		renderAttributeRow("🎯", "Hit Accuracy", chanceVal, chanceBd)
+
+		// Attack Interval
+		speedVal := fmt.Sprintf("%.2fs per swing", eff.Interval.Seconds())
+		speedBd := fmt.Sprintf("Base 5.00s - Speed Upgrades (-%v)", eff.UpgradeIntervalReduction)
+		renderAttributeRow("⚡", "Attack Speed", speedVal, speedBd)
+
+		// Critical Hit
+		critVal := fmt.Sprintf("%.2f%% (%.2fx dmg)", eff.CritChance*100.0, eff.CritDamage)
+		critBd := fmt.Sprintf("Base 0.0%% + Upgrades (+%.1f%%) + Pet (+%.2f%%) + Artisan (+%.2f%%)",
+			eff.UpgradeCritChance*100.0, eff.PetBuffCritChance*100.0, eff.AchCritChance*100.0)
+		renderAttributeRow("💥", "Critical Strike", critVal, critBd)
+
+		// Double Strike
+		doubleVal := fmt.Sprintf("%.2f%%", eff.DoubleHit*100.0)
+		doubleBd := fmt.Sprintf("Upgrades (+%.2f%%) + Pet (+%.2f%%) + High Roller (+%.2f%%)",
+			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
+		renderAttributeRow("⚡", "Double Strike", doubleVal, doubleBd)
+
+		sb.WriteByte('\n')
+
+		// Section B: Defense & Sustain
+		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🛡️ DEFENSE & SUSTAIN ATTRIBUTES"), termWidth))
+
+		// Max Health
+		hpVal := fmt.Sprintf("%d / %d HP", eff.CurrentHP, eff.MaxHP)
+		var hpBd string
+		if eff.HPAchievementPct > 0 {
+			hpBd = fmt.Sprintf("Base %d + Upgrades (+%d) × Titan's Vigor (+%.1f%%)",
+				eff.BaseMaxHP, eff.UpgradeMaxHP, eff.HPAchievementPct*100.0)
+		} else {
+			hpBd = fmt.Sprintf("Base %d + Upgrades (+%d)", eff.BaseMaxHP, eff.UpgradeMaxHP)
+		}
+		renderAttributeRow("❤️", "Maximum Health", hpVal, hpBd)
+
+		// Lifesteal
+		lsVal := fmt.Sprintf("%.1f%% on hit", eff.Lifesteal*100.0)
+		lsBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeLifesteal*100.0)
+		renderAttributeRow("🩸", "Life Steal", lsVal, lsBd)
+
+		// Passive Regen & Revive
+		healerVal := fmt.Sprintf("%.1f%% HP / %v (Revive: %v)", eff.RegenRate*100.0, eff.RegenInterval, eff.ReviveDelay)
+		healerBd := "Scales with Auto-Healer level"
+		renderAttributeRow("🩹", "Auto-Healer", healerVal, healerBd)
+
+		if totalPages == 1 {
+			sb.WriteByte('\n')
+		}
+	}
+
+	if totalPages == 1 || page == 1 {
+		// Section C: Companion
+		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🐾 ACTIVE COMPANION DETAILS"), termWidth))
+		if eff.PetName != "" {
+			petHeader := fmt.Sprintf("%s (Level %d)", eff.PetName, eff.PetLevel)
+			petAtk := fmt.Sprintf("%d DMG every %v", eff.PetAttack, eff.PetInterval)
+			petBuffs := fmt.Sprintf("+%d DMG, +%.1f%% Acc, +%.2f%% Crit, +%.2f%% Double",
+				eff.PetBuffHit, eff.PetBuffChance*100.0, eff.PetBuffCritChance*100.0, eff.PetBuffDoubleHit*100.0)
+			renderAttributeRow("🐾", "Companion", petHeader, "Combat: "+petAtk+" | Passive: "+petBuffs)
+		} else {
+			renderAttributeRow("🐾", "Companion", "None Equipped", "Summon and equip pets in [P] Pets menu")
+		}
+
+		sb.WriteByte('\n')
+
+		// Section D: Economy & World Multipliers
+		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🗺️ WORLD & ECONOMY MULTIPLIERS"), termWidth))
+
+		// Zone Mastery
+		zInfo, _ := zone.GetZoneInfo(pSnap.CurrentZone)
+		zoneName := pSnap.CurrentZone.String()
+		if zInfo.Name != "" {
+			zoneName = zInfo.Name
+		}
+		zoneVal := fmt.Sprintf("%s (Mastery Lvl %d)", zoneName, eff.ZoneLevel)
+		zoneBd := fmt.Sprintf("+%.1f%% XP & Resource Drops from zone mastery", eff.ZoneBonusPct*100.0)
+		renderAttributeRow("🗺️", "Zone Mastery", zoneVal, zoneBd)
+
+		// Drop Multiplier
+		dropVal := fmt.Sprintf("%.2fx multiplier (+%.1f%%)", eff.TotalDropMultiplier, (eff.TotalDropMultiplier-1.0)*100.0)
+		dropBd := fmt.Sprintf("Zone Mastery (+%.1f%%) + Midas Touch (+%.2f%%)",
+			eff.ZoneBonusPct*100.0, eff.DropAchievementPct*100.0)
+		renderAttributeRow("💰", "Resource Drops", dropVal, dropBd)
+
+		// XP Multiplier
+		xpVal := fmt.Sprintf("%.2fx multiplier (+%.1f%%)", eff.TotalXPMultiplier, (eff.TotalXPMultiplier-1.0)*100.0)
+		xpBd := fmt.Sprintf("Zone Mastery (+%.1f%%) + Bestiary Scholar (+%.2f%%)",
+			eff.ZoneBonusPct*100.0, eff.XPAchievementPct*100.0)
+		renderAttributeRow("✨", "Experience Gain", xpVal, xpBd)
+	}
+
+	// 5. Controls Footer
+	sb.WriteLine(t.formatDelim(termWidth))
+	keys := []string{"1-4"}
 	labels := []string{"Tabs"}
 	if totalPages > 1 {
 		keys = append(keys, "N/P")

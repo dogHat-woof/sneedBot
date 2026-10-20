@@ -300,7 +300,8 @@ func TestBuyUpgrade(t *testing.T) {
 	// 6. Buy CritChance (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
 	ok, _ = p.BuyUpgrade(UpgradeCritChance)
-	if !ok || math.Abs(p.Snapshot().CritChance-0.005) > 1e-4 { // Base 0.0 + 0.005 = 0.005 (0.5%)
+	// Base 0.0 + 0.005 (upgrade) + 0.004 (Master Artisan Lvl 2 from 5 total upgrades) = 0.009
+	if !ok || math.Abs(p.Snapshot().CritChance-0.009) > 1e-4 {
 		t.Errorf("BuyUpgrade(CritChance) failed: ok=%v, crit_chance=%f", ok, p.Snapshot().CritChance)
 	}
 

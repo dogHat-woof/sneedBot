@@ -961,8 +961,8 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if strings.EqualFold(choice, "b") {
-			status.Set(nf.Theme.Hint.Sprint("Press [Esc] to return to Logs."))
-			return false
+			nextView = viewStats
+			return true
 		}
 		if strings.EqualFold(choice, "u") {
 			nextView = viewUpgrades
@@ -1015,7 +1015,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 	var (
 		status     statusBanner
-		currentTab = 1 // 1: Bestiary, 2: Player Records
+		currentTab = 1 // 1: Bestiary, 2: Player Records, 3: Achievements, 4: Attributes
 		page       = 0
 		totalPages = 1
 	)
@@ -1025,10 +1025,15 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 
 		statusMsg := status.Get()
 		var frame string
-		if currentTab == 1 {
+		switch currentTab {
+		case 1:
 			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
-		} else {
+		case 2:
 			frame, totalPages = nf.Theme.FormatPlayerStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+		case 3:
+			frame, totalPages = nf.Theme.FormatAchievementsMenu(Version, termWidth, termHeight, page, statusMsg, snap)
+		case 4:
+			frame, totalPages = nf.Theme.FormatPlayerAttributesMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -1050,6 +1055,12 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 		if strings.EqualFold(choice, "b") {
+			if currentTab != 1 {
+				currentTab = 1
+				page = 0
+				status.Clear()
+				return false
+			}
 			status.Set(nf.Theme.Hint.Sprint("Press [L] Logs, [U] Upgrades, [Z] Zones, [C] Themes, or [H] Help."))
 			return false
 		}
@@ -1087,6 +1098,18 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 				page = 0
 				status.Clear()
 			}
+		case choice == "3":
+			if currentTab != 3 {
+				currentTab = 3
+				page = 0
+				status.Clear()
+			}
+		case choice == "4":
+			if currentTab != 4 {
+				currentTab = 4
+				page = 0
+				status.Clear()
+			}
 		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
 			if totalPages <= 1 {
 				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
@@ -1108,9 +1131,9 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			}
 		default:
 			if totalPages > 1 {
-				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, [N/P] paginate, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or menu key."))
 			} else {
-				status.Set(nf.Theme.Hint.Sprint("Press [1/2] tabs, or menu key."))
+				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, or menu key."))
 			}
 		}
 		return false
