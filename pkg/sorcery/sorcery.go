@@ -64,6 +64,7 @@ type Spell struct {
 	Icon        string        `json:"icon"`
 	Description string        `json:"description"`
 	Interval    time.Duration `json:"interval"`
+	IntervalMin time.Duration `json:"interval_min,omitempty"`
 	UnlockCost  int64         `json:"unlock_cost"`
 
 	// Healing values
@@ -100,6 +101,35 @@ func (s *Spell) UpgradeCost(level int64) int64 {
 		cost += level
 	}
 	return cost
+}
+
+// EffectiveInterval computes the spell's cooldown interval at the specified level.
+// Higher levels reduce the cooldown smoothly towards the minimum threshold.
+func (s *Spell) EffectiveInterval(level int64) time.Duration {
+	level = max(1, level)
+	if level <= 1 {
+		return s.Interval
+	}
+	minInterval := s.IntervalMin
+	if minInterval <= 0 {
+		minInterval = s.Interval / 2
+		if minInterval < 3*time.Second {
+			minInterval = 3 * time.Second
+		}
+	}
+	if minInterval >= s.Interval {
+		return s.Interval
+	}
+
+	// Smooth linear reduction across levels 1 to MaxSpellLevel (99)
+	reductionSpan := float64(s.Interval - minInterval)
+	progress := float64(level-1) / float64(MaxSpellLevel-1)
+	current := float64(s.Interval) - (reductionSpan * progress)
+	res := time.Duration(current).Round(100 * time.Millisecond)
+	if res < minInterval {
+		res = minInterval
+	}
+	return res
 }
 
 // EffectiveHeal computes the spell's healing output at the specified level.
@@ -177,9 +207,6 @@ func (s *Spell) EffectSummary(level int64) string {
 		}
 		parts = append(parts, fmt.Sprintf("%d %s Dmg over %d ticks", dot*int64(ticks), dotName, ticks))
 	}
-	if s.PassiveProcChance > 0 {
-		parts = append(parts, fmt.Sprintf("%.0f%% Attack Poison Proc", s.PassiveProcChance*100))
-	}
 	if s.BuffSpeed > 0 {
 		parts = append(parts, fmt.Sprintf("+%.1f%% Speed (%vs)", s.EffectiveBuffSpeed(level)*100, s.BuffDuration.Seconds()))
 	}
@@ -232,7 +259,7 @@ func (s *Spell) Snapshot(prog Progress) Snapshot {
 		School:            s.School,
 		Icon:              s.Icon,
 		Description:       s.Description,
-		Interval:          s.Interval,
+		Interval:          s.EffectiveInterval(lvl),
 		Level:             lvl,
 		Heal:              s.EffectiveHeal(lvl),
 		IsHoT:             s.IsHoT,
@@ -240,7 +267,7 @@ func (s *Spell) Snapshot(prog Progress) Snapshot {
 		Damage:            s.EffectiveDamage(lvl),
 		DoT:               s.EffectiveDoT(lvl),
 		DoTTicks:          s.DoTTicks,
-		PassiveProcChance: s.PassiveProcChance,
+		PassiveProcChance: 0,
 		BuffSpeed:         s.EffectiveBuffSpeed(lvl),
 		BuffCritChance:    s.EffectiveBuffCritChance(lvl),
 		BuffCritDamage:    s.EffectiveBuffCritDamage(lvl),

@@ -53,6 +53,42 @@ func TestSorceryCacheAndDefaults(t *testing.T) {
 	if snap.Heal != verdant.EffectiveHeal(5) {
 		t.Errorf("Expected snapshot heal %d, got %d", verdant.EffectiveHeal(5), snap.Heal)
 	}
+	if snap.Interval != verdant.EffectiveInterval(5) {
+		t.Errorf("Expected snapshot interval %v, got %v", verdant.EffectiveInterval(5), snap.Interval)
+	}
+}
+
+func TestEffectiveIntervalCooldownScaling(t *testing.T) {
+	cache := DefaultCache()
+	verdant, _ := cache.Get("earth_verdant_growth")
+
+	// Lvl 1 should be base interval: 16s
+	iv1 := verdant.EffectiveInterval(1)
+	if iv1 != 16*time.Second {
+		t.Errorf("Expected level 1 interval 16s, got %v", iv1)
+	}
+
+	// Lvl 50 should be between 16s and 6s
+	iv50 := verdant.EffectiveInterval(50)
+	if iv50 >= 16*time.Second || iv50 <= 6*time.Second {
+		t.Errorf("Expected level 50 interval between 16s and 6s, got %v", iv50)
+	}
+
+	// Lvl 99 should reach minimum threshold: 6s
+	iv99 := verdant.EffectiveInterval(99)
+	if iv99 != 6*time.Second {
+		t.Errorf("Expected level 99 interval 6s, got %v", iv99)
+	}
+
+	// Verify cooldown strictly decreases monotonically with level
+	prev := iv1
+	for lvl := int64(2); lvl <= 99; lvl++ {
+		cur := verdant.EffectiveInterval(lvl)
+		if cur > prev {
+			t.Errorf("Interval increased at level %d: cur=%v, prev=%v", lvl, cur, prev)
+		}
+		prev = cur
+	}
 }
 
 func TestSorceryEffectsScaling(t *testing.T) {

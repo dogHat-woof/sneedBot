@@ -466,11 +466,19 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	}
 
 	if pSnap.EquippedSorcery != "" && pSnap.Sorcery != nil {
+		cdSec := pSnap.Sorcery.Interval.Seconds()
 		focusLine = fmt.Sprintf("Active Focus: %s %s (%s)",
 			pSnap.Sorcery.Icon,
 			t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
-			t.TextBold.Sprint(pSnap.Sorcery.EffectDesc),
+			t.TextBold.Sprintf("Cooldown: %.1fs • %s", cdSec, pSnap.Sorcery.EffectDesc),
 		)
+		if renderer.VisibleLen(focusLine) > innerWidth {
+			focusLine = fmt.Sprintf("Active Focus: %s %s (%s)",
+				pSnap.Sorcery.Icon,
+				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
+				t.TextBold.Sprintf("%.1fs CD", cdSec),
+			)
+		}
 		if renderer.VisibleLen(focusLine) > innerWidth {
 			focusLine = fmt.Sprintf("Active Focus: %s %s",
 				pSnap.Sorcery.Icon,
@@ -534,6 +542,11 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		var actionBadge string
 		var costBadge string
 
+		lvlBadge := t.Hint.Sprintf("Lvl %2d/99", prog.Level)
+		if prog.Unlocked {
+			lvlBadge = t.Success.Sprintf("Lvl %2d/99", prog.Level)
+		}
+
 		if !prog.Unlocked {
 			statusBadge = t.Hint.Sprint("[ LOCKED ]")
 			if innerWidth < 62 {
@@ -550,7 +563,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			if isEquipped {
 				statusBadge = t.Highlight.Sprint("[ EQUIPPED ]")
 			} else {
-				statusBadge = t.Success.Sprintf("[ Lvl %2d/99 ]", prog.Level)
+				statusBadge = t.Success.Sprint("[ READY ]")
 			}
 
 			if prog.Level >= sorcery.MaxSpellLevel {
@@ -579,21 +592,21 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		snapItem := sp.Snapshot(prog)
 		effectDesc := snapItem.EffectDesc
 
-		// Line 1: Cursor + Key + Name + School + Status + Cost + Action
-		line1Left := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), schoolBadge, statusBadge, t.Pipe)
+		// Line 1: Cursor + Key + Name + School + Level + Status + Cost + Action
+		line1Left := fmt.Sprintf("%s%s %s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), schoolBadge, lvlBadge, statusBadge, t.Pipe)
 		line1 := line1Left + costBadge
 		used1 := renderer.VisibleLen(line1)
 		actLen := renderer.VisibleLen(actionBadge)
 		if used1+2+actLen <= innerWidth {
 			spaces := getSpaces(innerWidth - used1 - actLen)
 			line1 = line1 + spaces + actionBadge
-		} else if used1 > innerWidth && innerWidth < 60 {
-			line1Left = fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), statusBadge, t.Pipe)
+		} else if used1 > innerWidth && innerWidth < 65 {
+			line1Left = fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statusBadge, t.Pipe)
 			line1 = line1Left + costBadge
 		}
 
-		// Line 2+: Indented effect description with responsive comma/word wrapping
-		effectLines := t.formatSpellEffectLines(effectDesc, innerWidth)
+		// Line 2+: Indented cooldown and effect description with responsive comma/word wrapping
+		effectLines := t.formatSpellEffectLines(snapItem.Interval, effectDesc, innerWidth)
 		spellRows = append(spellRows, line1)
 		spellRows = append(spellRows, effectLines...)
 		if i < len(allSpells)-1 {
@@ -620,34 +633,33 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	return strings.TrimRight(sb.String(), "\r\n")
 }
 
-// formatSpellEffectLines breaks a spell's effect description across lines
+// formatSpellEffectLines breaks a spell's cooldown and effect description across lines
 // ensuring no line exceeds innerWidth and lines wrap cleanly at commas or word boundaries.
-func (t *Theme) formatSpellEffectLines(effectDesc string, innerWidth int) []string {
-	if innerWidth <= 0 {
-		return []string{fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))}
+func (t *Theme) formatSpellEffectLines(cooldown time.Duration, effectDesc string, innerWidth int) []string {
+	cdSec := cooldown.Seconds()
+	cdBadge := t.GoldBold.Sprintf("%.1fs", cdSec)
+
+	var prefix string
+	if innerWidth < 68 {
+		prefix = fmt.Sprintf("     %s %s%s %s ", t.Hint.Sprint("CD:"), cdBadge, t.Hint.Sprint(" •"), t.Hint.Sprint("Effect:"))
+	} else {
+		prefix = fmt.Sprintf("     %s %s%s %s ", t.Hint.Sprint("Cooldown:"), cdBadge, t.Hint.Sprint("  • "), t.Hint.Sprint("Effect:"))
 	}
 
-	fullLine := fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))
-	if renderer.VisibleLen(fullLine) <= innerWidth {
+	fullLine := prefix + t.AltText.Sprint(effectDesc)
+	if innerWidth <= 0 || renderer.VisibleLen(fullLine) <= innerWidth {
 		return []string{fullLine}
 	}
 
-	prefix := fmt.Sprintf("     %s ", t.Hint.Sprint("Effect:"))
-	prefixLen := 13 // 5 spaces + "Effect:" (7) + 1 space
-
-	hangIndent := strings.Repeat(" ", 13)
-	availCont := max(5, innerWidth-13)
-	if innerWidth < 50 {
-		hangIndent = "       "
-		availCont = max(5, innerWidth-7)
-	}
-
+	prefixLen := renderer.VisibleLen(prefix)
+	hangIndent := "       " // 7 spaces hanging indent for wrapped lines
+	availCont := max(5, innerWidth-7)
 	availFirst := max(5, innerWidth-prefixLen)
 
 	var lines []string
 	remainder := strings.TrimSpace(effectDesc)
 
-	// First line with "Effect: " prefix
+	// First line with Cooldown + Effect prefix
 	chunk1, rest := splitNextChunk(remainder, availFirst)
 	lines = append(lines, prefix+t.AltText.Sprint(chunk1))
 	remainder = rest

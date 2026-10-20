@@ -3578,15 +3578,30 @@ func TestFormatSorceryMenuDescriptionWrapping(t *testing.T) {
 	allSpells := sc.All()
 	snap := p.Snapshot()
 
-	// Test across varying terminal widths including the user's width (~77) and narrow widths
+	// Test across varying terminal widths including narrow widths
 	testWidths := []int{85, 80, 77, 72, 65, 55, 45}
 	for _, w := range testWidths {
 		frame := thm.FormatSorceryMenu("v1.0.0", w, "", snap, allSpells, 1, 35)
 
-		// 1. Verify Toxic Spores long description is fully preserved and never truncated at "Poison Pr"
-		if !strings.Contains(frame, "25% Attack Poison Proc") {
-			t.Errorf("[Width %d] Expected full proc description '25%% Attack Poison Proc' to be preserved, frame:\n%s", w, frame)
+		// 1. Verify #/99 level indicator is present for spells in the spellbook area
+		if !strings.Contains(frame, "Lvl  0/99") {
+			t.Errorf("[Width %d] Expected 'Lvl  0/99' level badge in spellbook area", w)
 		}
+
+		// 2. Verify Cooldown indicator is present
+		if !strings.Contains(frame, "Cooldown:") && !strings.Contains(frame, "CD:") {
+			t.Errorf("[Width %d] Expected 'Cooldown:' or 'CD:' in spell rows", w)
+		}
+
+		// 3. Verify Verdant Growth updated values: 10 HP heal and 16.0s cooldown
+		if !strings.Contains(frame, "Heal 10 HP") || !strings.Contains(frame, "5 ticks") {
+			t.Errorf("[Width %d] Expected rebalanced Verdant Growth heal", w)
+		}
+		if !strings.Contains(frame, "16.0s") {
+			t.Errorf("[Width %d] Expected Verdant Growth 16.0s cooldown", w)
+		}
+
+		// 4. Verify Toxic Spores damage is preserved
 		if !strings.Contains(frame, "8 Strike Dmg") {
 			t.Errorf("[Width %d] Expected strike damage preserved", w)
 		}
@@ -3594,7 +3609,7 @@ func TestFormatSorceryMenuDescriptionWrapping(t *testing.T) {
 			t.Errorf("[Width %d] Expected DoT damage preserved", w)
 		}
 
-		// 2. Verify no line overflows the terminal width
+		// 5. Verify no line overflows the terminal width
 		for lineNum, l := range strings.Split(frame, "\n") {
 			vis := renderer.VisibleLen(l)
 			if vis > w {
@@ -3603,17 +3618,17 @@ func TestFormatSorceryMenuDescriptionWrapping(t *testing.T) {
 		}
 	}
 
-	// 3. Test direct formatSpellEffectLines helper
-	toxicDesc := "8 Strike Dmg, 12 Poison Dmg over 4 ticks, 25% Attack Poison Proc"
-	lines72 := thm.formatSpellEffectLines(toxicDesc, 72)
-	if len(lines72) != 2 {
-		t.Fatalf("Expected 2 wrapped lines at innerWidth 72, got %d: %v", len(lines72), lines72)
+	// 6. Test direct formatSpellEffectLines helper with cooldown
+	toxicDesc := "8 Strike Dmg, 12 Poison Dmg over 4 ticks"
+	lines72 := thm.formatSpellEffectLines(12*time.Second, toxicDesc, 72)
+	if len(lines72) == 0 {
+		t.Fatalf("Expected non-empty lines from formatSpellEffectLines")
 	}
-	if !strings.Contains(lines72[0], "Effect: 8 Strike Dmg, 12 Poison Dmg over 4 ticks,") {
-		t.Errorf("Line 0 expected comma split, got: %s", lines72[0])
+	if !strings.Contains(lines72[0], "Cooldown: 12.0s") {
+		t.Errorf("Line 0 expected Cooldown: 12.0s, got: %s", lines72[0])
 	}
-	if !strings.Contains(lines72[1], "25% Attack Poison Proc") {
-		t.Errorf("Line 1 expected proc clause, got: %s", lines72[1])
+	if !strings.Contains(lines72[0], "8 Strike Dmg") {
+		t.Errorf("Line 0 expected 8 Strike Dmg, got: %s", lines72[0])
 	}
 }
 
