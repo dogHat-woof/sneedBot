@@ -160,6 +160,7 @@ type BaseStats struct {
 	BaseInterval time.Duration    `json:"base_interval"`
 	CurrentZone  zone.ID          `json:"current_zone"`
 	Theme        string           `json:"theme,omitempty"`
+	EmojiWidth   int              `json:"emoji_width,omitempty"` // 0: Auto, 1: 1-cell (IDE), 2: 2-cell (Terminal)
 	LogFilters   *LogFilterConfig `json:"log_filters,omitempty"`
 	LogViewer    *LogViewerConfig `json:"log_viewer,omitempty"`
 }
@@ -932,6 +933,38 @@ func (p *Player) SetTheme(theme string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.base.Theme = theme
+}
+
+// GetEmojiWidth safely retrieves the player's persisted emoji width preference (0: Auto, 1: 1-cell, 2: 2-cell)
+func (p *Player) GetEmojiWidth() int {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.base.EmojiWidth
+}
+
+// SetEmojiWidth safely updates the player's persisted emoji width preference
+func (p *Player) SetEmojiWidth(w int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if w < 0 || w > 2 {
+		w = 0
+	}
+	p.base.EmojiWidth = w
+}
+
+// CycleEmojiWidth cycles through 0 (Auto) -> 1 (1-Cell) -> 2 (2-Cell)
+func (p *Player) CycleEmojiWidth() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch p.base.EmojiWidth {
+	case 0:
+		p.base.EmojiWidth = 1
+	case 1:
+		p.base.EmojiWidth = 2
+	default:
+		p.base.EmojiWidth = 0
+	}
+	return p.base.EmojiWidth
 }
 
 // LogFilters returns the active log filter settings, returning defaults if unset.

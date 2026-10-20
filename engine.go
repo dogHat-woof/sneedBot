@@ -119,6 +119,11 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 
 	// Init Renderer
 	nf.Renderer = renderer.NewTerminalRenderer()
+	if emojiWidthFlag != nil && *emojiWidthFlag > 0 {
+		renderer.SetEmojiWidth(*emojiWidthFlag)
+	} else {
+		renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
+	}
 	// Init Theme
 	nf.Theme = ui.NewTheme(themeName)
 	// Init Save Manager
@@ -137,6 +142,7 @@ var (
 	versionFlag       = flag.Bool("version", false, "Print version and exit.")                                       // version flag
 	debugFlag         = flag.Bool("debug", false, "Enable debug logging to file")                                   // debug logging flag
 	themeFlag         = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")     // UI color theme flag
+	emojiWidthFlag    = flag.Int("emoji-width", 0, "Emoji cell width: 0 (auto-detect), 1 (compact/IDE), 2 (standard terminal)") // Emoji cell width
 	multiInstanceFlag = flag.Bool("multi-instance", false, "Allow running multiple sneedBot instances concurrently") // multi-instance flag
 )
 

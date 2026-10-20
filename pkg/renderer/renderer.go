@@ -82,9 +82,59 @@ func isCJK(r rune) bool {
 		(r >= 0x20000 && r <= 0x2FA1F)  // CJK Unified Ideographs Extension B-F
 }
 
+var (
+	emojiWidthMu      sync.RWMutex
+	currentEmojiWidth = DetectDefaultEmojiWidth()
+)
+
+// DetectDefaultEmojiWidth detects the appropriate emoji column width for the current terminal.
+// Web/IDE embedded terminals (like Antigravity/xterm.js) typically render emojis in 1 cell.
+// Standard desktop terminals (like macOS Terminal.app, suckless ST, iTerm2) render emojis in 2 cells.
+func DetectDefaultEmojiWidth() int {
+	// 1. Explicit user environment override
+	if val := os.Getenv("SNEED_EMOJI_WIDTH"); val != "" {
+		if val == "1" {
+			return 1
+		}
+		if val == "2" {
+			return 2
+		}
+	}
+
+	// 2. Embedded web/IDE terminal detection (Antigravity, VS Code, xterm.js)
+	if os.Getenv("ANTIGRAVITY_AGENT") != "" ||
+		os.Getenv("ANTIGRAVITY_APP_DATA_DIR") != "" ||
+		os.Getenv("TERM_PROGRAM") == "vscode" ||
+		os.Getenv("TERM_PROGRAM") == "antigravity" {
+		return 1
+	}
+
+	// 3. Standard native terminal default (macOS Terminal, suckless ST, Linux console, iTerm, etc.)
+	return 2
+}
+
+// SetEmojiWidth sets the visual cell width allocated for emojis (1 or 2).
+func SetEmojiWidth(w int) {
+	if w < 1 {
+		w = 1
+	} else if w > 2 {
+		w = 2
+	}
+	emojiWidthMu.Lock()
+	currentEmojiWidth = w
+	emojiWidthMu.Unlock()
+}
+
+// EmojiWidth returns the current emoji visual cell width.
+func EmojiWidth() int {
+	emojiWidthMu.RLock()
+	defer emojiWidthMu.RUnlock()
+	return currentEmojiWidth
+}
+
 // RuneWidth calculates the visual width of a single rune in terminal cells.
 // CJK fullwidth/ideographic characters return 2, variation selectors return 0,
-// and standard runes match go-runewidth.
+// and emojis/symbols return the active terminal emoji width (1 for Antigravity/IDE, 2 for macOS/ST).
 func RuneWidth(r rune) int {
 	if r == 0xFE0F || r == 0xFE0E {
 		return 0
@@ -92,7 +142,11 @@ func RuneWidth(r rune) int {
 	if isCJK(r) {
 		return 2
 	}
-	return runewidth.RuneWidth(r)
+	rw := runewidth.RuneWidth(r)
+	if rw > 1 {
+		return EmojiWidth()
+	}
+	return rw
 }
 
 // VisibleLen calculates the true visual column width of a string in terminal cells,
@@ -403,6 +457,15 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 		currentLines = currentLines[:r.height]
 	}
 
+	// SAFETY GUARD: Clamp line widths to terminal width to prevent auto-wrap displacement
+	if w > 0 {
+		for i := range currentLines {
+			if VisibleLen(currentLines[i]) > w {
+				currentLines[i] = TruncateVisible(currentLines[i], w)
+			}
+		}
+	}
+
 	if len(currentLines) > r.maxLinesRendered {
 		r.maxLinesRendered = len(currentLines)
 	}
@@ -432,7 +495,9 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 
 			if i < len(currentLines) {
 				_, _ = r.writer.WriteString(currentLine)
-				_, _ = r.writer.WriteString("\033[K") // Clear line remainder
+				if VisibleLen(currentLine) < w {
+					_, _ = r.writer.WriteString("\033[K") // Clear line remainder only if line doesn't fill row
+				}
 			} else {
 				_, _ = r.writer.WriteString("\033[2K") // Clear whole row
 			}

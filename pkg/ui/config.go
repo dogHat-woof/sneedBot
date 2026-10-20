@@ -267,6 +267,22 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}
 	layoutLine := fmt.Sprintf("  Layout Mode: %s   %s", modeBadge, t.Hint.Sprint("(Press [M] to change)"))
 
+	// Terminal Emoji Spacing line
+	var emojiBadge string
+	curEW := renderer.EmojiWidth()
+	if pSnap.EmojiWidth == 0 {
+		if curEW == 1 {
+			emojiBadge = t.Success.Sprint("[ Auto: 1-Cell (IDE / Web) ]")
+		} else {
+			emojiBadge = t.Success.Sprint("[ Auto: 2-Cell (macOS / ST) ]")
+		}
+	} else if pSnap.EmojiWidth == 1 {
+		emojiBadge = t.Highlight.Sprint("[ Manual: 1-Cell (IDE / Web) ]")
+	} else {
+		emojiBadge = t.Highlight.Sprint("[ Manual: 2-Cell (macOS / ST) ]")
+	}
+	emojiLine := fmt.Sprintf("  Emoji Spacing: %s   %s", emojiBadge, t.Hint.Sprint("(Press [E] to change)"))
+
 	blockMeta := map[string]struct {
 		name string
 		icon string
@@ -291,7 +307,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}
 
 	var blockLines []string
-	blockLines = append(blockLines, layoutLine, "")
+	blockLines = append(blockLines, layoutLine, emojiLine, "")
 
 	// Block entries in their current configured Order
 	for i, bID := range cfg.Order {
@@ -415,7 +431,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-7] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-7] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

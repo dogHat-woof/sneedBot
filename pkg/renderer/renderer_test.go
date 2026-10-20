@@ -33,7 +33,9 @@ func BenchmarkRenderFrame(b *testing.B) {
 }
 
 func TestVisibleLen(t *testing.T) {
-	tests := []struct {
+	// Mode 1: 1-Cell Emojis (Antigravity / Web / IDE terminals)
+	SetEmojiWidth(1)
+	testsWidth1 := []struct {
 		name  string
 		input string
 		want  int
@@ -45,25 +47,79 @@ func TestVisibleLen(t *testing.T) {
 		{"CJK wide characters", "四川简州猫", 10},
 		{"Mixed ASCII and CJK", "Hero 四川简州猫", 15},
 		{"CJK with ANSI colors", "\x1b[32m四川简州猫\x1b[0m", 10},
-		{"Standard emoji", "📊", 2},
-		{"Compass emoji", "🧭", 2},
-		{"Hourglass emoji", "⏳", 2},
+		{"Standard emoji", "📊", 1},
+		{"Compass emoji", "🧭", 1},
+		{"Hourglass emoji", "⏳", 1},
 		{"Text symbol with VS-16", "🗺️", 1},
 		{"Stopwatch symbol with VS-16", "⏱️", 1},
 		{"Combat dagger symbol with VS-16", "🗡️", 1},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 7},
+		{"Full location line with compass", "🧭 Current Location", 18},
+		{"Combat attack line", "[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)", 57},
+		{"Combat miss line", "[10:14:15] 👾 💨 Hero missed Bird", 31},
+	}
+
+	for _, tt := range testsWidth1 {
+		t.Run("W1_"+tt.name, func(t *testing.T) {
+			got := VisibleLen(tt.input)
+			if got != tt.want {
+				t.Errorf("VisibleLen(%q) with EmojiWidth=1 = %d, want %d", tt.input, got, tt.want)
+			}
+		})
+	}
+
+	// Mode 2: 2-Cell Emojis (macOS Terminal.app / suckless ST / standard POSIX terminals)
+	SetEmojiWidth(2)
+	testsWidth2 := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"Standard emoji", "📊", 2},
+		{"Compass emoji", "🧭", 2},
+		{"Hourglass emoji", "⏳", 2},
+		{"Combat dagger symbol with VS-16", "🗡️", 1}, // dagger is 1-cell in standard Unicode/POSIX
 		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 9},
 		{"Full location line with compass", "🧭 Current Location", 19},
 		{"Combat attack line", "[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)", 57},
 		{"Combat miss line", "[10:14:15] 👾 💨 Hero missed Bird", 33},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, tt := range testsWidth2 {
+		t.Run("W2_"+tt.name, func(t *testing.T) {
 			got := VisibleLen(tt.input)
 			if got != tt.want {
-				t.Errorf("VisibleLen(%q) = %d, want %d", tt.input, got, tt.want)
+				t.Errorf("VisibleLen(%q) with EmojiWidth=2 = %d, want %d", tt.input, got, tt.want)
 			}
 		})
+	}
+
+	// Reset to detected default
+	SetEmojiWidth(DetectDefaultEmojiWidth())
+}
+
+func TestEmojiWidthDetectionAndSetting(t *testing.T) {
+	prev := EmojiWidth()
+	defer SetEmojiWidth(prev)
+
+	SetEmojiWidth(1)
+	if EmojiWidth() != 1 {
+		t.Errorf("EmojiWidth = %d, want 1", EmojiWidth())
+	}
+
+	SetEmojiWidth(2)
+	if EmojiWidth() != 2 {
+		t.Errorf("EmojiWidth = %d, want 2", EmojiWidth())
+	}
+
+	// Test boundary clamping
+	SetEmojiWidth(0)
+	if EmojiWidth() != 1 {
+		t.Errorf("EmojiWidth clamped from 0 = %d, want 1", EmojiWidth())
+	}
+	SetEmojiWidth(5)
+	if EmojiWidth() != 2 {
+		t.Errorf("EmojiWidth clamped from 5 = %d, want 2", EmojiWidth())
 	}
 }
 
@@ -82,6 +138,26 @@ func TestRendererOutput(t *testing.T) {
 	}
 	if !strings.Contains(output, "Line 2: Ready") {
 		t.Errorf("Expected output to contain 'Line 2: Ready', got: %s", output)
+	}
+}
+
+func TestRenderFrameFullWidthOmitsClearLine(t *testing.T) {
+	var buf bytes.Buffer
+	r := NewCustomRenderer(&buf, func() (int, int) {
+		return 10, 5
+	})
+	fullLine := "1234567890"
+	shortLine := "12345"
+	r.RenderFrame(fullLine + "\n" + shortLine)
+	out := buf.String()
+
+	// Full width line (10 chars in 10-col terminal) should NOT have \033[K (prevents erasing rightmost border)
+	if strings.Contains(out, "1234567890\033[K") {
+		t.Errorf("Full width line should NOT emit \\033[K, got: %q", out)
+	}
+	// Short line (5 chars in 10-col terminal) SHOULD have \033[K to clear leftover cells
+	if !strings.Contains(out, "12345\033[K") {
+		t.Errorf("Short line SHOULD emit \\033[K, got: %q", out)
 	}
 }
 

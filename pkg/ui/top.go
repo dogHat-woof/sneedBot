@@ -12,9 +12,8 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
 	"sneeder/pkg/zone"
-
-	"github.com/mattn/go-runewidth"
 )
 
 // FormatCovertTopMenu formats an authentic Unix top-style process monitor screen.
@@ -225,13 +224,13 @@ func truncateToWidth(s string, maxWidth int) string {
 	if maxWidth <= 0 {
 		return ""
 	}
-	if runewidth.StringWidth(s) <= maxWidth {
+	if renderer.VisibleLen(s) <= maxWidth {
 		return s
 	}
 	var curWidth int
 	var b strings.Builder
 	for _, r := range s {
-		rw := runewidth.RuneWidth(r)
+		rw := renderer.RuneWidth(r)
 		if curWidth+rw > maxWidth {
 			break
 		}

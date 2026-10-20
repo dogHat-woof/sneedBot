@@ -569,6 +569,40 @@ func TestPlayerTheme(t *testing.T) {
 	}
 }
 
+func TestPlayerEmojiWidth(t *testing.T) {
+	p := NewPlayer("EmojiHero")
+	if p.GetEmojiWidth() != 0 {
+		t.Errorf("Expected initial EmojiWidth to be 0 (auto), got %d", p.GetEmojiWidth())
+	}
+
+	// Test cycling
+	if w := p.CycleEmojiWidth(); w != 1 {
+		t.Errorf("Cycle 1 want 1, got %d", w)
+	}
+	if w := p.CycleEmojiWidth(); w != 2 {
+		t.Errorf("Cycle 2 want 2, got %d", w)
+	}
+	if w := p.CycleEmojiWidth(); w != 0 {
+		t.Errorf("Cycle 3 want 0, got %d", w)
+	}
+
+	p.SetEmojiWidth(2)
+	snap := p.Snapshot()
+	if snap.EmojiWidth != 2 {
+		t.Errorf("Snapshot EmojiWidth = %d, want 2", snap.EmojiWidth)
+	}
+
+	saveData := p.SaveData()
+	if saveData.Base.EmojiWidth != 2 {
+		t.Errorf("SaveData Base.EmojiWidth = %d, want 2", saveData.Base.EmojiWidth)
+	}
+
+	p2 := NewPlayerFromSave(saveData)
+	if p2.GetEmojiWidth() != 2 {
+		t.Errorf("Restored player EmojiWidth = %d, want 2", p2.GetEmojiWidth())
+	}
+}
+
 func TestZoneMasteryCurves(t *testing.T) {
 	// 1. RequiredZoneXP tests
 	req1 := RequiredZoneXP(1)

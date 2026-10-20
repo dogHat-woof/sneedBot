@@ -325,6 +325,13 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				if loadedPlayer.GetTheme() != "" {
 					nf.Theme = ui.NewTheme(loadedPlayer.GetTheme())
 				}
+				if loadedPlayer.GetEmojiWidth() > 0 {
+					renderer.SetEmojiWidth(loadedPlayer.GetEmojiWidth())
+				} else if emojiWidthFlag != nil && *emojiWidthFlag > 0 {
+					renderer.SetEmojiWidth(*emojiWidthFlag)
+				} else {
+					renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
+				}
 				nf.Player = loadedPlayer
 				nf.gameManagerStart(idInput)
 				nf.runGameSession()
@@ -1306,12 +1313,29 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			if currentTab == 3 && nf.Player != nil {
 				cfg := nf.Player.LogViewerConfig()
 				layoutModeRow := tabRow + 4
-				firstBlockRow := tabRow + 6
+				emojiModeRow := tabRow + 5
+				firstBlockRow := tabRow + 7
 
 				// Click on layout mode
 				if row == layoutModeRow || row == layoutModeRow-1 {
 					updated := nf.Player.CycleLogViewerLayoutMode()
 					status.Set(nf.Theme.Success.Sprintf("Layout mode set to %s.", updated.LayoutMode))
+					return false
+				}
+
+				// Click on emoji spacing
+				if row == emojiModeRow {
+					newMode := nf.Player.CycleEmojiWidth()
+					var effective int
+					if newMode == 0 {
+						effective = renderer.DetectDefaultEmojiWidth()
+						renderer.SetEmojiWidth(effective)
+						status.Set(nf.Theme.Success.Sprintf("Emoji spacing set to Auto-Detect (%d-Cell).", effective))
+					} else {
+						effective = newMode
+						renderer.SetEmojiWidth(effective)
+						status.Set(nf.Theme.Success.Sprintf("Emoji spacing set to Manual %d-Cell.", effective))
+					}
 					return false
 				}
 
@@ -1533,6 +1557,19 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		case "m":
 			updated := nf.Player.CycleLogViewerLayoutMode()
 			status.Set(nf.Theme.Success.Sprintf("Layout mode set to %s.", updated.LayoutMode))
+			return false
+		case "e":
+			newMode := nf.Player.CycleEmojiWidth()
+			var effective int
+			if newMode == 0 {
+				effective = renderer.DetectDefaultEmojiWidth()
+				renderer.SetEmojiWidth(effective)
+				status.Set(nf.Theme.Success.Sprintf("Emoji spacing set to Auto-Detect (%d-Cell).", effective))
+			} else {
+				effective = newMode
+				renderer.SetEmojiWidth(effective)
+				status.Set(nf.Theme.Success.Sprintf("Emoji spacing set to Manual %d-Cell.", effective))
+			}
 			return false
 		case "r":
 			nf.Player.SetLogViewerConfig(player.DefaultLogViewerConfig())

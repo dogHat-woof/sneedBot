@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mattn/go-runewidth"
-
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 )
@@ -34,7 +32,7 @@ func wrapHelpText(text string, maxWidth int) []string {
 		bestIdx := -1
 		curWidth := 0
 		for i := 0; i <= len(runes)-sepLen; i++ {
-			curWidth += runewidth.RuneWidth(runes[i])
+			curWidth += renderer.RuneWidth(runes[i])
 			match := true
 			for j := 0; j < sepLen; j++ {
 				if runes[i+j] != sepRunes[j] {
@@ -89,7 +87,7 @@ func wrapHelpText(text string, maxWidth int) []string {
 	prevSpace := -1
 	curWidth := 0
 	for i, r := range runes {
-		curWidth += runewidth.RuneWidth(r)
+		curWidth += renderer.RuneWidth(r)
 		if r == ' ' {
 			if curWidth <= maxWidth {
 				prevSpace = bestSpace
@@ -119,7 +117,7 @@ func wrapHelpText(text string, maxWidth int) []string {
 	curWidth = 0
 	breakIdx := len(runes)
 	for i, r := range runes {
-		w := runewidth.RuneWidth(r)
+		w := renderer.RuneWidth(r)
 		if curWidth+w > maxWidth && i > 0 {
 			breakIdx = i
 			break

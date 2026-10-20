@@ -11,7 +11,6 @@ import (
 	"sneeder/pkg/renderer"
 
 	"github.com/fatih/color"
-	"github.com/mattn/go-runewidth"
 )
 
 type layoutCacheKey struct {
@@ -92,7 +91,7 @@ func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
 
 	maxArtWidth := 0
 	for _, line := range cleanLines {
-		maxArtWidth = max(maxArtWidth, runewidth.StringWidth(line))
+		maxArtWidth = max(maxArtWidth, renderer.VisibleLen(line))
 	}
 
 	leftPaddingLen := (menuWidth - maxArtWidth) / 2
