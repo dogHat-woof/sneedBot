@@ -494,7 +494,6 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Economy", "Total Gold Spent", fmt.Sprintf("%d 👑", pSnap.Meta.GoldSpent)},
 		PlayerStatRow{"Economy", "Total Tickets Gained", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketGained)},
 		PlayerStatRow{"Economy", "Total Tickets Spent", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketSpent)},
-		PlayerStatRow{"Economy", "Total Tickets Redeemed", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketsRedeemed)},
 	)
 
 	return rows

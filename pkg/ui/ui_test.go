@@ -3341,6 +3341,19 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		t.Errorf("Permanent Upgrades Bought should be removed from Records")
 	}
 
+	econMap := make(map[string]string)
+	for _, r := range rows {
+		if r.Category == "Economy" {
+			econMap[r.Label] = r.Value
+		}
+	}
+	if _, ok := econMap["Total Tickets Spent"]; !ok {
+		t.Errorf("Economy should retain Total Tickets Spent")
+	}
+	if _, ok := econMap["Total Tickets Redeemed"]; ok {
+		t.Errorf("Total Tickets Redeemed should be removed from Economy")
+	}
+
 	if !strings.Contains(rowMap["Total Game Completion"], "4.2%") {
 		t.Errorf("Expected Total Game Completion ~4.2%% initially, got: %s", rowMap["Total Game Completion"])
 	}
