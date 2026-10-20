@@ -5,6 +5,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/fatih/color"
 
@@ -13,7 +14,251 @@ import (
 	"sneeder/pkg/renderer"
 )
 
-// Theme holds all of the fatih color themes
+// RGB represents an immutable 3-component red, green, blue color tuple.
+// Using a fixed-size array guarantees compile-time bounds safety, prevents nil pointer
+// or slice length runtime panics, and avoids heap allocations when passing color tuples.
+type RGB [3]int
+
+// R returns the red component (0-255).
+func (c RGB) R() int { return c[0] }
+
+// G returns the green component (0-255).
+func (c RGB) G() int { return c[1] }
+
+// B returns the blue component (0-255).
+func (c RGB) B() int { return c[2] }
+
+// Color constructs a fatih/color.Color pointer from this RGB tuple.
+func (c RGB) Color() *color.Color {
+	return color.RGB(c[0], c[1], c[2])
+}
+
+// Bold constructs a bold fatih/color.Color pointer from this RGB tuple.
+func (c RGB) Bold() *color.Color {
+	return color.RGB(c[0], c[1], c[2]).Add(color.Bold)
+}
+
+// Palette holds the RGB definitions for creating a cohesive color scheme.
+type Palette struct {
+	Blue        RGB
+	LightBlue   RGB
+	DarkBlue    RGB
+	Green       RGB
+	LightGreen  RGB
+	Purple      RGB
+	LightPurple RGB
+	Pink        RGB
+	LightPink   RGB
+	Orange      RGB
+	LightOrange RGB
+	White       RGB
+	Grey        RGB
+	Red         RGB
+	LightRed    RGB
+	Lavender    RGB
+	Yellow      RGB
+	LightYellow RGB
+	Gold        RGB
+	Olive       RGB
+	Brown       RGB
+}
+
+// Gray returns the Grey RGB color component, supporting both American and British spellings.
+func (p Palette) Gray() RGB { return p.Grey }
+
+var PastelPalette = Palette{
+	Blue:        RGB{135, 196, 210},
+	LightBlue:   RGB{182, 224, 246},
+	DarkBlue:    RGB{58, 102, 140},
+	Green:       RGB{138, 218, 178},
+	LightGreen:  RGB{190, 235, 200},
+	Purple:      RGB{185, 176, 232},
+	LightPurple: RGB{214, 188, 230},
+	Pink:        RGB{242, 178, 209},
+	LightPink:   RGB{252, 216, 233},
+	Orange:      RGB{255, 175, 136},
+	LightOrange: RGB{255, 212, 166},
+	White:       RGB{250, 248, 252},
+	Grey:        RGB{160, 168, 182},
+	Red:         RGB{238, 142, 148},
+	LightRed:    RGB{252, 198, 196},
+	Lavender:    RGB{196, 186, 238},
+	Yellow:      RGB{253, 224, 126},
+	LightYellow: RGB{255, 241, 182},
+	Gold:        RGB{243, 206, 114},
+	Olive:       RGB{168, 196, 138},
+	Brown:       RGB{204, 176, 150},
+}
+
+var NeonPalette = Palette{
+	Blue:        RGB{0, 229, 255},
+	LightBlue:   RGB{130, 245, 255},
+	DarkBlue:    RGB{18, 52, 168},
+	Green:       RGB{57, 255, 20},
+	LightGreen:  RGB{166, 255, 77},
+	Purple:      RGB{184, 75, 255},
+	LightPurple: RGB{224, 155, 255},
+	Pink:        RGB{255, 42, 181},
+	LightPink:   RGB{255, 138, 222},
+	Orange:      RGB{255, 110, 0},
+	LightOrange: RGB{255, 168, 50},
+	White:       RGB{245, 255, 255},
+	Grey:        RGB{130, 145, 170},
+	Red:         RGB{255, 30, 86},
+	LightRed:    RGB{255, 95, 135},
+	Lavender:    RGB{168, 140, 255},
+	Yellow:      RGB{255, 240, 31},
+	LightYellow: RGB{255, 252, 120},
+	Gold:        RGB{255, 214, 10},
+	Olive:       RGB{185, 245, 30},
+	Brown:       RGB{195, 88, 45},
+}
+
+var CatppuccinPalette = Palette{
+	Blue:        RGB{116, 199, 236}, // Sapphire (#74c7ec)
+	LightBlue:   RGB{137, 220, 235}, // Sky (#89dceb)
+	DarkBlue:    RGB{30, 30, 46},    // Base (#1e1e2e)
+	Green:       RGB{166, 227, 161}, // Green (#a6e3a1)
+	LightGreen:  RGB{148, 226, 213}, // Teal (#94e2d5)
+	Purple:      RGB{203, 166, 247}, // Mauve (#cba6f7)
+	LightPurple: RGB{245, 224, 220}, // Rosewater (#f5e0dc)
+	Pink:        RGB{245, 194, 231}, // Pink (#f5c2e7)
+	LightPink:   RGB{242, 205, 205}, // Flamingo (#f2cdcd)
+	Orange:      RGB{250, 179, 135}, // Peach (#fab387)
+	LightOrange: RGB{252, 205, 172},
+	White:       RGB{205, 214, 244}, // Text (#cdd6f4)
+	Grey:        RGB{147, 153, 178}, // Overlay2 (#9399b2)
+	Red:         RGB{243, 139, 168}, // Red (#f38ba8)
+	LightRed:    RGB{235, 160, 172}, // Maroon (#eba0ac)
+	Lavender:    RGB{180, 190, 254}, // Lavender (#b4befe)
+	Yellow:      RGB{249, 226, 175}, // Yellow (#f9e2af)
+	LightYellow: RGB{253, 239, 205},
+	Gold:        RGB{245, 210, 135},
+	Olive:       RGB{178, 215, 155},
+	Brown:       RGB{180, 142, 125},
+}
+
+var TokyoNightPalette = Palette{
+	Blue:        RGB{122, 162, 247}, // Tokyo Blue (#7aa2f7)
+	LightBlue:   RGB{125, 207, 255}, // Tokyo Cyan (#7dcfff)
+	DarkBlue:    RGB{36, 40, 59},    // Tokyo Dark (#24283b)
+	Green:       RGB{158, 206, 106}, // Tokyo Green (#9ece6a)
+	LightGreen:  RGB{115, 218, 202}, // Tokyo Teal (#73daca)
+	Purple:      RGB{187, 154, 247}, // Tokyo Magenta (#bb9af7)
+	LightPurple: RGB{214, 185, 255},
+	Pink:        RGB{247, 118, 142}, // Tokyo Red/Pink (#f7768e)
+	LightPink:   RGB{255, 165, 185},
+	Orange:      RGB{255, 158, 100}, // Tokyo Orange (#ff9e64)
+	LightOrange: RGB{255, 188, 140},
+	White:       RGB{192, 202, 245}, // Tokyo Text (#c0caf5)
+	Grey:        RGB{120, 130, 175}, // Tokyo Slate (#7882af)
+	Red:         RGB{247, 118, 142}, // Tokyo Red (#f7768e)
+	LightRed:    RGB{255, 138, 160},
+	Lavender:    RGB{180, 165, 245},
+	Yellow:      RGB{224, 175, 104}, // Tokyo Yellow (#e0af68)
+	LightYellow: RGB{245, 210, 145},
+	Gold:        RGB{224, 175, 80},
+	Olive:       RGB{155, 188, 115},
+	Brown:       RGB{165, 120, 95},
+}
+
+var GruvboxPalette = Palette{
+	Blue:        RGB{131, 165, 152}, // #83a598 (Bright Blue)
+	LightBlue:   RGB{142, 192, 124}, // #8ec07c (Aqua)
+	DarkBlue:    RGB{40, 40, 40},    // #282828 (Dark bg)
+	Green:       RGB{184, 187, 38},  // #b8bb26 (Bright Green)
+	LightGreen:  RGB{142, 192, 124}, // #8ec07c
+	Purple:      RGB{211, 134, 155}, // #d3869b (Bright Purple)
+	LightPurple: RGB{213, 196, 161}, // #d5c4a1 (Light beige)
+	Pink:        RGB{211, 134, 155}, // #d3869b
+	LightPink:   RGB{228, 168, 184},
+	Orange:      RGB{254, 128, 25},  // #fe8019 (Bright Orange)
+	LightOrange: RGB{250, 189, 47},  // #fabd2f
+	White:       RGB{235, 219, 178}, // #ebdbb2 (Light text)
+	Grey:        RGB{146, 131, 116}, // #928374 (Gray)
+	Red:         RGB{251, 73, 52},   // #fb4934 (Bright Red)
+	LightRed:    RGB{234, 105, 98},  // #ea6962
+	Lavender:    RGB{189, 174, 147}, // #bdae93
+	Yellow:      RGB{250, 189, 47},  // #fabd2f (Bright Yellow)
+	LightYellow: RGB{250, 189, 47},
+	Gold:        RGB{215, 153, 33},  // #d79921
+	Olive:       RGB{152, 151, 26},  // #98971a
+	Brown:       RGB{168, 153, 132}, // #a89984
+}
+
+var GothamPalette = Palette{
+	Blue:        RGB{31, 122, 140},  // #1f7a8c (Oceanic Blue)
+	LightBlue:   RGB{89, 156, 171},  // #599cab (Icy Blue)
+	DarkBlue:    RGB{10, 15, 20},    // #0a0f14 (Gotham Dark Base)
+	Green:       RGB{38, 169, 139},  // #26a98b (Gotham Green)
+	LightGreen:  RGB{53, 181, 151},  // #35b597 (Aqua Green)
+	Purple:      RGB{136, 140, 166}, // #888ca6 (Slate Purple)
+	LightPurple: RGB{164, 168, 196}, // #a4a8c4 (Pale Lilac)
+	Pink:        RGB{210, 105, 55},  // #d26937 (Copper Pink)
+	LightPink:   RGB{237, 181, 75},
+	Orange:      RGB{210, 105, 55},  // #d26937 (Copper Orange)
+	LightOrange: RGB{223, 149, 71},  // #df9547
+	White:       RGB{153, 209, 206}, // #99d1ce (Gotham Icy White)
+	Grey:        RGB{78, 81, 102},   // #4e5166 (Gotham Slate)
+	Red:         RGB{194, 49, 39},   // #c23127 (Gotham Red)
+	LightRed:    RGB{210, 105, 55},
+	Lavender:    RGB{123, 132, 156}, // #7b849c
+	Yellow:      RGB{237, 181, 75},  // #edb54b (Gotham Yellow)
+	LightYellow: RGB{244, 209, 135},
+	Gold:        RGB{237, 181, 75},
+	Olive:       RGB{42, 168, 137},  // #2aa889
+	Brown:       RGB{104, 87, 66},   // #685742
+}
+
+var PandaPalette = Palette{
+	Blue:        RGB{111, 193, 255}, // #6fc1ff (Panda Blue)
+	LightBlue:   RGB{148, 212, 255}, // #94d4ff (Sky Blue)
+	DarkBlue:    RGB{41, 42, 43},    // #292a2b (Panda Dark Base)
+	Green:       RGB{25, 249, 216},  // #19f9d8 (Electric Mint Green)
+	LightGreen:  RGB{102, 249, 226}, // #66f9e2 (Light Mint)
+	Purple:      RGB{176, 132, 235}, // #b084eb (Panda Mauve)
+	LightPurple: RGB{204, 163, 245}, // #cca3f5 (Light Lilac)
+	Pink:        RGB{255, 117, 181}, // #ff75b5 (Panda Pink)
+	LightPink:   RGB{255, 158, 200},
+	Orange:      RGB{255, 184, 108}, // #ffb86c (Panda Peach)
+	LightOrange: RGB{255, 203, 133},
+	White:       RGB{230, 230, 230}, // #e6e6e6 (Panda White text)
+	Grey:        RGB{138, 145, 153}, // #8a9199 (Panda Grey)
+	Red:         RGB{255, 44, 109},  // #ff2c6d (Vivid Red)
+	LightRed:    RGB{255, 102, 148},
+	Lavender:    RGB{197, 163, 255}, // #c5a3ff
+	Yellow:      RGB{255, 216, 102}, // #ffd866 (Panda Yellow)
+	LightYellow: RGB{255, 229, 153},
+	Gold:        RGB{255, 203, 133},
+	Olive:       RGB{160, 232, 136}, // #a0e888
+	Brown:       RGB{196, 152, 112}, // #c49870
+}
+
+var GrayscalePalette = Palette{
+	Blue:        RGB{160, 160, 160},
+	LightBlue:   RGB{220, 220, 220},
+	DarkBlue:    RGB{40, 40, 40},
+	Green:       RGB{190, 190, 190},
+	LightGreen:  RGB{240, 240, 240},
+	Purple:      RGB{145, 145, 145},
+	LightPurple: RGB{210, 210, 210},
+	Pink:        RGB{175, 175, 175},
+	LightPink:   RGB{225, 225, 225},
+	Orange:      RGB{185, 185, 185},
+	LightOrange: RGB{230, 230, 230},
+	White:       RGB{250, 250, 250},
+	Grey:        RGB{120, 120, 120},
+	Red:         RGB{135, 135, 135},
+	LightRed:    RGB{170, 170, 170},
+	Lavender:    RGB{180, 180, 180},
+	Yellow:      RGB{205, 205, 205},
+	LightYellow: RGB{245, 245, 245},
+	Gold:        RGB{215, 215, 215},
+	Olive:       RGB{150, 150, 150},
+	Brown:       RGB{130, 130, 130},
+}
+
+// Theme holds all of the fatih color themes and UI styling tokens.
 type Theme struct {
 	Name string
 	// Colors
@@ -30,6 +275,7 @@ type Theme struct {
 	LightOrange *color.Color
 	White       *color.Color
 	Grey        *color.Color
+	Gray        *color.Color // Alias for Grey
 	Red         *color.Color
 	LightRed    *color.Color
 	Lavender    *color.Color
@@ -38,6 +284,7 @@ type Theme struct {
 	Gold        *color.Color
 	Olive       *color.Color
 	Brown       *color.Color
+
 	// Colors Bold
 	BlueBold        *color.Color
 	LightBlueBold   *color.Color
@@ -52,6 +299,7 @@ type Theme struct {
 	LightOrangeBold *color.Color
 	WhiteBold       *color.Color
 	GreyBold        *color.Color
+	GrayBold        *color.Color // Alias for GreyBold
 	RedBold         *color.Color
 	LightRedBold    *color.Color
 	LavenderBold    *color.Color
@@ -71,16 +319,22 @@ type Theme struct {
 	MinHit     *color.Color
 	MaxHit     *color.Color
 	Heal       *color.Color
+	AutoHealer *color.Color // Semantic alias for Heal / recovery
 	MaxHP      *color.Color
 	Interval   *color.Color
 	HitChance  *color.Color
 	CritChance *color.Color
 	CritDamage *color.Color
 	LifeSteal  *color.Color
+	Lifesteal  *color.Color // Idiomatic casing alias for LifeSteal
 	DoubleHit  *color.Color
-	XP         *color.Color
-	Silver     *color.Color
-	Loot       *color.Color
+
+	// Currencies & Exploration
+	Iron   *color.Color
+	Silver *color.Color
+	Ticket *color.Color
+	XP     *color.Color
+	Loot   *color.Color
 
 	// Stats Bold
 	StrengthBold   *color.Color
@@ -92,16 +346,23 @@ type Theme struct {
 	MinHitBold     *color.Color
 	MaxHitBold     *color.Color
 	HealBold       *color.Color
+	AutoHealerBold *color.Color // Semantic alias for HealBold
 	MaxHPBold      *color.Color
 	IntervalBold   *color.Color
 	HitChanceBold  *color.Color
 	CritChanceBold *color.Color
 	CritDamageBold *color.Color
 	LifeStealBold  *color.Color
+	LifestealBold  *color.Color // Idiomatic casing alias for LifeStealBold
 	DoubleHitBold  *color.Color
-	XPBold         *color.Color
-	SilverBold     *color.Color
-	LootBold       *color.Color
+
+	// Currencies Bold
+	IronBold   *color.Color
+	SilverBold *color.Color
+	TicketBold *color.Color
+	XPBold     *color.Color
+	LootBold   *color.Color
+
 	// Menu
 	Header        *color.Color
 	AltHeader     *color.Color
@@ -116,11 +377,13 @@ type Theme struct {
 	HPBar         *color.Color
 	QuestInProg   *color.Color
 	QuestComplete *color.Color
+
 	// Messages
 	Notify  *color.Color
 	Hint    *color.Color
 	Success *color.Color
 	Error   *color.Color
+
 	// Combat
 	Combat      *color.Color
 	MissedHit   *color.Color
@@ -132,10 +395,12 @@ type Theme struct {
 	PetBold     *color.Color
 	Monster     *color.Color
 	MonsterBold *color.Color
+
 	// Inputs
 	InputBracket *color.Color
 	InputMessage *color.Color
 	ID           *color.Color
+
 	// UI Tokens
 	OpenBracket  string
 	CloseBracket string
@@ -143,6 +408,7 @@ type Theme struct {
 	Colon        string
 	Tilde        string
 	InputBuffer  string
+
 	// Rarities
 	RarityCommon   *color.Color
 	RarityUncommon *color.Color
@@ -151,318 +417,113 @@ type Theme struct {
 	RarityMythic   *color.Color
 }
 
-// Palette holds the integers for creating different color schemes
-type Palette struct {
-	Blue        []int
-	LightBlue   []int
-	DarkBlue    []int
-	Green       []int
-	LightGreen  []int
-	Purple      []int
-	LightPurple []int
-	Pink        []int
-	LightPink   []int
-	Orange      []int
-	LightOrange []int
-	White       []int
-	Grey        []int
-	Red         []int
-	LightRed    []int
-	Lavender    []int
-	Yellow      []int
-	LightYellow []int
-	Gold        []int
-	Olive       []int
-	Brown       []int
+// ThemeDefinition encapsulates metadata, palette colors, and aliases for a UI theme.
+type ThemeDefinition struct {
+	ID          string
+	DisplayName string
+	Description string
+	Aliases     []string
+	Palette     Palette
+	BaseTheme   *Theme
+	Swatch      string
 }
 
-var PastelPalette = Palette{
-	Blue:        []int{135, 196, 210},
-	LightBlue:   []int{182, 224, 246},
-	DarkBlue:    []int{58, 102, 140},
-	Green:       []int{138, 218, 178},
-	LightGreen:  []int{190, 235, 200},
-	Purple:      []int{185, 176, 232},
-	LightPurple: []int{214, 188, 230},
-	Pink:        []int{242, 178, 209},
-	LightPink:   []int{252, 216, 233},
-	Orange:      []int{255, 175, 136},
-	LightOrange: []int{255, 212, 166},
-	White:       []int{250, 248, 252},
-	Grey:        []int{160, 168, 182},
-	Red:         []int{238, 142, 148},
-	LightRed:    []int{252, 198, 196},
-	Lavender:    []int{196, 186, 238},
-	Yellow:      []int{253, 224, 126},
-	LightYellow: []int{255, 241, 182},
-	Gold:        []int{243, 206, 114},
-	Olive:       []int{168, 196, 138},
-	Brown:       []int{204, 176, 150},
+// themeDefinitions forms the single table-driven registry of all game themes.
+var themeDefinitions = []ThemeDefinition{
+	{
+		ID:          "pastel",
+		DisplayName: "Pastel",
+		Description: "Soft, gentle candy tones with clean contrast",
+		Aliases:     []string{"default", "soft"},
+		Palette:     PastelPalette,
+	},
+	{
+		ID:          "neon",
+		DisplayName: "Neon",
+		Description: "Vibrant high-contrast electric cyberpunk palette",
+		Aliases:     []string{"cyberpunk", "electric"},
+		Palette:     NeonPalette,
+	},
+	{
+		ID:          "catppuccin",
+		DisplayName: "Catppuccin",
+		Description: "Soothing pastel-mocha palette for night owls",
+		Aliases:     []string{"mocha", "catppuccinmocha"},
+		Palette:     CatppuccinPalette,
+	},
+	{
+		ID:          "tokyonight",
+		DisplayName: "Tokyo Night",
+		Description: "Dark cyberpunk neon nocturne inspired by Tokyo",
+		Aliases:     []string{"tokyo"},
+		Palette:     TokyoNightPalette,
+	},
+	{
+		ID:          "gruvbox",
+		DisplayName: "Gruvbox",
+		Description: "Warm retro groove aesthetic with earthy autumn tones",
+		Aliases:     []string{"gruv"},
+		Palette:     GruvboxPalette,
+	},
+	{
+		ID:          "gotham",
+		DisplayName: "Gotham",
+		Description: "Moody deep oceanic night palette with icy accents",
+		Aliases:     []string{},
+		Palette:     GothamPalette,
+	},
+	{
+		ID:          "panda",
+		DisplayName: "Panda",
+		Description: "Sleek modern dark theme with vivid mint and candy hues",
+		Aliases:     []string{"pandasyntax"},
+		Palette:     PandaPalette,
+	},
+	{
+		ID:          "grayscale",
+		DisplayName: "Grayscale",
+		Description: "Minimalist high-contrast monochrome terminal style",
+		Aliases:     []string{"monochrome", "mono", "grey", "gray"},
+		Palette:     GrayscalePalette,
+	},
 }
 
-var NeonPalette = Palette{
-	Blue:        []int{0, 229, 255},
-	LightBlue:   []int{130, 245, 255},
-	DarkBlue:    []int{18, 52, 168},
-	Green:       []int{57, 255, 20},
-	LightGreen:  []int{166, 255, 77},
-	Purple:      []int{184, 75, 255},
-	LightPurple: []int{224, 155, 255},
-	Pink:        []int{255, 42, 181},
-	LightPink:   []int{255, 138, 222},
-	Orange:      []int{255, 110, 0},
-	LightOrange: []int{255, 168, 50},
-	White:       []int{245, 255, 255},
-	Grey:        []int{130, 145, 170},
-	Red:         []int{255, 30, 86},
-	LightRed:    []int{255, 95, 135},
-	Lavender:    []int{168, 140, 255},
-	Yellow:      []int{255, 240, 31},
-	LightYellow: []int{255, 252, 120},
-	Gold:        []int{255, 214, 10},
-	Olive:       []int{185, 245, 30},
-	Brown:       []int{195, 88, 45},
+var (
+	themeRegistry = map[string]*ThemeDefinition{}
+	themeOrder    []string
+	initOnce      sync.Once
+)
+
+func normalizeThemeKey(name string) string {
+	return strings.ToLower(strings.TrimSpace(strings.ReplaceAll(name, "-", "")))
 }
 
-var CatppuccinPalette = Palette{
-	Blue:        []int{116, 199, 236}, // Sapphire (#74c7ec)
-	LightBlue:   []int{137, 220, 235}, // Sky (#89dceb)
-	DarkBlue:    []int{30, 30, 46},    // Base (#1e1e2e)
-	Green:       []int{166, 227, 161}, // Green (#a6e3a1)
-	LightGreen:  []int{148, 226, 213}, // Teal (#94e2d5)
-	Purple:      []int{203, 166, 247}, // Mauve (#cba6f7)
-	LightPurple: []int{245, 224, 220}, // Rosewater (#f5e0dc)
-	Pink:        []int{245, 194, 231}, // Pink (#f5c2e7)
-	LightPink:   []int{242, 205, 205}, // Flamingo (#f2cdcd)
-	Orange:      []int{250, 179, 135}, // Peach (#fab387)
-	LightOrange: []int{252, 205, 172},
-	White:       []int{205, 214, 244}, // Text (#cdd6f4)
-	Grey:        []int{147, 153, 178}, // Overlay2 (#9399b2)
-	Red:         []int{243, 139, 168}, // Red (#f38ba8)
-	LightRed:    []int{235, 160, 172}, // Maroon (#eba0ac)
-	Lavender:    []int{180, 190, 254}, // Lavender (#b4befe)
-	Yellow:      []int{249, 226, 175}, // Yellow (#f9e2af)
-	LightYellow: []int{253, 239, 205},
-	Gold:        []int{245, 210, 135},
-	Olive:       []int{178, 215, 155},
-	Brown:       []int{180, 142, 125},
-}
+func initThemes() {
+	themeOrder = make([]string, 0, len(themeDefinitions))
+	for i := range themeDefinitions {
+		def := &themeDefinitions[i]
+		normID := normalizeThemeKey(def.ID)
+		def.ID = normID
+		def.BaseTheme = setThemes(def.ID, def.Palette)
+		def.Swatch = renderSwatch(def.BaseTheme)
 
-var TokyoNightPalette = Palette{
-	Blue:        []int{122, 162, 247}, // Tokyo Blue (#7aa2f7)
-	LightBlue:   []int{125, 207, 255}, // Tokyo Cyan (#7dcfff)
-	DarkBlue:    []int{36, 40, 59},    // Tokyo Dark (#24283b)
-	Green:       []int{158, 206, 106}, // Tokyo Green (#9ece6a)
-	LightGreen:  []int{115, 218, 202}, // Tokyo Teal (#73daca)
-	Purple:      []int{187, 154, 247}, // Tokyo Magenta (#bb9af7)
-	LightPurple: []int{214, 185, 255},
-	Pink:        []int{247, 118, 142}, // Tokyo Red/Pink (#f7768e)
-	LightPink:   []int{255, 165, 185},
-	Orange:      []int{255, 158, 100}, // Tokyo Orange (#ff9e64)
-	LightOrange: []int{255, 188, 140},
-	White:       []int{192, 202, 245}, // Tokyo Text (#c0caf5)
-	Grey:        []int{120, 130, 175}, // Tokyo Slate (#7882af)
-	Red:         []int{247, 118, 142}, // Tokyo Red (#f7768e)
-	LightRed:    []int{255, 138, 160},
-	Lavender:    []int{180, 165, 245},
-	Yellow:      []int{224, 175, 104}, // Tokyo Yellow (#e0af68)
-	LightYellow: []int{245, 210, 145},
-	Gold:        []int{224, 175, 80},
-	Olive:       []int{155, 188, 115},
-	Brown:       []int{165, 120, 95},
-}
+		themeRegistry[normID] = def
+		themeOrder = append(themeOrder, normID)
 
-var GruvboxPalette = Palette{
-	Blue:        []int{131, 165, 152}, // #83a598 (Bright Blue)
-	LightBlue:   []int{142, 192, 124}, // #8ec07c (Aqua)
-	DarkBlue:    []int{40, 40, 40},    // #282828 (Dark bg)
-	Green:       []int{184, 187, 38},  // #b8bb26 (Bright Green)
-	LightGreen:  []int{142, 192, 124}, // #8ec07c
-	Purple:      []int{211, 134, 155}, // #d3869b (Bright Purple)
-	LightPurple: []int{213, 196, 161}, // #d5c4a1 (Light beige)
-	Pink:        []int{211, 134, 155}, // #d3869b
-	LightPink:   []int{228, 168, 184},
-	Orange:      []int{254, 128, 25},  // #fe8019 (Bright Orange)
-	LightOrange: []int{250, 189, 47},  // #fabd2f
-	White:       []int{235, 219, 178}, // #ebdbb2 (Light text)
-	Grey:        []int{146, 131, 116}, // #928374 (Gray)
-	Red:         []int{251, 73, 52},   // #fb4934 (Bright Red)
-	LightRed:    []int{234, 105, 98},  // #ea6962
-	Lavender:    []int{189, 174, 147}, // #bdae93
-	Yellow:      []int{250, 189, 47},  // #fabd2f (Bright Yellow)
-	LightYellow: []int{250, 189, 47},
-	Gold:        []int{215, 153, 33},  // #d79921
-	Olive:       []int{152, 151, 26},  // #98971a
-	Brown:       []int{168, 153, 132}, // #a89984
-}
-
-var GothamPalette = Palette{
-	Blue:        []int{31, 122, 140},  // #1f7a8c (Oceanic Blue)
-	LightBlue:   []int{89, 156, 171},  // #599cab (Icy Blue)
-	DarkBlue:    []int{10, 15, 20},    // #0a0f14 (Gotham Dark Base)
-	Green:       []int{38, 169, 139},  // #26a98b (Gotham Green)
-	LightGreen:  []int{53, 181, 151},  // #35b597 (Aqua Green)
-	Purple:      []int{136, 140, 166}, // #888ca6 (Slate Purple)
-	LightPurple: []int{164, 168, 196}, // #a4a8c4 (Pale Lilac)
-	Pink:        []int{210, 105, 55},  // #d26937 (Copper Pink)
-	LightPink:   []int{237, 181, 75},
-	Orange:      []int{210, 105, 55},  // #d26937 (Copper Orange)
-	LightOrange: []int{223, 149, 71},  // #df9547
-	White:       []int{153, 209, 206}, // #99d1ce (Gotham Icy White)
-	Grey:        []int{78, 81, 102},   // #4e5166 (Gotham Slate)
-	Red:         []int{194, 49, 39},   // #c23127 (Gotham Red)
-	LightRed:    []int{210, 105, 55},
-	Lavender:    []int{123, 132, 156}, // #7b849c
-	Yellow:      []int{237, 181, 75},  // #edb54b (Gotham Yellow)
-	LightYellow: []int{244, 209, 135},
-	Gold:        []int{237, 181, 75},
-	Olive:       []int{42, 168, 137},  // #2aa889
-	Brown:       []int{104, 87, 66},   // #685742
-}
-
-var PandaPalette = Palette{
-	Blue:        []int{111, 193, 255}, // #6fc1ff (Panda Blue)
-	LightBlue:   []int{148, 212, 255}, // #94d4ff (Sky Blue)
-	DarkBlue:    []int{41, 42, 43},    // #292a2b (Panda Dark Base)
-	Green:       []int{25, 249, 216},  // #19f9d8 (Electric Mint Green)
-	LightGreen:  []int{102, 249, 226}, // #66f9e2 (Light Mint)
-	Purple:      []int{176, 132, 235}, // #b084eb (Panda Mauve)
-	LightPurple: []int{204, 163, 245}, // #cca3f5 (Light Lilac)
-	Pink:        []int{255, 117, 181}, // #ff75b5 (Panda Pink)
-	LightPink:   []int{255, 158, 200},
-	Orange:      []int{255, 184, 108}, // #ffb86c (Panda Peach)
-	LightOrange: []int{255, 203, 133},
-	White:       []int{230, 230, 230}, // #e6e6e6 (Panda White text)
-	Grey:        []int{138, 145, 153}, // #8a9199 (Panda Grey)
-	Red:         []int{255, 44, 109},  // #ff2c6d (Vivid Red)
-	LightRed:    []int{255, 102, 148},
-	Lavender:    []int{197, 163, 255}, // #c5a3ff
-	Yellow:      []int{255, 216, 102}, // #ffd866 (Panda Yellow)
-	LightYellow: []int{255, 229, 153},
-	Gold:        []int{255, 203, 133},
-	Olive:       []int{160, 232, 136}, // #a0e888
-	Brown:       []int{196, 152, 112}, // #c49870
-}
-
-var GrayscalePalette = Palette{
-	Blue:        []int{160, 160, 160},
-	LightBlue:   []int{220, 220, 220},
-	DarkBlue:    []int{40, 40, 40},
-	Green:       []int{190, 190, 190},
-	LightGreen:  []int{240, 240, 240},
-	Purple:      []int{145, 145, 145},
-	LightPurple: []int{210, 210, 210},
-	Pink:        []int{175, 175, 175},
-	LightPink:   []int{225, 225, 225},
-	Orange:      []int{185, 185, 185},
-	LightOrange: []int{230, 230, 230},
-	White:       []int{250, 250, 250},
-	Grey:        []int{120, 120, 120},
-	Red:         []int{135, 135, 135},
-	LightRed:    []int{170, 170, 170},
-	Lavender:    []int{180, 180, 180},
-	Yellow:      []int{205, 205, 205},
-	LightYellow: []int{245, 245, 245},
-	Gold:        []int{215, 215, 215},
-	Olive:       []int{150, 150, 150},
-	Brown:       []int{130, 130, 130},
-}
-
-// AvailableThemes returns the slice of all supported theme names in display order.
-func AvailableThemes() []string {
-	return []string{
-		"pastel",
-		"neon",
-		"catppuccin",
-		"tokyonight",
-		"gruvbox",
-		"gotham",
-		"panda",
-		"grayscale",
-	}
-}
-
-// NextTheme returns the theme following current in cyclic order.
-func NextTheme(current string) string {
-	themes := AvailableThemes()
-	norm := NormalizeThemeName(current)
-	for i, t := range themes {
-		if t == norm {
-			return themes[(i+1)%len(themes)]
+		for _, alias := range def.Aliases {
+			normAlias := normalizeThemeKey(alias)
+			if normAlias != "" {
+				themeRegistry[normAlias] = def
+			}
 		}
 	}
-	return themes[0]
 }
 
-// NormalizeThemeName maps user input and aliases to standard theme identifiers.
-func NormalizeThemeName(name string) string {
-	switch strings.ToLower(strings.TrimSpace(strings.ReplaceAll(name, "-", ""))) {
-	case "neon":
-		return "neon"
-	case "catppuccin", "mocha", "catppuccinmocha":
-		return "catppuccin"
-	case "tokyonight", "tokyo":
-		return "tokyonight"
-	case "gruvbox", "gruv":
-		return "gruvbox"
-	case "gotham":
-		return "gotham"
-	case "panda", "pandasyntax":
-		return "panda"
-	case "grayscale", "monochrome", "mono", "grey", "gray":
-		return "grayscale"
-	default:
-		return "pastel"
-	}
+func init() {
+	initOnce.Do(initThemes)
 }
 
-// ThemeDisplayName returns the user-facing display name.
-func ThemeDisplayName(name string) string {
-	switch NormalizeThemeName(name) {
-	case "neon":
-		return "Neon"
-	case "catppuccin":
-		return "Catppuccin"
-	case "tokyonight":
-		return "Tokyo Night"
-	case "gruvbox":
-		return "Gruvbox"
-	case "gotham":
-		return "Gotham"
-	case "panda":
-		return "Panda"
-	case "grayscale":
-		return "Grayscale"
-	default:
-		return "Pastel"
-	}
-}
-
-// ThemeDescription returns a brief aesthetic summary of the theme.
-func ThemeDescription(name string) string {
-	switch NormalizeThemeName(name) {
-	case "neon":
-		return "Vibrant high-contrast electric cyberpunk palette"
-	case "catppuccin":
-		return "Soothing pastel-mocha palette for night owls"
-	case "tokyonight":
-		return "Dark cyberpunk neon nocturne inspired by Tokyo"
-	case "gruvbox":
-		return "Warm retro groove aesthetic with earthy autumn tones"
-	case "gotham":
-		return "Moody deep oceanic night palette with icy accents"
-	case "panda":
-		return "Sleek modern dark theme with vivid mint and candy hues"
-	case "grayscale":
-		return "Minimalist high-contrast monochrome terminal style"
-	default:
-		return "Soft, gentle candy tones with clean contrast"
-	}
-}
-
-// ThemeSwatch returns a colored block swatch showcasing the theme's core colors.
-func ThemeSwatch(name string) string {
-	t := NewTheme(name)
+func renderSwatch(t *Theme) string {
 	return t.Blue.Sprint("■") +
 		t.LightBlue.Sprint("■") +
 		t.Green.Sprint("■") +
@@ -475,44 +536,98 @@ func ThemeSwatch(name string) string {
 		t.Lavender.Sprint("■")
 }
 
-// NewTheme constructs a UITheme based on the theme name ("pastel", "neon", "catppuccin", "tokyonight", etc.)
-func NewTheme(name string) *Theme {
-	themeName := NormalizeThemeName(name)
-	var palette Palette
-
-	switch themeName {
-	case "neon":
-		palette = NeonPalette
-	case "catppuccin":
-		palette = CatppuccinPalette
-	case "tokyonight":
-		palette = TokyoNightPalette
-	case "gruvbox":
-		palette = GruvboxPalette
-	case "gotham":
-		palette = GothamPalette
-	case "panda":
-		palette = PandaPalette
-	case "grayscale":
-		palette = GrayscalePalette
-	default:
-		themeName = "pastel" // Normalize default fallback
-		palette = PastelPalette
-	}
-
-	return setThemes(themeName, palette)
+// AvailableThemes returns the slice of all supported theme names in display order.
+func AvailableThemes() []string {
+	initOnce.Do(initThemes)
+	themes := make([]string, len(themeOrder))
+	copy(themes, themeOrder)
+	return themes
 }
 
-// setThemes accepts a palette then builds the colors and returns a populated UITheme
-func setThemes(name string, p Palette) *Theme {
-	// color grabber
-	getColor := func(rgb []int) *color.Color {
-		return color.RGB(rgb[0], rgb[1], rgb[2])
+// NextTheme returns the theme following current in cyclic order.
+func NextTheme(current string) string {
+	initOnce.Do(initThemes)
+	norm := NormalizeThemeName(current)
+	for i, t := range themeOrder {
+		if t == norm {
+			return themeOrder[(i+1)%len(themeOrder)]
+		}
 	}
+	return themeOrder[0]
+}
+
+// NormalizeThemeName maps user input and aliases to standard theme identifiers.
+func NormalizeThemeName(name string) string {
+	initOnce.Do(initThemes)
+	norm := normalizeThemeKey(name)
+	if def, ok := themeRegistry[norm]; ok {
+		return def.ID
+	}
+	return "pastel"
+}
+
+// ThemeDisplayName returns the user-facing display name.
+func ThemeDisplayName(name string) string {
+	initOnce.Do(initThemes)
+	id := NormalizeThemeName(name)
+	if def, ok := themeRegistry[id]; ok {
+		return def.DisplayName
+	}
+	return "Pastel"
+}
+
+// ThemeDescription returns a brief aesthetic summary of the theme.
+func ThemeDescription(name string) string {
+	initOnce.Do(initThemes)
+	id := NormalizeThemeName(name)
+	if def, ok := themeRegistry[id]; ok {
+		return def.Description
+	}
+	return "Soft, gentle candy tones with clean contrast"
+}
+
+// ThemeSwatch returns a colored block swatch showcasing the theme's core colors.
+// Lookups are O(1) and pre-computed with zero heap allocations.
+func ThemeSwatch(name string) string {
+	initOnce.Do(initThemes)
+	id := NormalizeThemeName(name)
+	if def, ok := themeRegistry[id]; ok {
+		return def.Swatch
+	}
+	return themeRegistry["pastel"].Swatch
+}
+
+// NewTheme constructs a Theme based on the theme name ("pastel", "neon", "catppuccin", etc.).
+// Returns a shallow copy of the cached base theme, allowing callers to safely mutate
+// instance-specific fields (such as InputBuffer) without thread-safety risks or altering
+// the shared theme cache, while eliminating runtime color allocation overhead.
+func NewTheme(name string) *Theme {
+	initOnce.Do(initThemes)
+	id := NormalizeThemeName(name)
+	def, ok := themeRegistry[id]
+	if !ok {
+		def = themeRegistry["pastel"]
+	}
+	themeCopy := *def.BaseTheme
+	return &themeCopy
+}
+
+// setThemes accepts a palette then builds the colors and returns a populated Theme.
+func setThemes(name string, p Palette) *Theme {
+	getColor := func(rgb RGB) *color.Color {
+		return rgb.Color()
+	}
+
+	grey := getColor(p.Grey)
+	greyBold := grey.Add(color.Bold)
+	heal := getColor(p.Yellow)
+	healBold := heal.Add(color.Bold)
+	lifesteal := getColor(p.Lavender)
+	lifestealBold := lifesteal.Add(color.Bold)
 
 	theme := &Theme{
 		Name: name,
-		// raw colors
+		// Raw colors
 		Blue:            getColor(p.Blue),
 		BlueBold:        getColor(p.Blue).Add(color.Bold),
 		LightBlue:       getColor(p.LightBlue),
@@ -537,16 +652,18 @@ func setThemes(name string, p Palette) *Theme {
 		LightOrangeBold: getColor(p.LightOrange).Add(color.Bold),
 		White:           getColor(p.White),
 		WhiteBold:       getColor(p.White).Add(color.Bold),
-		Grey:            getColor(p.Grey),
-		GreyBold:        getColor(p.Grey).Add(color.Bold),
+		Grey:            grey,
+		GreyBold:        greyBold,
+		Gray:            grey,
+		GrayBold:        greyBold,
 		Red:             getColor(p.Red),
 		RedBold:         getColor(p.Red).Add(color.Bold),
 		LightRed:        getColor(p.LightRed),
 		LightRedBold:    getColor(p.LightRed).Add(color.Bold),
-		Lavender:        getColor(p.Lavender),
-		LavenderBold:    getColor(p.Lavender).Add(color.Bold),
-		Yellow:          getColor(p.Yellow),
-		YellowBold:      getColor(p.Yellow).Add(color.Bold),
+		Lavender:        lifesteal,
+		LavenderBold:    lifestealBold,
+		Yellow:          heal,
+		YellowBold:      healBold,
 		LightYellow:     getColor(p.LightYellow),
 		LightYellowBold: getColor(p.LightYellow).Add(color.Bold),
 		Gold:            getColor(p.Gold),
@@ -555,7 +672,8 @@ func setThemes(name string, p Palette) *Theme {
 		OliveBold:       getColor(p.Olive).Add(color.Bold),
 		Brown:           getColor(p.Brown),
 		BrownBold:       getColor(p.Brown).Add(color.Bold),
-		// raw stats
+
+		// Stats
 		Strength:      getColor(p.Red),
 		StrengthBold:  getColor(p.Red).Add(color.Bold),
 		Dexterity:     getColor(p.Blue),
@@ -568,13 +686,16 @@ func setThemes(name string, p Palette) *Theme {
 		LethalityBold: getColor(p.Orange).Add(color.Bold),
 		Luck:          getColor(p.Pink),
 		LuckBold:      getColor(p.Pink).Add(color.Bold),
-		// combat stats
+
+		// Combat stats
 		MinHit:         getColor(p.LightBlue),
 		MinHitBold:     getColor(p.LightBlue).Add(color.Bold),
 		MaxHit:         getColor(p.LightBlue),
 		MaxHitBold:     getColor(p.LightBlue).Add(color.Bold),
-		Heal:           getColor(p.Yellow),
-		HealBold:       getColor(p.Yellow).Add(color.Bold),
+		Heal:           heal,
+		HealBold:       healBold,
+		AutoHealer:     heal,
+		AutoHealerBold: healBold,
 		MaxHP:          getColor(p.LightRed),
 		MaxHPBold:      getColor(p.LightRed).Add(color.Bold),
 		Interval:       getColor(p.LightGreen),
@@ -585,17 +706,25 @@ func setThemes(name string, p Palette) *Theme {
 		CritChanceBold: getColor(p.LightPink).Add(color.Bold),
 		CritDamage:     getColor(p.LightOrange),
 		CritDamageBold: getColor(p.LightOrange).Add(color.Bold),
-		LifeSteal:      getColor(p.Lavender),
-		LifeStealBold:  getColor(p.Lavender).Add(color.Bold),
+		LifeSteal:      lifesteal,
+		LifeStealBold:  lifestealBold,
+		Lifesteal:      lifesteal,
+		LifestealBold:  lifestealBold,
 		DoubleHit:      getColor(p.Orange),
 		DoubleHitBold:  getColor(p.Orange).Add(color.Bold),
-		// explore stats
-		XP:         getColor(p.White),
-		XPBold:     getColor(p.White).Add(color.Bold),
+
+		// Currencies & Exploration
+		Iron:       grey,
+		IronBold:   greyBold,
 		Silver:     getColor(p.Gold),
 		SilverBold: getColor(p.Gold).Add(color.Bold),
+		Ticket:     getColor(p.LightPink),
+		TicketBold: getColor(p.LightPink).Add(color.Bold),
+		XP:         getColor(p.White),
+		XPBold:     getColor(p.White).Add(color.Bold),
 		Loot:       getColor(p.LightYellow),
 		LootBold:   getColor(p.LightYellow).Add(color.Bold),
+
 		// Menu Themes
 		Header:        getColor(p.Blue).Add(color.Bold),
 		AltHeader:     getColor(p.LightPurple).Add(color.Bold, color.Underline),
@@ -610,11 +739,13 @@ func setThemes(name string, p Palette) *Theme {
 		HPBar:         getColor(p.White).AddBgRGB(p.Red[0], p.Red[1], p.Red[2]),
 		QuestInProg:   getColor(p.White).AddBgRGB(p.Red[0], p.Red[1], p.Red[2]),
 		QuestComplete: getColor(p.White).AddBgRGB(p.Green[0], p.Green[1], p.Green[2]),
+
 		// Messages
 		Notify:  getColor(p.Orange).Add(color.Italic),
 		Hint:    getColor(p.LightYellow).Add(color.Italic),
 		Success: getColor(p.Green).Add(color.Bold),
 		Error:   getColor(p.Red).Add(color.Italic, color.Bold),
+
 		// Combat
 		Combat:      getColor(p.LightBlue).Add(color.Bold),
 		MissedHit:   getColor(p.LightRed).Add(color.Italic),
@@ -631,6 +762,7 @@ func setThemes(name string, p Palette) *Theme {
 		InputBracket: getColor(p.Blue).Add(color.Bold),
 		InputMessage: getColor(p.LightBlue).Add(color.Bold),
 		ID:           getColor(p.Pink).Add(color.Bold),
+
 		// Rarities
 		RarityCommon:   getColor(p.White).Add(color.Bold),
 		RarityUncommon: getColor(p.LightGreen).Add(color.Bold),

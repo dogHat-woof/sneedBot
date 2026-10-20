@@ -54,10 +54,10 @@ func (t *Theme) FormatPlayerSummaryBlock(pSnap player.Snapshot, termWidth int) s
 	}
 
 	resBadges := []string{
-		t.OpenBracket + t.GreyBold.Sprintf("⛏️ %d Iron", pSnap.Iron) + t.CloseBracket,
+		t.OpenBracket + t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron) + t.CloseBracket,
 		t.OpenBracket + t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver) + t.CloseBracket,
 		t.OpenBracket + t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold) + t.CloseBracket,
-		t.OpenBracket + t.LootBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket) + t.CloseBracket,
+		t.OpenBracket + t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket) + t.CloseBracket,
 	}
 
 	allBadges := slices.Concat(statBadges, resBadges)
@@ -86,10 +86,10 @@ func (t *Theme) FormatPlayerSummaryBar(pSnap player.Snapshot) string {
 	hp := t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP)
 	reqXP := int64(player.RequiredXP(pSnap.Level))
 	xp := t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP)
-	iron := t.GreyBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
+	iron := t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
 	silver := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
 	gold := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
-	tickets := t.LootBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket)
+	tickets := t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket)
 
 	parts := []string{
 		t.OpenBracket + lvl + t.CloseBracket,

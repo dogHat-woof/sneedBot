@@ -51,27 +51,35 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
-### 📜 Lifetime Statistics & Monster Bestiary
-Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the main menu to inspect persistent records:
-- **Monster Bestiary (Tab 1)**:
-  - Displays unlocked zones and all enemies residing within them along with defeat counts and monster combat profiles (HP, Hit, Interval, Lifesteal, Spawn Weight).
+### 📜 Lifetime Statistics & Records Hub (`[S]`)
+Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer to inspect persistent player records across 4 specialized tabs:
+- **Monster Bestiary (Tab 1 / `[B]`)**:
+  - Displays unlocked zones and all enemies residing within them along with defeat counts, spawn weights, and monster combat stats (HP, Hit, Interval, Lifesteal).
   - Undiscovered monsters in unlocked zones display as `???` until slain at least once, providing a rewarding completionist challenge.
   - Features real-time Bestiary completion rate tracking (`X / Y discovered (Z.Z%)`).
-- **Player Progression Records (Tab 2)**:
-  - Comprehensive lifetime career dossier displaying Current Level, XP to Next Level, Total XP Gained, Total Enemies Defeated, Total Times Fallen (Deaths), Total Upgrades Purchased, Bestiary Completion, and Total Playtime.
+- **Player Progression Records (Tab 2 / `[R]`)**:
+  - Comprehensive lifetime career dossier displaying Current Level, XP to Next Level, Total XP Gained, Total Enemies Defeated, Total Times Fallen (Deaths), Total Upgrades Purchased, Bestiary Completion, Total Playtime, and **Last Saved** date/timestamp.
   - Detailed lifetime resource flow tracking for all four currencies (Total Gained vs. Total Spent for Iron, Silver, Gold, and Tickets).
+- **Lifetime Achievements (Tab 3 / `[A]`)**:
+  - Unlockable progression milestone achievements scaling from **Levels 1 to 99** that confer permanent percentage-based stat increases:
+    - 🗡️ **Slayer's Might**: +1% Hit Damage per scaling monster kill threshold.
+    - 🛡️ **Titan's Endurance**: +3% Maximum Health per scaling fallen milestone.
+    - 💰 **Fortune's Favor**: +1% Currency Drop Rates per scaling resource threshold.
+    - ⚡ **Veteran's Focus**: +0.5% Critical Hit Chance per combat victory milestone.
+  - Milestone requirements scale progressively so early levels unlock rapidly while master levels require substantial dedication.
+- **Calculated Attributes (Tab 4 / `[T]`)**:
+  - Full attribute breakdown calculating total effective stats by combining base values, level progression, permanent upgrades, active pet companion bonuses, and lifetime achievement percentage multipliers.
 - **Dynamic Terminal-Height-Aware Pagination**:
-  - Automatically calculates line height and overhead to resize visible entries per page when the terminal window changes dimensions.
-  - Smooth page navigation (`[N]` Next, `[P]` Previous) with live page indicators.
+  - Automatically calculates available terminal height to dynamically paginate entries, with smooth page navigation (`[N]` Next, `[P]` Previous) preventing text cutoff on smaller displays.
 - **Permanent Save Persistence**:
-  - Statistics are embedded into the character save structure and protected against tampering via salted HMAC-SHA256 checksums.
+  - Statistics and achievement milestones are embedded into the character save structure and protected against tampering via salted HMAC-SHA256 checksums.
 
 ### 💰 Multi-Tiered Resource Economy
-Defeating enemies and progressing levels awards four distinct currencies:
-- ⛏️ **Iron**: Essential raw material gathered from early monsters for baseline upgrades.
-- 🪙 **Silver**: Primary battle currency earned consistently across combat encounters.
-- 👑 **Gold**: Valuable rare currency obtained from challenging elite foes (e.g. Gladiators).
-- 🎟️ **Tickets**: Prestige tokens awarded upon player character level ups.
+Defeating enemies and progressing levels awards four distinct currencies paced across zone progression:
+- ⛏️ **Iron**: Essential raw material gathered primarily in early zones (Prospering Grounds, Whispering Grasslands) to fund foundational character upgrades (Levels 0–9).
+- 🪙 **Silver**: Scaled battle currency introduced in mid-tier zones that drops steadily as players advance into tougher encounters.
+- 👑 **Gold**: Valuable rare currency obtained from challenging elite foes in dangerous zones (e.g. Gladiator Arena, Cosmos Canyon).
+- 🎟️ **Tickets**: Prestige tokens awarded upon character level ups, used for high-tier upgrades and bonus ticket rolls.
 
 ### 📈 Permanent Upgrades (Level 1–99)
 Enter the dedicated **Upgrades Menu** (`[U]`) from the main menu to spend resources on permanent character enhancements:
@@ -111,27 +119,50 @@ Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage an
   - 🐺 **Loyal Wolf** (100% Bestiary): The ultimate battle companion granting **+10 Attack Power, +5.0% Hit Chance, +5.0% Crit Chance, +15.0% Crit Damage, and +5.0% Double Hit Chance**.
 - **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
 
+### ⚙️ Game Configuration & Customization (`[C]`)
+Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 2 tabs:
+- **Color Themes (Tab 1 / `[C]`)**:
+  - Choose between 8 expertly crafted 21-color themes with real-time visual swatches and instant palette switching.
+  - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), and tab switching (`F` for Filters).
+  - Terminal-height-aware compact view automatically condenses descriptions on screens smaller than 34 lines.
+- **Live Log Filters (Tab 2 / `[F]`)**:
+  - Granular control over the live combat log stream. Toggle individual event categories on/off (`1`–`6`) or reset all to defaults (`7`):
+    - `1`: **Autosave Logs** (toggles periodic background save notices; current save timestamp always visible in Player Records)
+    - `2`: **Enemy Attack Logs** (monster strikes, damage taken, monster misses)
+    - `3`: **Companion Pet Logs** (pet battle attacks, crits, pet level-up notices)
+    - `4`: **Player Attack Logs** (player strikes, critical hits, double hits, misses)
+    - `5`: **Rewards & Drops** (encounter victories, ticket drops, zone level-up notices)
+    - `6`: **System & Recovery** (Auto-Healer passive HP regeneration ticks and revival countdowns)
+
 ### 🖥️ Custom Terminal UI & Renderer
-- **Universal Flat Navigation**: Seamless single-keystroke navigation between all views without backing out into a main menu. Players are immediately dropped into the live Log Viewer upon starting/loading, and can navigate directly between Logs (`[L]`), Upgrades (`[U]`), Zones (`[Z]`), Stats (`[S]`), Pets (`[P]`), Themes (`[C]`), Help (`[H]`), and Covert Top (`[T]`).
-- **Interactive Help Guide (`[H]`)**: In-game guide explaining hotkey shortcuts, universal navigation, and the core incremental gameplay loop (fighting, upgrading, traveling to new zones, and repeating).
-- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for themes, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
+- **Hub-and-Spoke Navigation**: The live combat Log Viewer (`[L]`) serves as the central game hub. Pressing `[Esc]` consistently returns players to the Log Viewer from any screen.
+- **Isolated Modal Menus**: Specialized views (`Stats [S]`, `Configuration [C]`, and `Help [H]`) are isolated modal screens that must be exited via `[Esc]` back to the base Log Viewer, keeping menus clean and uncluttered.
+- **Responsive Paginated Help Guide (`[H]`)**: Interactive guide with automatic word wrapping and height-aware pagination (`[N]` Next, `[P]` Previous) to prevent text truncation on narrow or short terminal windows.
+- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for config, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
   - Dynamically packs character stats (Level, HP, XP to next level) and resource badges into balanced rows.
   - Automatically wraps badges onto additional centered lines in narrow terminals (e.g. 80-column or split panes) without cutting off text.
   - Reusable across **Game Home**, **Upgrades Menu**, **Zones Menu**, **Theme Menu**, **Help Menu**, and the **Log Viewer**.
-- **Themed Color Palettes & Live Switcher**:
-  - Four distinct 21-color palettes: **Pastel** (soft, gentle candy tones), **Neon** (vibrant high-voltage electric cyberpunk), **Catppuccin** (soothing pastel-mocha night-owl palette), and **Tokyo Night** (cyberpunk Tokyo neon nocturne).
-  - Dedicated interactive **Color Themes Menu** (`[C]`) with real-time color swatch preview bars and immediate visual palette application.
-  - Hotkey cycling via `C` / `Tab` across title and theme screens.
-  - Per-character save persistence and CLI flag configurability (`-theme <name>`).
+- **High-Performance Theming Engine**:
+  - 8 distinct 21-color palettes:
+    - 🌸 **Pastel**: Soft, gentle candy tones with clean contrast
+    - ⚡ **Neon**: Vibrant high-contrast electric cyberpunk palette
+    - ☕ **Catppuccin**: Soothing pastel-mocha palette for night owls
+    - 🌃 **Tokyo Night**: Dark cyberpunk neon nocturne inspired by Tokyo
+    - 🍂 **Gruvbox**: Warm retro groove aesthetic with earthy autumn tones
+    - 🌊 **Gotham**: Moody deep oceanic night palette with icy accents
+    - 🐼 **Panda**: Sleek modern dark theme with vivid mint and candy hues
+    - ⬛ **Grayscale**: Minimalist high-contrast monochrome terminal style
+  - **Zero-Allocation Palette Registry**: Table-driven architecture with pre-cached immutable base themes and compile-time bounds-checked `RGB [3]int` arrays. Generates swatches in 18ns with zero heap allocations and instantiates shallow-copied themes in sub-microsecond time.
+  - Per-character save persistence and CLI flag configurability (`-theme <name>`) with alias support (`gruv`, `mocha`, `tokyo`, `pandasyntax`, `mono`, `monochrome`, `grey`, `gray`).
 - **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
 
 ### 💾 Safe Atomic Persistence & Tamper Protection
 - **3 Independent Save Slots**: Character creation, slot previews, and character deletion.
 - **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
 - **Tamper-Evident HMAC Checksums**: Protects save files against manual text edits (altering gold, silver, levels, or stats) using salted HMAC-SHA256 verification on load and scan.
-- **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds.
+- **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds. Save status timestamp is continuously tracked in Player Records.
 
 ---
 
@@ -184,9 +215,10 @@ make run
 make clean-run
 
 # Run with flags via ARGS or directly
-make run ARGS="-theme tokyonight"
+make run ARGS="-theme gruvbox"
+make run ARGS="-theme panda"
 make run ARGS="-debug"
-./bin/sneedBot -theme catppuccin
+./bin/sneedBot -theme grayscale
 ```
 
 ### Running Tests
@@ -216,21 +248,33 @@ make build-all
 | | `D` | Delete a save slot |
 | | `C` / `Tab` | Cycle UI color theme |
 | | `qa` / `q` then `a` | Quit game (single `q` prompts confirmation) |
-| **Universal Navigation** | `L` | Switch to Live Combat Log Viewer |
+| **Hub Navigation** | `L` | Switch to Live Combat Log Viewer (Central Hub) |
 | | `U` | Switch to Permanent Upgrades Menu |
 | | `Z` | Switch to World Zones Menu |
-| | `S` | Switch to Lifetime Statistics & Bestiary |
+| | `S` | Open Lifetime Statistics & Records Hub (Modal) |
 | | `P` | Switch to Pet Companions Menu |
-| | `C` | Switch to Color Themes Menu |
-| | `H` / `?` | Open Game Guide & Navigation Help |
+| | `C` | Open Game Configuration & Themes (Modal) |
+| | `H` / `?` | Open Game Guide & Navigation Help (Modal) |
 | | `T` | Toggle Covert Top Disguise |
-| | `Esc` | Return to Live Combat Log Viewer |
-| | `qa` / `q` then `a` | Save and return to Character Select |
+| | `Esc` | Universal return to Live Combat Log Viewer |
+| | `qa` / `q` then `a` | Save character and return to Character Select |
 | **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
+| | `R` | Spend 1 Ticket for bonus stat roll |
 | **Zones Menu** | `1` - `N` | Travel to unlocked world zone |
 | **Pet Companions Menu** | `1` - `6` | Equip or toggle companion pet |
 | | `0` | Unequip active companion |
-| **Color Themes Menu** | `1` - `4` | Select corresponding color theme |
-| | `C` / `Tab` | Cycle to next theme |
-| **Statistics & Bestiary** | `1` / `2` | Switch between Bestiary (1) and Player Records (2) |
+| **Configuration Menu** | `C` | Switch to Color Themes (Tab 1) / Cycle theme |
+| | `F` | Switch to Log Filters (Tab 2) |
+| | `1` - `8` | Directly select color theme (Tab 1) |
+| | `1` - `6` | Toggle individual log streams (Tab 2) |
+| | `7` | Reset log stream filters to defaults (Tab 2) |
+| | `Esc` | Exit configuration and return to Log Viewer |
+| **Statistics & Bestiary** | `1` / `B` | Switch to Monster Bestiary (Tab 1) |
+| | `2` / `R` | Switch to Player Records (Tab 2) |
+| | `3` / `A` | Switch to Lifetime Achievements (Tab 3) |
+| | `4` / `T` | Switch to Calculated Attributes (Tab 4) |
+| | `P` | Open Pet Companions Menu |
 | | `N` / `P` | Next / Previous page (if multiple pages available) |
+| | `Esc` | Exit statistics and return to Log Viewer |
+| **Help Menu** | `N` / `P` | Next / Previous page |
+| | `Esc` | Exit help and return to Log Viewer |

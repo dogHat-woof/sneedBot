@@ -38,7 +38,7 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 
 	var parts []string
 	if cost.Iron > 0 {
-		parts = append(parts, t.GreyBold.Sprintf("⛏️ %d Iron", cost.Iron))
+		parts = append(parts, t.IronBold.Sprintf("⛏️ %d Iron", cost.Iron))
 	}
 	if cost.Silver > 0 {
 		parts = append(parts, t.SilverBold.Sprintf("🪙 %d Silver", cost.Silver))
@@ -47,7 +47,7 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 		parts = append(parts, t.GoldBold.Sprintf("👑 %d Gold", cost.Gold))
 	}
 	if cost.Ticket > 0 {
-		parts = append(parts, t.LootBold.Sprintf("🎟️ %d Ticket", cost.Ticket))
+		parts = append(parts, t.TicketBold.Sprintf("🎟️ %d Ticket", cost.Ticket))
 	}
 
 	if len(parts) == 0 {
@@ -203,7 +203,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	}
 
 	ticketKeyBadge := t.OpenBracket + t.ID.Sprint("R") + t.CloseBracket
-	ticketCostBadge := t.LootBold.Sprintf("1 🎟️ (%d)", pSnap.Ticket)
+	ticketCostBadge := t.TicketBold.Sprintf("1 🎟️ (%d)", pSnap.Ticket)
 
 	var ticketLine string
 	if termWidth >= 75 {

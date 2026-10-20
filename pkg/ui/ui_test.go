@@ -2108,5 +2108,134 @@ func TestExtendedThemesPalette(t *testing.T) {
 	}
 }
 
+func TestThemeAuditRegistryAndCaching(t *testing.T) {
+	themes := AvailableThemes()
+	expectedThemes := []string{
+		"pastel", "neon", "catppuccin", "tokyonight",
+		"gruvbox", "gotham", "panda", "grayscale",
+	}
+
+	if len(themes) != len(expectedThemes) {
+		t.Fatalf("AvailableThemes() returned %d themes, want %d", len(themes), len(expectedThemes))
+	}
+
+	for i, expected := range expectedThemes {
+		if themes[i] != expected {
+			t.Errorf("AvailableThemes()[%d] = %q, want %q", i, themes[i], expected)
+		}
+	}
+
+	// Verify RGB type and methods
+	rgb := RGB{10, 20, 30}
+	if rgb.R() != 10 || rgb.G() != 20 || rgb.B() != 30 {
+		t.Errorf("RGB getters failed: got (%d, %d, %d)", rgb.R(), rgb.G(), rgb.B())
+	}
+	if rgb.Color() == nil || rgb.Bold() == nil {
+		t.Errorf("RGB.Color() or RGB.Bold() returned nil")
+	}
+
+	// Verify all themes, non-nil colors, and semantic additions
+	for _, name := range themes {
+		thm := NewTheme(name)
+		if thm == nil {
+			t.Fatalf("NewTheme(%q) returned nil", name)
+		}
+
+		// Semantic currencies
+		if thm.Iron == nil || thm.IronBold == nil {
+			t.Errorf("Theme %q missing Iron / IronBold", name)
+		}
+		if thm.Ticket == nil || thm.TicketBold == nil {
+			t.Errorf("Theme %q missing Ticket / TicketBold", name)
+		}
+		if thm.Silver == nil || thm.SilverBold == nil {
+			t.Errorf("Theme %q missing Silver / SilverBold", name)
+		}
+		if thm.Gold == nil || thm.GoldBold == nil {
+			t.Errorf("Theme %q missing Gold / GoldBold", name)
+		}
+
+		// Semantic aliases and casing
+		if thm.Gray == nil || thm.GrayBold == nil {
+			t.Errorf("Theme %q missing Gray / GrayBold alias", name)
+		}
+		if thm.Gray != thm.Grey || thm.GrayBold != thm.GreyBold {
+			t.Errorf("Theme %q Gray/GrayBold does not match Grey/GreyBold", name)
+		}
+		if thm.Lifesteal == nil || thm.LifestealBold == nil {
+			t.Errorf("Theme %q missing Lifesteal / LifestealBold", name)
+		}
+		if thm.Lifesteal != thm.LifeSteal || thm.LifestealBold != thm.LifeStealBold {
+			t.Errorf("Theme %q Lifesteal does not match LifeSteal", name)
+		}
+		if thm.AutoHealer == nil || thm.AutoHealerBold == nil {
+			t.Errorf("Theme %q missing AutoHealer / AutoHealerBold", name)
+		}
+		if thm.AutoHealer != thm.Heal || thm.AutoHealerBold != thm.HealBold {
+			t.Errorf("Theme %q AutoHealer does not match Heal", name)
+		}
+
+		// Swatch and descriptions
+		swatch := ThemeSwatch(name)
+		if swatch == "" {
+			t.Errorf("ThemeSwatch(%q) is empty", name)
+		}
+		if ThemeDisplayName(name) == "" {
+			t.Errorf("ThemeDisplayName(%q) is empty", name)
+		}
+		if ThemeDescription(name) == "" {
+			t.Errorf("ThemeDescription(%q) is empty", name)
+		}
+	}
+
+	// Verify shallow copy isolation for mutable fields
+	t1 := NewTheme("pastel")
+	t2 := NewTheme("pastel")
+	t1.InputBuffer = "test_input"
+	if t2.InputBuffer != "" {
+		t.Errorf("Mutating t1.InputBuffer affected t2: got %q", t2.InputBuffer)
+	}
+
+	// Verify NextTheme cyclic ordering
+	for i := 0; i < len(themes); i++ {
+		current := themes[i]
+		expectedNext := themes[(i+1)%len(themes)]
+		actualNext := NextTheme(current)
+		if actualNext != expectedNext {
+			t.Errorf("NextTheme(%q) = %q, want %q", current, actualNext, expectedNext)
+		}
+	}
+
+	// Verify NextTheme on unknown defaults to the theme following "pastel" (i.e. themes[1])
+	if NextTheme("unknown-theme") != themes[1] {
+		t.Errorf("NextTheme(unknown) = %q, want %q", NextTheme("unknown-theme"), themes[1])
+	}
+
+	// Verify Palette.Gray() method
+	if PastelPalette.Gray() != PastelPalette.Grey {
+		t.Errorf("PastelPalette.Gray() does not equal PastelPalette.Grey")
+	}
+}
+
+func BenchmarkNewTheme(b *testing.B) {
+	themes := AvailableThemes()
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = NewTheme(themes[i%len(themes)])
+	}
+}
+
+func BenchmarkThemeSwatch(b *testing.B) {
+	themes := AvailableThemes()
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = ThemeSwatch(themes[i%len(themes)])
+	}
+}
+
+
+
 
 
