@@ -35,12 +35,21 @@ func formatToggleBadge(enabled bool, t *Theme) string {
 	return t.Hint.Sprint("[ OFF ]")
 }
 
+var (
+	configFilterKeys   = []string{"1-6", "7", "C", "B", "Esc", "qa"}
+	configFilterLabels = []string{"Toggle", "Reset", "Themes", "Blocks", "Back", "Quit"}
+
+	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
+	configThemeLabels = []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
+
+	configBlocksKeys   = []string{"1-5", "U/D", "M", "R", "Esc", "qa"}
+	configBlocksLabels = []string{"Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
+)
+
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
 func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg string, filters player.LogFilterConfig, pSnap player.Snapshot) string {
-	keys := []string{"1-6", "7", "C", "B", "Esc", "qa"}
-	labels := []string{"Toggle", "Reset", "Themes", "Blocks", "Back", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -111,7 +120,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configFilterKeys, configFilterLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -126,10 +135,8 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 
 // FormatConfigThemeTab renders Tab 1 of the configuration menu (Themes with Config header and tabs).
 func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot, termHeight ...int) string {
-	keys := []string{"1-8", "C", "F", "B", "Esc", "qa"}
-	labels := []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -217,7 +224,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configThemeKeys, configThemeLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -232,10 +239,8 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 
 // FormatConfigBlocksTab renders Tab 3 of the configuration menu (Modular Log Viewer Blocks).
 func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg string, pSnap player.Snapshot, selectedIdx int, termHeight ...int) string {
-	keys := []string{"1-5", "U/D", "M", "R", "Esc", "qa"}
-	labels := []string{"Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -404,7 +409,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configBlocksKeys, configBlocksLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

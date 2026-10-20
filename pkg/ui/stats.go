@@ -17,6 +17,14 @@ import (
 	"sneeder/pkg/zone"
 )
 
+var (
+	statsTabKeys1Page   = []string{"1-4", "Esc", "qa"}
+	statsTabLabels1Page = []string{"Tabs", "Back", "Quit"}
+
+	statsTabKeysMultiPage   = []string{"1-4", "N/P", "Esc", "qa"}
+	statsTabLabelsMultiPage = []string{"Tabs", "Page", "Back", "Quit"}
+)
+
 // BestiaryEntry represents a single enemy listing under an unlocked zone.
 type BestiaryEntry struct {
 	ZoneID     zone.ID
@@ -148,6 +156,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	endIndex := min(len(entries), startIndex+itemsPerPage)
 
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Header Banner & Title
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -229,15 +238,11 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1-4"}
-	labels := []string{"Tabs"}
 	if totalPages > 1 {
-		keys = append(keys, "N/P")
-		labels = append(labels, "Page")
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeysMultiPage, statsTabLabelsMultiPage, termWidth), termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
 	}
-	keys = append(keys, "Esc", "qa")
-	labels = append(labels, "Back", "Quit")
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -445,6 +450,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	endIndex := min(len(rows), startIndex+itemsPerPage)
 
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Header Banner & Title
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -548,15 +554,11 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1-4"}
-	labels := []string{"Tabs"}
 	if totalPages > 1 {
-		keys = append(keys, "N/P")
-		labels = append(labels, "Page")
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeysMultiPage, statsTabLabelsMultiPage, termWidth), termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
 	}
-	keys = append(keys, "Esc", "qa")
-	labels = append(labels, "Back", "Quit")
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -614,6 +616,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	endIndex := min(len(statuses), startIndex+itemsPerPage)
 
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Header Banner & Title
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -709,15 +712,11 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1-4"}
-	labels := []string{"Tabs"}
 	if totalPages > 1 {
-		keys = append(keys, "N/P")
-		labels = append(labels, "Page")
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeysMultiPage, statsTabLabelsMultiPage, termWidth), termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
 	}
-	keys = append(keys, "Esc", "qa")
-	labels = append(labels, "Back", "Quit")
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -743,6 +742,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	page = max(0, min(page, totalPages-1))
 
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Header Banner & Title
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
@@ -909,15 +909,11 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	keys := []string{"1-4"}
-	labels := []string{"Tabs"}
 	if totalPages > 1 {
-		keys = append(keys, "N/P")
-		labels = append(labels, "Page")
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeysMultiPage, statsTabLabelsMultiPage, termWidth), termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
 	}
-	keys = append(keys, "Esc", "qa")
-	labels = append(labels, "Back", "Quit")
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

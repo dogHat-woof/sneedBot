@@ -6,11 +6,23 @@ package ui
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"sneeder/pkg/renderer"
 
 	"github.com/fatih/color"
 	"github.com/mattn/go-runewidth"
+)
+
+type layoutCacheKey struct {
+	theme string
+	kind  string
+	width int
+}
+
+var (
+	layoutCacheMu sync.RWMutex
+	layoutCache   = make(map[layoutCacheKey]string)
 )
 
 // sneedBotTitle returns the main header used to display the logo
@@ -29,7 +41,10 @@ func sneedBotLogo() string {
 
 // FormatRainbow formats a string character-by-character using the theme's bold colors
 func (t *Theme) FormatRainbow(input string) string {
-	pastels := []*color.Color{
+	if input == "" {
+		return ""
+	}
+	pastels := [9]*color.Color{
 		t.LightBlueBold,
 		t.BlueBold,
 		t.GreenBold,
@@ -42,9 +57,11 @@ func (t *Theme) FormatRainbow(input string) string {
 	}
 
 	var sb strings.Builder
-	runes := []rune(input)
-	for i, r := range runes {
-		c := pastels[i%len(pastels)]
+	sb.Grow(len(input) * 15)
+	idx := 0
+	for _, r := range input {
+		c := pastels[idx%9]
+		idx++
 		sb.WriteString(c.Sprint(string(r)))
 	}
 	return sb.String()
@@ -52,6 +69,14 @@ func (t *Theme) FormatRainbow(input string) string {
 
 // formatASCIIBlockCenter centers a multi-line ASCII art title as a single rigid unit
 func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
+	key := layoutCacheKey{theme: t.Name, kind: art, width: menuWidth}
+	layoutCacheMu.RLock()
+	if val, ok := layoutCache[key]; ok {
+		layoutCacheMu.RUnlock()
+		return val
+	}
+	layoutCacheMu.RUnlock()
+
 	lines := strings.Split(art, "\n")
 
 	var cleanLines []string
@@ -83,7 +108,12 @@ func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
 		}
 	}
 
-	return sb.String()
+	res := sb.String()
+	layoutCacheMu.Lock()
+	layoutCache[key] = res
+	layoutCacheMu.Unlock()
+
+	return res
 }
 
 // formatDelim returns a rainbow divider w/ "─" with a 2-space margin on both sides, keeping total width to length
@@ -95,14 +125,29 @@ func (t *Theme) formatDelim(length int) string {
 		return strings.Repeat(" ", length)
 	}
 
+	key := layoutCacheKey{theme: t.Name, kind: "delim", width: length}
+	layoutCacheMu.RLock()
+	if val, ok := layoutCache[key]; ok {
+		layoutCacheMu.RUnlock()
+		return val
+	}
+	layoutCacheMu.RUnlock()
+
 	dashCount := length - fixedWidth
 
 	var sb strings.Builder
+	sb.Grow(length * 15)
 	sb.WriteString("  ")
 	sb.WriteString(strings.Repeat("─", dashCount))
 	sb.WriteString("  ")
 
-	return t.FormatRainbow(sb.String())
+	res := t.FormatRainbow(sb.String())
+
+	layoutCacheMu.Lock()
+	layoutCache[key] = res
+	layoutCacheMu.Unlock()
+
+	return res
 }
 
 // formatRainbowHeader returns a rainbow menu title with 2-space margins, keeping total width to length
@@ -398,7 +443,7 @@ func (t *Theme) formatTextCenter(text string, width int) string {
 	leftPadding = max(0, leftPadding)
 	rightPadding := width - visLen - leftPadding
 	rightPadding = max(0, rightPadding)
-	return strings.Repeat(" ", leftPadding) + text + strings.Repeat(" ", rightPadding)
+	return getSpaces(leftPadding) + text + getSpaces(rightPadding)
 }
 
 // inputFormatter formats the input prompt string with themed brackets
@@ -576,11 +621,49 @@ func (t *Theme) menuFormatter(key, label string) string {
 	return formatLabel + " " + t.OpenBracket + k + t.CloseBracket
 }
 
+const spaces128 = "                                                                                                                                "
+
+var dashesCache [128]string
+var filledBarCache [33]string
+var emptyBarCache [33]string
+
+func init() {
+	for i := 0; i < 128; i++ {
+		dashesCache[i] = strings.Repeat("─", i)
+	}
+	for i := 0; i <= 32; i++ {
+		filledBarCache[i] = strings.Repeat("█", i)
+		emptyBarCache[i] = strings.Repeat("░", i)
+	}
+}
+
+// getSpaces returns a string of n spaces without heap allocations when n <= 128.
+func getSpaces(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n <= len(spaces128) {
+		return spaces128[:n]
+	}
+	return strings.Repeat(" ", n)
+}
+
+// getDashes returns a string of n horizontal box dashes "─" without heap allocations when n < 128.
+func getDashes(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n < len(dashesCache) {
+		return dashesCache[n]
+	}
+	return strings.Repeat("─", n)
+}
+
 // padRight pads a string with spaces until its visual terminal width reaches targetWidth.
 func padRight(s string, targetWidth int) string {
 	visLen := renderer.VisibleLen(s)
 	if visLen >= targetWidth {
 		return s
 	}
-	return s + strings.Repeat(" ", targetWidth-visLen)
+	return s + getSpaces(targetWidth-visLen)
 }

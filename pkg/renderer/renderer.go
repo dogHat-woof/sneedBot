@@ -4,7 +4,6 @@ package renderer
 
 import (
 	"bufio"
-	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -101,13 +100,25 @@ func RuneWidth(r rune) int {
 }
 
 // VisibleLen calculates the true visual column width of a string in terminal cells,
-// correctly handling ANSI escape codes, double-width CJK characters, and Unicode emoji sequences.
+// correctly handling ANSI escape codes, double-width CJK characters, and Unicode emoji sequences
+// with zero heap allocations.
 func VisibleLen(s string) int {
-	clean := ansiPattern.ReplaceAllString(s, "")
-	runes := []rune(clean)
+	if s == "" {
+		return 0
+	}
 	w := 0
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
+	inEscape := false
+	for _, r := range s {
+		if r == '\x1b' {
+			inEscape = true
+			continue
+		}
+		if inEscape {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEscape = false
+			}
+			continue
+		}
 		if r == 0xFE0F || r == 0xFE0E {
 			continue
 		}
@@ -127,12 +138,11 @@ func TruncateVisible(s string, maxWidth int) string {
 	}
 
 	var sb strings.Builder
+	sb.Grow(len(s) + 8)
 	curWidth := 0
 	inEscape := false
-	runes := []rune(s)
 
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
+	for _, r := range s {
 		if r == '\x1b' {
 			inEscape = true
 			sb.WriteRune(r)
@@ -342,6 +352,28 @@ func (r *TerminalRenderer) ClearScreen() {
 	r.maxLinesRendered = 0
 }
 
+// writeCursorPos writes "\033[row;colH" directly to bufio.Writer without fmt.Fprintf heap allocations.
+func writeCursorPos(w *bufio.Writer, row, col int) {
+	_ = w.WriteByte('\033')
+	_ = w.WriteByte('[')
+	_, _ = w.WriteString(strconv.Itoa(row))
+	_ = w.WriteByte(';')
+	_, _ = w.WriteString(strconv.Itoa(col))
+	_ = w.WriteByte('H')
+}
+
+// writeWipeRow writes "\033[row;1H\033[2K" to wipe a row without allocations.
+func writeWipeRow(w *bufio.Writer, row int) {
+	writeCursorPos(w, row, 1)
+	_, _ = w.WriteString("\033[2K")
+}
+
+// writeClearDown writes "\033[row;1H\033[J" to clear from row to screen bottom without allocations.
+func writeClearDown(w *bufio.Writer, row int) {
+	writeCursorPos(w, row, 1)
+	_, _ = w.WriteString("\033[J")
+}
+
 // RenderFrame takes a formatted string input and displays it cleanly to the terminal
 func (r *TerminalRenderer) RenderFrame(frameContent string) {
 	r.mu.Lock()
@@ -391,7 +423,7 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 
 		// Force redraw only if line content changed
 		if currentLine != prevLine {
-			_, _ = fmt.Fprintf(r.writer, "\033[%d;1H", lineNum)
+			writeCursorPos(r.writer, lineNum, 1)
 
 			if i < len(currentLines) {
 				_, _ = r.writer.WriteString(currentLine)
@@ -404,19 +436,19 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 
 	// Wipe leftover lines below active frame height up to wipeLimit
 	for row := len(currentLines) + 1; row <= wipeLimit; row++ {
-		_, _ = fmt.Fprintf(r.writer, "\033[%d;1H\033[2K", row)
+		writeWipeRow(r.writer, row)
 	}
 
 	// Clear from row below active frame to bottom of screen to eliminate any ghost rows or wrapped overflow
 	if r.height <= 0 || len(currentLines) < r.height {
-		_, _ = fmt.Fprintf(r.writer, "\033[%d;1H\033[J", len(currentLines)+1)
+		writeClearDown(r.writer, len(currentLines)+1)
 	}
 
 	// Position cursor at prompt line end
 	if lastLineIdx > 0 {
 		lastLineStr := currentLines[lastLineIdx-1]
 		cursorCol := VisibleLen(lastLineStr) + 1
-		_, _ = fmt.Fprintf(r.writer, "\033[%d;%dH", lastLineIdx, cursorCol)
+		writeCursorPos(r.writer, lastLineIdx, cursorCol)
 	}
 
 	// Cursor visibility toggle

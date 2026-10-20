@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func BenchmarkVisibleLen(b *testing.B) {
+	line := "[10:14:15] 🗡️ \x1b[1;34mHero\x1b[0m sneeded \x1b[31mBird\x1b[0m for \x1b[32m10 dmg\x1b[0m (Bird HP: 0/14)"
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = VisibleLen(line)
+	}
+}
+
+func BenchmarkRenderFrame(b *testing.B) {
+	var buf bytes.Buffer
+	r := NewCustomRenderer(&buf, func() (int, int) {
+		return 80, 24
+	})
+	frame1 := "Line 1: Status\nLine 2: Ready\nLine 3: Foo\n>>"
+	frame2 := "Line 1: Status\nLine 2: Updated\nLine 3: Foo\n>>"
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if i%2 == 0 {
+			r.RenderFrame(frame1)
+		} else {
+			r.RenderFrame(frame2)
+		}
+		buf.Reset()
+	}
+}
+
 func TestVisibleLen(t *testing.T) {
 	tests := []struct {
 		name  string

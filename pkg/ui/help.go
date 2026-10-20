@@ -166,6 +166,7 @@ type helpBlock struct {
 
 func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader bool, pSnap player.Snapshot, totalPages, page int) string {
 	var sb LineBuilder
+	sb.Grow(4096)
 	if useCompactHeader {
 		sb.WriteLine(t.formatTextCenter(t.FormatRainbow("sneedBot "+version), termWidth))
 		sb.WriteLine(t.formatRainbowHeader("❓ Game Guide & Help", termWidth))
@@ -189,18 +190,23 @@ func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader 
 	return sb.String()
 }
 
+var (
+	helpKeys1Page   = []string{"Esc", "qa"}
+	helpLabels1Page = []string{"Back", "Quit"}
+
+	helpKeysMultiPage   = []string{"N/P", "Esc", "qa"}
+	helpLabelsMultiPage = []string{"Page", "Back", "Quit"}
+)
+
 func (t *Theme) buildHelpFooter(termWidth int, totalPages int, statusMsg string) string {
 	var sb LineBuilder
+	sb.Grow(4096)
 	sb.WriteLine(t.formatDelim(termWidth))
-	var keys, labels []string
 	if totalPages > 1 {
-		keys = []string{"N/P", "Esc", "qa"}
-		labels = []string{"Page", "Back", "Quit"}
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(helpKeysMultiPage, helpLabelsMultiPage, termWidth), termWidth))
 	} else {
-		keys = []string{"Esc", "qa"}
-		labels = []string{"Back", "Quit"}
+		sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(helpKeys1Page, helpLabels1Page, termWidth), termWidth))
 	}
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
@@ -533,6 +539,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	// Render Screen Frame
 	// ---------------------------------------------------------
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Header Banner & Title
 	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, pSnap, totalPages, page)

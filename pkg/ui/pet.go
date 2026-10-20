@@ -11,6 +11,11 @@ import (
 	"sneeder/pkg/player"
 )
 
+var (
+	petMenuKeys   = []string{"↑/↓", "→ / 1-6", "0", "Esc", "qa"}
+	petMenuLabels = []string{"Select", "Equip/Toggle", "Unequip", "Back to Logs", "Quit"}
+)
+
 // FormatPetMenu renders the Pet Companions screen displaying all companions,
 // progression levels, attack intervals, accuracy, crits, passive buffs, and controls
 // inside the modern framed box styling with interactive arrow navigation and unique thematic borders.
@@ -32,10 +37,8 @@ func (t *Theme) FormatPetMenu(
 		termHeight = optArgs[1]
 	}
 
-	keys := []string{"↑/↓", "→ / 1-6", "0", "Esc", "qa"}
-	labels := []string{"Select", "Equip/Toggle", "Unequip", "Back to Logs", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// 1. Logo & Header
 	if termHeight == 0 || termHeight >= 32 {
@@ -144,7 +147,7 @@ func (t *Theme) FormatPetMenu(
 
 	// 4. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(petMenuKeys, petMenuLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

@@ -5,7 +5,7 @@ package ui
 import (
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,8 +31,17 @@ func (t *Theme) renderProgressBar(pct float64, barWidth int, filledColor *color.
 	if emptyCount < 0 {
 		emptyCount = 0
 	}
-	filled := strings.Repeat("█", filledCount)
-	empty := strings.Repeat("░", emptyCount)
+	var filled, empty string
+	if filledCount < len(filledBarCache) {
+		filled = filledBarCache[filledCount]
+	} else {
+		filled = strings.Repeat("█", filledCount)
+	}
+	if emptyCount < len(emptyBarCache) {
+		empty = emptyBarCache[emptyCount]
+	} else {
+		empty = strings.Repeat("░", emptyCount)
+	}
 	return filledColor.Sprint(filled) + emptyColor.Sprint(empty)
 }
 
@@ -52,19 +61,26 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 		innerWidth = 1
 	}
 
-	// Flatten any multi-line elements defensively so each line gets its own box borders
-	var flatLines []string
+	// Flatten any multi-line elements defensively only if embedded newlines are present
+	hasNewline := false
 	for _, l := range lines {
 		if strings.Contains(l, "\n") {
-			parts := strings.Split(l, "\n")
-			flatLines = append(flatLines, parts...)
-		} else {
-			flatLines = append(flatLines, l)
+			hasNewline = true
+			break
 		}
 	}
-	lines = flatLines
-
-	var res []string
+	if hasNewline {
+		var flatLines []string
+		for _, l := range lines {
+			if strings.Contains(l, "\n") {
+				parts := strings.Split(l, "\n")
+				flatLines = append(flatLines, parts...)
+			} else {
+				flatLines = append(flatLines, l)
+			}
+		}
+		lines = flatLines
+	}
 
 	// Header: ┌── Title ──┐ (centered)
 	titleVisible := renderer.VisibleLen(title)
@@ -75,11 +91,16 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 	totalDashes := max(0, targetWidth-titleVisible-4)
 	leftDashes := totalDashes / 2
 	rightDashes := totalDashes - leftDashes
-	topBorder := bColor.Sprint("┌") + bColor.Sprint(strings.Repeat("─", leftDashes)) + " " + title + " " + bColor.Sprint(strings.Repeat("─", rightDashes)) + bColor.Sprint("┐")
-	res = append(res, topBorder)
+	topBorder := bColor.Sprint("┌") + bColor.Sprint(getDashes(leftDashes)) + " " + title + " " + bColor.Sprint(getDashes(rightDashes)) + bColor.Sprint("┐")
 
 	// Inner content
 	contentHeight := max(max(1, height-2), len(lines))
+	res := make([]string, 0, contentHeight+2)
+	res = append(res, topBorder)
+
+	leftBorder := bColor.Sprint("│ ")
+	rightBorder := bColor.Sprint(" │")
+
 	for i := 0; i < contentHeight; i++ {
 		var content string
 		if i < len(lines) {
@@ -90,12 +111,12 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 			content = renderer.TruncateVisible(content, innerWidth)
 			visLen = renderer.VisibleLen(content)
 		}
-		padding := strings.Repeat(" ", max(0, innerWidth-visLen))
-		res = append(res, bColor.Sprint("│ ") + content + padding + bColor.Sprint(" │"))
+		padding := getSpaces(innerWidth - visLen)
+		res = append(res, leftBorder+content+padding+rightBorder)
 	}
 
 	// Bottom: └──────────────────────┘
-	bottomBorder := bColor.Sprint("└") + bColor.Sprint(strings.Repeat("─", targetWidth-2)) + bColor.Sprint("┘")
+	bottomBorder := bColor.Sprint("└") + bColor.Sprint(getDashes(targetWidth-2)) + bColor.Sprint("┘")
 	res = append(res, bottomBorder)
 
 	return res
@@ -222,8 +243,13 @@ func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) [
 		})
 	}
 
-	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].pct > candidates[j].pct
+	slices.SortFunc(candidates, func(a, b achCandidate) int {
+		if a.pct > b.pct {
+			return -1
+		} else if a.pct < b.pct {
+			return 1
+		}
+		return 0
 	})
 
 	barWidth := max(5, min(10, (innerWidth-24)/2))
@@ -380,7 +406,9 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 		{"Double Hit", pSnap.Upgrades.DoubleHit, player.MaxUpgradeLevel},
 	}
 
-	var candidates []ClosestUpgradeCandidate
+	var best ClosestUpgradeCandidate
+	hasBest := false
+
 	for _, ug := range upgrades {
 		if ug.level >= ug.maxLevel {
 			continue
@@ -395,21 +423,27 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 		if canBuy {
 			pct = 1.0
 		} else {
-			var ratios []float64
+			minRatio := 1.0
 			if cost.Iron > 0 {
-				ratios = append(ratios, float64(pSnap.Iron)/float64(cost.Iron))
+				r := float64(pSnap.Iron) / float64(cost.Iron)
+				if r < minRatio {
+					minRatio = r
+				}
 			}
 			if cost.Silver > 0 {
-				ratios = append(ratios, float64(pSnap.Silver)/float64(cost.Silver))
+				r := float64(pSnap.Silver) / float64(cost.Silver)
+				if r < minRatio {
+					minRatio = r
+				}
 			}
 			if cost.Gold > 0 {
-				ratios = append(ratios, float64(pSnap.Gold)/float64(cost.Gold))
+				r := float64(pSnap.Gold) / float64(cost.Gold)
+				if r < minRatio {
+					minRatio = r
+				}
 			}
 			if cost.Ticket > 0 {
-				ratios = append(ratios, float64(pSnap.Ticket)/float64(cost.Ticket))
-			}
-			minRatio := 1.0
-			for _, r := range ratios {
+				r := float64(pSnap.Ticket) / float64(cost.Ticket)
 				if r < minRatio {
 					minRatio = r
 				}
@@ -417,34 +451,40 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 			pct = math.Max(0.0, math.Min(0.99, minRatio))
 		}
 
-		candidates = append(candidates, ClosestUpgradeCandidate{
+		c := ClosestUpgradeCandidate{
 			Name:     ug.name,
 			Level:    ug.level,
 			MaxLevel: ug.maxLevel,
 			Cost:     cost,
 			Pct:      pct,
 			CanBuy:   canBuy,
-		})
+		}
+
+		if !hasBest {
+			best = c
+			hasBest = true
+			continue
+		}
+
+		better := false
+		if c.CanBuy && !best.CanBuy {
+			better = true
+		} else if c.CanBuy && best.CanBuy {
+			if c.Cost.Iron < best.Cost.Iron {
+				better = true
+			}
+		} else if !c.CanBuy && !best.CanBuy {
+			if c.Pct > best.Pct {
+				better = true
+			}
+		}
+
+		if better {
+			best = c
+		}
 	}
 
-	if len(candidates) == 0 {
-		return ClosestUpgradeCandidate{}, false
-	}
-
-	// Sort candidates:
-	// 1. Ready to buy (canBuy=true) come first, sorted by cheapest iron cost
-	// 2. Otherwise sorted by highest progress percentage
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].CanBuy != candidates[j].CanBuy {
-			return candidates[i].CanBuy
-		}
-		if candidates[i].CanBuy {
-			return candidates[i].Cost.Iron < candidates[j].Cost.Iron
-		}
-		return candidates[i].Pct > candidates[j].Pct
-	})
-
-	return candidates[0], true
+	return best, hasBest
 }
 
 // RenderClosestUpgradeBlock generates content lines for the Closest Upgrade block.
@@ -494,21 +534,14 @@ func (t *Theme) RenderClosestUpgradeBlock(innerWidth int, pSnap player.Snapshot)
 // RenderLogsBlock formats the live combat logs inside a framed container.
 func (t *Theme) RenderLogsBlock(targetWidth int, targetHeight int, logs []string) []string {
 	contentHeight := max(1, targetHeight-2)
-	innerWidth := targetWidth - 4
-	if innerWidth < 1 {
-		innerWidth = 1
-	}
-
-	var contentLines []string
 	startIdx := max(0, len(logs)-contentHeight)
 	visibleLogs := logs[startIdx:]
 
+	var contentLines []string
 	if len(visibleLogs) == 0 {
-		contentLines = append(contentLines, t.Hint.Sprint("⚔️ Waiting for combat events..."))
+		contentLines = []string{t.Hint.Sprint("⚔️ Waiting for combat events...")}
 	} else {
-		for _, l := range visibleLogs {
-			contentLines = append(contentLines, l)
-		}
+		contentLines = visibleLogs
 	}
 
 	return t.FrameBlock("📜 Live Combat Logs", contentLines, targetWidth, targetHeight)
@@ -546,6 +579,11 @@ func blockTitle(id string) string {
 	}
 }
 
+var (
+	modularLogKeys   = []string{"U", "Z", "S", "P", "C", "H", "qa"}
+	modularLogLabels = []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Help", "Quit"}
+)
+
 // FormatModularLogViewer renders the complete log viewer with stacked, modular, adaptive data blocks.
 func (t *Theme) FormatModularLogViewer(
 	version string,
@@ -555,10 +593,8 @@ func (t *Theme) FormatModularLogViewer(
 	activeEnemy *enemy.Snapshot,
 	sess player.SessionStats,
 ) string {
-	keys := []string{"U", "Z", "S", "P", "C", "H", "qa"}
-	labels := []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Help", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	if termHeight == 0 || termHeight >= 30 {
@@ -699,7 +735,7 @@ func (t *Theme) FormatModularLogViewer(
 
 	// Footer
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(modularLogKeys, modularLogLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	sb.WriteString(t.inputFormatter(">>"))

@@ -56,6 +56,11 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 	return strings.Join(parts, "  ")
 }
 
+var (
+	upgradeMenuKeys   = []string{"↑/↓", "→ / 1-9", "R", "Esc", "qa"}
+	upgradeMenuLabels = []string{"Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
+)
+
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu using
 // the modern framed box styling matching the log viewer and interactive arrow navigation.
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, optArgs ...int) string {
@@ -68,10 +73,8 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		termHeight = optArgs[1]
 	}
 
-	keys := []string{"↑/↓", "→ / 1-9", "R", "Esc", "qa"}
-	labels := []string{"Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
-
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	if termHeight == 0 || termHeight >= 32 {
@@ -281,7 +284,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(upgradeMenuKeys, upgradeMenuLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {

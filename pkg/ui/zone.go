@@ -38,6 +38,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	}
 
 	var sb LineBuilder
+	sb.Grow(4096)
 
 	// Header
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))

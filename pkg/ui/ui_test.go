@@ -2295,6 +2295,32 @@ func BenchmarkThemeSwatch(b *testing.B) {
 	}
 }
 
+func BenchmarkFormatDelim(b *testing.B) {
+	thm := NewTheme("pastel")
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = thm.formatDelim(80)
+	}
+}
+
+func BenchmarkFormatModularLogViewer(b *testing.B) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("BenchPlayer")
+	snap := p.Snapshot()
+	logs := []string{
+		"[Combat] Player struck Goblin for 12 dmg",
+		"[Combat] Goblin struck Player for 3 dmg",
+		"[Victory] Goblin defeated! +15 XP",
+	}
+	sess := player.SessionStats{}
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = thm.FormatModularLogViewer("v1.0.0", 80, 35, logs, snap, nil, sess)
+	}
+}
+
 func TestFrameBlock(t *testing.T) {
 	thm := NewTheme("pastel")
 	title := "Test Frame"
