@@ -99,13 +99,24 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 		hpColor = t.RedBold
 	}
 	hpGauge := t.renderProgressBar(hpPct, barWidth, hpColor, t.Grey)
-	hpText := fmt.Sprintf("HP:  [%s] %d/%d (%d%%)", hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+	lvlBadge := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
+	var hpText string
+	if innerWidth < 36 {
+		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	} else {
+		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+	}
 
 	// 2. Player XP
 	reqXP := int64(player.RequiredXP(pSnap.Level))
 	xpPct := float64(pSnap.XP) / float64(max(int64(1), reqXP))
 	xpGauge := t.renderProgressBar(xpPct, barWidth, t.LightPurpleBold, t.Grey)
-	xpText := fmt.Sprintf("XP:  [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+	var xpText string
+	if innerWidth < 36 {
+		xpText = fmt.Sprintf("XP:      [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	} else {
+		xpText = fmt.Sprintf("XP:      [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+	}
 
 	// 3. Enemy HP / Status
 	var foeText string
@@ -113,7 +124,11 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 		eMaxHP := max(int64(1), activeEnemy.MaxHP)
 		ePct := float64(activeEnemy.CurrentHP) / float64(eMaxHP)
 		eGauge := t.renderProgressBar(ePct, barWidth, t.MonsterBold, t.Grey)
-		foeText = fmt.Sprintf("Foe: %s [%s] %d/%d", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP)
+		if innerWidth < 36 {
+			foeText = fmt.Sprintf("Foe: %s [%s] %d/%d", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP)
+		} else {
+			foeText = fmt.Sprintf("Foe: %s [%s] %d/%d (%d%%)", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP, int(ePct*100))
+		}
 	} else {
 		if innerWidth < 34 {
 			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter")
@@ -296,6 +311,168 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 	return []string{line1, line2, line3}
 }
 
+// RenderResourcesBlock generates content lines for the Total Resources block.
+func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []string {
+	ironBadge := t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
+	silverBadge := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
+	goldBadge := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
+	ticketBadge := t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket)
+
+	var line1, line2, line3 string
+	if innerWidth < 36 {
+		line1 = fmt.Sprintf("%s   %s", ironBadge, silverBadge)
+		line2 = fmt.Sprintf("%s   %s", goldBadge, ticketBadge)
+		line3 = t.Hint.Sprintf("Lifetime Iron: ⛏️ %d", pSnap.Meta.IronGained)
+	} else {
+		line1 = fmt.Sprintf("%s    •    %s", ironBadge, silverBadge)
+		line2 = fmt.Sprintf("%s    •    %s", goldBadge, ticketBadge)
+		line3 = t.Hint.Sprintf("Lifetime Iron Earned: ⛏️ %d", pSnap.Meta.IronGained)
+	}
+
+	return []string{line1, line2, line3}
+}
+
+// ClosestUpgradeCandidate holds information about an upgrade for progress evaluation.
+type ClosestUpgradeCandidate struct {
+	Name     string
+	Level    int
+	MaxLevel int
+	Cost     player.UpgradeCost
+	Pct      float64
+	CanBuy   bool
+}
+
+// FindClosestUpgrade evaluates all permanent upgrades and returns the one closest to purchase.
+func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
+	type itemDef struct {
+		name     string
+		level    int
+		maxLevel int
+	}
+
+	upgrades := []itemDef{
+		{"Max Health", pSnap.Upgrades.MaxHP, player.MaxUpgradeLevel},
+		{"Hit Damage", pSnap.Upgrades.Hit, player.MaxUpgradeLevel},
+		{"Hit Chance", pSnap.Upgrades.HitChance, player.MaxUpgradeLevel},
+		{"Attack Speed", pSnap.Upgrades.Speed, player.MaxUpgradeLevel},
+		{"Crit Chance", pSnap.Upgrades.CritChance, player.MaxUpgradeLevel},
+		{"Crit Damage", pSnap.Upgrades.CritDamage, player.MaxUpgradeLevel},
+		{"Auto-Healer", pSnap.Upgrades.AutoHealer, player.MaxUpgradeLevel},
+		{"Lifesteal", pSnap.Upgrades.Lifesteal, player.MaxUpgradeLevel},
+		{"Double Hit", pSnap.Upgrades.DoubleHit, player.MaxUpgradeLevel},
+	}
+
+	var candidates []ClosestUpgradeCandidate
+	for _, ug := range upgrades {
+		if ug.level >= ug.maxLevel {
+			continue
+		}
+		cost := player.CalculateUpgradeCost(ug.level)
+		canBuy := pSnap.Iron >= cost.Iron &&
+			pSnap.Silver >= cost.Silver &&
+			pSnap.Gold >= cost.Gold &&
+			pSnap.Ticket >= cost.Ticket
+
+		var pct float64
+		if canBuy {
+			pct = 1.0
+		} else {
+			var ratios []float64
+			if cost.Iron > 0 {
+				ratios = append(ratios, float64(pSnap.Iron)/float64(cost.Iron))
+			}
+			if cost.Silver > 0 {
+				ratios = append(ratios, float64(pSnap.Silver)/float64(cost.Silver))
+			}
+			if cost.Gold > 0 {
+				ratios = append(ratios, float64(pSnap.Gold)/float64(cost.Gold))
+			}
+			if cost.Ticket > 0 {
+				ratios = append(ratios, float64(pSnap.Ticket)/float64(cost.Ticket))
+			}
+			minRatio := 1.0
+			for _, r := range ratios {
+				if r < minRatio {
+					minRatio = r
+				}
+			}
+			pct = math.Max(0.0, math.Min(0.99, minRatio))
+		}
+
+		candidates = append(candidates, ClosestUpgradeCandidate{
+			Name:     ug.name,
+			Level:    ug.level,
+			MaxLevel: ug.maxLevel,
+			Cost:     cost,
+			Pct:      pct,
+			CanBuy:   canBuy,
+		})
+	}
+
+	if len(candidates) == 0 {
+		return ClosestUpgradeCandidate{}, false
+	}
+
+	// Sort candidates:
+	// 1. Ready to buy (canBuy=true) come first, sorted by cheapest iron cost
+	// 2. Otherwise sorted by highest progress percentage
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].CanBuy != candidates[j].CanBuy {
+			return candidates[i].CanBuy
+		}
+		if candidates[i].CanBuy {
+			return candidates[i].Cost.Iron < candidates[j].Cost.Iron
+		}
+		return candidates[i].Pct > candidates[j].Pct
+	})
+
+	return candidates[0], true
+}
+
+// RenderClosestUpgradeBlock generates content lines for the Closest Upgrade block.
+func (t *Theme) RenderClosestUpgradeBlock(innerWidth int, pSnap player.Snapshot) []string {
+	best, ok := FindClosestUpgrade(pSnap)
+	if !ok {
+		return []string{
+			t.GoldBold.Sprint("★ All Upgrades Maxed!"),
+			t.Hint.Sprint("Permanent power at 100% capacity."),
+			t.Hint.Sprint("Legendary strength achieved."),
+		}
+	}
+
+	var line1 string
+	if best.CanBuy {
+		if innerWidth < 36 {
+			line1 = fmt.Sprintf("Next: %s %s", t.TextBold.Sprintf("%s L%d", best.Name, best.Level+1), t.Success.Sprint("★READY"))
+		} else {
+			line1 = fmt.Sprintf("Next: %s  %s", t.TextBold.Sprintf("%s (Lvl %d)", best.Name, best.Level+1), t.Success.Sprint("★ READY TO BUY!"))
+		}
+	} else {
+		if innerWidth < 36 {
+			line1 = fmt.Sprintf("Next: %s", t.TextBold.Sprintf("%s L%d", best.Name, best.Level+1))
+		} else {
+			line1 = fmt.Sprintf("Next: %s", t.TextBold.Sprintf("%s (Lvl %d)", best.Name, best.Level+1))
+		}
+	}
+
+	barWidth := max(5, min(12, (innerWidth-22)/2))
+	var gaugeColor *color.Color
+	if best.CanBuy {
+		gaugeColor = t.GreenBold
+	} else if best.Pct > 0.5 {
+		gaugeColor = t.YellowBold
+	} else {
+		gaugeColor = t.LightPurpleBold
+	}
+	gauge := t.renderProgressBar(best.Pct, barWidth, gaugeColor, t.Grey)
+	line2 := fmt.Sprintf("Prog: [%s] %d%%", gauge, int(best.Pct*100))
+
+	costStr := t.FormatCost(best.Cost, best.Level, best.MaxLevel)
+	line3 := fmt.Sprintf("Cost: %s", costStr)
+
+	return []string{line1, line2, line3}
+}
+
 // RenderLogsBlock formats the live combat logs inside a framed container.
 func (t *Theme) RenderLogsBlock(targetWidth int, targetHeight int, logs []string) []string {
 	contentHeight := max(1, targetHeight-2)
@@ -324,7 +501,9 @@ func isCompactBlock(id string) bool {
 	return id == player.BlockBars ||
 		id == player.BlockLocation ||
 		id == player.BlockAchievements ||
-		id == player.BlockSession
+		id == player.BlockSession ||
+		id == player.BlockResources ||
+		id == player.BlockUpgrades
 }
 
 // blockTitle returns the user-facing title for a block ID.
@@ -338,6 +517,10 @@ func blockTitle(id string) string {
 		return "🏆 Closest Achievements"
 	case player.BlockSession:
 		return "⏱️ Session Overview"
+	case player.BlockResources:
+		return "💰 Total Resources"
+	case player.BlockUpgrades:
+		return "⚡ Closest Upgrade"
 	case player.BlockLogs:
 		return "📜 Live Combat Logs"
 	default:
@@ -360,22 +543,18 @@ func (t *Theme) FormatModularLogViewer(
 	var sb LineBuilder
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if termHeight == 0 || termHeight >= 30 {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
-	// Player Status Bar (if player initialized)
-	summaryLineCount := 0
-	if pSnap.Name != "" {
-		summaryBlock := t.FormatPlayerSummaryBlock(pSnap, termWidth)
-		sb.WriteString(summaryBlock)
-		sb.WriteByte('\n')
-		summaryLineCount = strings.Count(summaryBlock, "\n") + 1
+	// Calculate static overhead: logo (~5) + version (2) + footer (4) + margin (1)
+	staticHeight := 7
+	if termHeight >= 30 || termHeight == 0 {
+		staticHeight = 12
 	}
-
-	// Calculate static overhead: logo (~5) + version (2) + summary (~2) + footer (4) + margin (1)
-	staticHeight := 12 + summaryLineCount
 	availHeight := max(6, termHeight-staticHeight)
 
 	cfg := pSnap.LogViewerConfig()
@@ -449,6 +628,10 @@ func (t *Theme) FormatModularLogViewer(
 			return blockTitle(id), t.RenderAchievementsBlock(innerW, pSnap)
 		case player.BlockSession:
 			return blockTitle(id), t.RenderSessionBlock(innerW, pSnap, sess)
+		case player.BlockResources:
+			return blockTitle(id), t.RenderResourcesBlock(innerW, pSnap)
+		case player.BlockUpgrades:
+			return blockTitle(id), t.RenderClosestUpgradeBlock(innerW, pSnap)
 		default:
 			return id, []string{"", "", ""}
 		}

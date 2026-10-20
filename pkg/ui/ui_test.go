@@ -2259,6 +2259,76 @@ func TestFrameBlock(t *testing.T) {
 	if !strings.Contains(framed[0], title) {
 		t.Errorf("Header border does not contain title: %s", framed[0])
 	}
+
+	// Test framing with emoji headers and multi-emoji combat content lines across various widths
+	testCases := []struct {
+		name   string
+		title  string
+		lines  []string
+		width  int
+		height int
+	}{
+		{
+			name:  "Combat logs with attack, miss, and victory",
+			title: "📜 Live Combat Logs",
+			lines: []string{
+				"[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)",
+				"[10:14:15] 👾 💨 Hero missed Bird",
+				"★ VICTORY: Bird Defeated!",
+			},
+			width:  77,
+			height: 5,
+		},
+		{
+			name:  "Closest achievements with emojis",
+			title: "🏆 Closest Achievements",
+			lines: []string{
+				"⚔️ Foe Slayer [████░░░░] 50% L2",
+				"❤️ Titan's Vi [██░░░░░░] 25% L1",
+				"🔨 Master Art [░░░░░░░░] 0% L1",
+			},
+			width:  37,
+			height: 5,
+		},
+		{
+			name:  "Session overview with loot emojis",
+			title: "⏱️ Session Overview",
+			lines: []string{
+				"02m 36s  •  Slain: 2  •  Falls: 1",
+				"Loot: ⛏️9  🪙0  👑0  🎟️0",
+				"XP: +11 • Pet: trusty_mouse",
+			},
+			width:  38,
+			height: 5,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			block := thm.FrameBlock(tc.title, tc.lines, tc.width, tc.height)
+			if len(block) != tc.height {
+				t.Fatalf("FrameBlock height = %d, want %d", len(block), tc.height)
+			}
+			for lineIdx, line := range block {
+				vLen := renderer.VisibleLen(line)
+				if vLen != tc.width {
+					t.Errorf("line %d visible length = %d, want %d (content: %s)", lineIdx, vLen, tc.width, line)
+				}
+			}
+		})
+	}
+
+	// Test side-by-side row composition alignment
+	wA := (77 - 2) / 2
+	wB := 77 - 2 - wA
+	cardA := thm.FrameBlock("🏆 Closest Achievements", testCases[1].lines, wA, 5)
+	cardB := thm.FrameBlock("⏱️ Session Overview", testCases[2].lines, wB, 5)
+	for i := 0; i < 5; i++ {
+		row := cardA[i] + "  " + cardB[i]
+		if vLen := renderer.VisibleLen(row); vLen != 77 {
+			t.Errorf("Side-by-side row %d visible length = %d, want 77", i, vLen)
+		}
+	}
 }
 
 func TestRenderBarsBlock(t *testing.T) {
@@ -2557,6 +2627,118 @@ func TestFormatConfigBlocksTab(t *testing.T) {
 	tab3Stacked := thm.FormatConfigBlocksTab("v1.0.0", 80, "", snapStacked, 0, 35)
 	if !strings.Contains(tab3Stacked, "Stacked: 1 on top of 1") {
 		t.Errorf("Tab 3 missing stacked layout badge when mode is stacked")
+	}
+}
+
+func TestRenderResourcesBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("ResourceHero")
+	p.AddIron(250)
+	p.AddSilver(15)
+	p.AddGold(3)
+	p.AddTicket(4)
+	snap := p.Snapshot()
+
+	resLines := thm.RenderResourcesBlock(35, snap)
+	if len(resLines) != 3 {
+		t.Fatalf("RenderResourcesBlock returned %d lines, want 3", len(resLines))
+	}
+	if !strings.Contains(resLines[0], "250 Iron") || !strings.Contains(resLines[0], "15 Silver") {
+		t.Errorf("Line 0 missing Iron or Silver: %s", resLines[0])
+	}
+	if !strings.Contains(resLines[1], "3 Gold") || !strings.Contains(resLines[1], "4 Tickets") {
+		t.Errorf("Line 1 missing Gold or Tickets: %s", resLines[1])
+	}
+	if !strings.Contains(resLines[2], "Lifetime") {
+		t.Errorf("Line 2 missing Lifetime iron info: %s", resLines[2])
+	}
+}
+
+func TestRenderClosestUpgradeBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("UpgradeHero")
+	snap := p.Snapshot()
+
+	// Initial player has 0 iron, cannot afford 5 Iron upgrade
+	upgLines := thm.RenderClosestUpgradeBlock(35, snap)
+	if len(upgLines) != 3 {
+		t.Fatalf("RenderClosestUpgradeBlock returned %d lines, want 3", len(upgLines))
+	}
+	if !strings.Contains(upgLines[0], "Next:") {
+		t.Errorf("Line 0 missing Next upgrade header: %s", upgLines[0])
+	}
+	if !strings.Contains(upgLines[1], "Prog:") {
+		t.Errorf("Line 1 missing progress bar: %s", upgLines[1])
+	}
+	if !strings.Contains(upgLines[2], "Cost:") {
+		t.Errorf("Line 2 missing cost details: %s", upgLines[2])
+	}
+
+	// Give enough iron to afford upgrade -> should show READY TO BUY
+	p.AddIron(50)
+	snapReady := p.Snapshot()
+	upgReady := thm.RenderClosestUpgradeBlock(35, snapReady)
+	if !strings.Contains(upgReady[0], "READY") {
+		t.Errorf("Expected READY indicator when player can afford upgrade, got: %s", upgReady[0])
+	}
+}
+
+func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("BoxHero")
+	p.AddIron(50)
+	snap := p.Snapshot()
+
+	// Selected index 1 (Hit Damage)
+	menuStr := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, 1, 35)
+
+	// Verify box styling
+	if !strings.Contains(menuStr, "┌") || !strings.Contains(menuStr, "┐") ||
+		!strings.Contains(menuStr, "└") || !strings.Contains(menuStr, "┘") {
+		t.Errorf("FormatUpgradesMenu missing box drawing borders")
+	}
+	if !strings.Contains(menuStr, "🔨 Permanent Upgrades") {
+		t.Errorf("FormatUpgradesMenu missing Permanent Upgrades box title")
+	}
+	if !strings.Contains(menuStr, "🎟️ Lucky Ticket Redemption") {
+		t.Errorf("FormatUpgradesMenu missing Lucky Ticket Redemption box title")
+	}
+
+	// Verify selection cursor
+	if !strings.Contains(menuStr, "►") {
+		t.Errorf("FormatUpgradesMenu missing selection cursor ►")
+	}
+	// Verify buy action button
+	if !strings.Contains(menuStr, "[ Buy → ]") {
+		t.Errorf("FormatUpgradesMenu missing [ Buy → ] button")
+	}
+}
+
+func TestModularLogViewerNoBracketedStatsAndLevelInBars(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("LevelHero")
+	snap := p.Snapshot()
+	logs := []string{"[Combat] Encounter started"}
+	sess := player.SessionStats{}
+
+	out := thm.FormatModularLogViewer("v1.0.0", 80, 35, logs, snap, nil, sess)
+
+	// 1. Bracketed stats line should NOT be at the top of modular log viewer
+	if strings.Contains(out, "[HP 50/50]") || strings.Contains(out, "[⛏️ 0 Iron]") {
+		t.Errorf("FormatModularLogViewer should not display bracketed stats at the top")
+	}
+
+	// 2. Level should be inside Vitality & Combat block
+	if !strings.Contains(out, "Lvl 1 • HP:") {
+		t.Errorf("FormatModularLogViewer missing Level in Vitality & Combat block: %s", out)
+	}
+
+	// 3. Resources and Closest Upgrade blocks should be rendered when enabled
+	if !strings.Contains(out, "Total Resources") {
+		t.Errorf("FormatModularLogViewer missing Total Resources block")
+	}
+	if !strings.Contains(out, "Closest Upgrade") {
+		t.Errorf("FormatModularLogViewer missing Closest Upgrade block")
 	}
 }
 

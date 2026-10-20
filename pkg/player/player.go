@@ -46,6 +46,8 @@ const (
 	BlockLogs         LogViewerBlock = "logs"
 	BlockAchievements LogViewerBlock = "achievements"
 	BlockSession      LogViewerBlock = "session"
+	BlockResources    LogViewerBlock = "resources"
+	BlockUpgrades     LogViewerBlock = "upgrades"
 )
 
 // AllLogViewerBlocks contains all valid block identifiers in canonical default order.
@@ -55,6 +57,8 @@ var AllLogViewerBlocks = []string{
 	BlockLogs,
 	BlockAchievements,
 	BlockSession,
+	BlockResources,
+	BlockUpgrades,
 }
 
 // LogViewerConfig controls the layout and ordering of modular blocks in the live combat Log Viewer.
@@ -67,13 +71,23 @@ type LogViewerConfig struct {
 // DefaultLogViewerConfig returns the default block layout configuration.
 func DefaultLogViewerConfig() LogViewerConfig {
 	return LogViewerConfig{
-		Order: []string{BlockBars, BlockLocation, BlockLogs, BlockAchievements, BlockSession},
+		Order: []string{
+			BlockBars,
+			BlockLocation,
+			BlockLogs,
+			BlockAchievements,
+			BlockSession,
+			BlockResources,
+			BlockUpgrades,
+		},
 		Enabled: map[string]bool{
 			BlockBars:         true,
 			BlockLocation:     true,
 			BlockLogs:         true,
 			BlockAchievements: true,
 			BlockSession:      true,
+			BlockResources:    true,
+			BlockUpgrades:     true,
 		},
 		LayoutMode: "auto",
 	}

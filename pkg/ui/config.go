@@ -271,6 +271,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
 		player.BlockSession:      {"Current Session Overview", "⏱️"},
+		player.BlockResources:    {"Total Resources", "💰"},
+		player.BlockUpgrades:     {"Closest Upgrade", "⚡"},
 	}
 
 	leftPad := "  "
@@ -327,6 +329,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "⏱️ Session Overview",
+		player.BlockResources:    "💰 Total Resources",
+		player.BlockUpgrades:     "⚡ Closest Upgrade",
 	}
 
 	active := cfg.ActiveBlocks()
@@ -394,7 +398,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-5] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-7] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

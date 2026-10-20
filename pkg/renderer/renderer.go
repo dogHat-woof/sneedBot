@@ -70,45 +70,34 @@ func NewCustomRenderer(w io.Writer, sizeFn func() (int, int)) *TerminalRenderer 
 
 var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
-// isEmojiOrWideSymbol returns true if a rune is an emoji or pictographic symbol that
-// modern terminal emulators render across 2 character cells.
-func isEmojiOrWideSymbol(r rune) bool {
-	// Full emoji plane (1F300 - 1FAFF) including flags (1F1E6 - 1F1FF)
-	if (r >= 0x1F300 && r <= 0x1FAFF) || (r >= 0x1F1E6 && r <= 0x1F1FF) {
-		return true
-	}
-	// Common BMP emoji symbols in Miscellaneous Symbols, Dingbats, and Misc Technical
-	switch r {
-	case 0x23F0, 0x23F1, 0x23F2, 0x23F3, // ⏰ ⏱ ⏲ ⏳
-		0x231A, 0x231B,                 // ⌚ ⌛
-		0x2694,                         // ⚔
-		0x26CF,                         // ⛏
-		0x2699,                         // ⚙
-		0x26A1,                         // ⚡
-		0x2764,                         // ❤
-		0x2728,                         // ✨
-		0x2B50,                         // ⭐
-		0x26A0,                         // ⚠
-		0x2705,                         // ✅
-		0x274C,                         // ❌
-		0x2753, 0x2754, 0x2755,         // ❓ ❔ ❕
-		0x2757,                         // ❗
-		0x2615:                         // ☕
-		return true
-	}
-	return false
+// isCJK returns true if a rune is an East Asian CJK ideograph, Hangul, Kana, or Fullwidth character
+// that displays across two character cells in monospace terminal emulators.
+func isCJK(r rune) bool {
+	return (r >= 0x1100 && r <= 0x115F) || // Hangul Jamo
+		(r >= 0x2E80 && r <= 0xA4CF) || // CJK Radicals, Kangxi, Ideographs, Symbols, Hiragana, Katakana, Bopomofo, Yi
+		(r >= 0xAC00 && r <= 0xD7AF) || // Hangul Syllables
+		(r >= 0xF900 && r <= 0xFAFF) || // CJK Compatibility Ideographs
+		(r >= 0xFE30 && r <= 0xFE4F) || // CJK Compatibility Forms
+		(r >= 0xFF01 && r <= 0xFF60) || // Fullwidth Forms (ASCII and punctuation)
+		(r >= 0xFFE0 && r <= 0xFFE6) || // Fullwidth Symbols
+		(r >= 0x20000 && r <= 0x2FA1F)  // CJK Unified Ideographs Extension B-F
 }
 
-// RuneWidth calculates the visual width of a single rune in terminal cells,
-// properly classifying emojis and symbols as 2 cells.
+// RuneWidth calculates the visual width of a single rune in terminal cells.
+// CJK fullwidth/ideographic characters return 2, variation selectors return 0,
+// and emojis/symbols/ASCII return 1 cell to match standard monospace terminal geometry.
 func RuneWidth(r rune) int {
 	if r == 0xFE0F || r == 0xFE0E {
 		return 0
 	}
-	if isEmojiOrWideSymbol(r) {
+	if isCJK(r) {
 		return 2
 	}
-	return runewidth.RuneWidth(r)
+	rw := runewidth.RuneWidth(r)
+	if rw > 1 {
+		return 1
+	}
+	return rw
 }
 
 // VisibleLen calculates the true visual column width of a string in terminal cells,
@@ -120,12 +109,6 @@ func VisibleLen(s string) int {
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
 		if r == 0xFE0F || r == 0xFE0E {
-			continue
-		}
-		// If followed by VS-16 emoji presentation selector, it's always 2 cells
-		if i+1 < len(runes) && runes[i+1] == 0xFE0F {
-			w += 2
-			i++
 			continue
 		}
 		w += RuneWidth(r)
@@ -169,19 +152,10 @@ func TruncateVisible(s string, maxWidth int) string {
 		}
 
 		rw := RuneWidth(r)
-		hasVS16 := (i+1 < len(runes) && runes[i+1] == 0xFE0F)
-		if hasVS16 {
-			rw = 2
-		}
-
 		if curWidth+rw > maxWidth {
 			break
 		}
 		sb.WriteRune(r)
-		if hasVS16 {
-			sb.WriteRune(runes[i+1])
-			i++
-		}
 		curWidth += rw
 	}
 

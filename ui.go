@@ -762,15 +762,75 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
-	var status statusBanner
+	var (
+		status             statusBanner
+		selectedUpgradeIdx = 0
+	)
+
+	upgradeTypes := []player.UpgradeType{
+		player.UpgradeMaxHP,
+		player.UpgradeHit,
+		player.UpgradeHitChance,
+		player.UpgradeSpeed,
+		player.UpgradeCritChance,
+		player.UpgradeCritDamage,
+		player.UpgradeAutoHealer,
+		player.UpgradeLifesteal,
+		player.UpgradeDoubleHit,
+	}
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap)
+		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
+			return false
+		}
+
+		// Handle mouse click if any
+		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			summaryLineCount := 0
+			if snap.Name != "" {
+				summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
+				summaryLineCount = strings.Count(summaryBlock, "\n") + 1
+			}
+			topOverhead := 8 + summaryLineCount
+			if termHeight < 32 && termHeight > 0 {
+				topOverhead = 3 + summaryLineCount
+			}
+			firstUpgradeRow := topOverhead + 1
+			if row >= firstUpgradeRow && row < firstUpgradeRow+len(upgradeTypes) {
+				idx := row - firstUpgradeRow
+				selectedUpgradeIdx = idx
+				ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+				return false
+			}
+		}
+
+		// Arrow navigation
+		if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+			selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
+			return false
+		}
+		if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+			selectedUpgradeIdx = min(len(upgradeTypes)-1, selectedUpgradeIdx+1)
+			return false
+		}
+		// Right arrow to buy currently highlighted upgrade
+		if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+			ok, msg := nf.Player.BuyUpgrade(upgradeTypes[selectedUpgradeIdx])
+			if ok {
+				status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+			} else {
+				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+			}
 			return false
 		}
 
@@ -882,37 +942,19 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		var upgradeType player.UpgradeType
-		switch choice {
-		case "1":
-			upgradeType = player.UpgradeMaxHP
-		case "2":
-			upgradeType = player.UpgradeHit
-		case "3":
-			upgradeType = player.UpgradeHitChance
-		case "4":
-			upgradeType = player.UpgradeSpeed
-		case "5":
-			upgradeType = player.UpgradeCritChance
-		case "6":
-			upgradeType = player.UpgradeCritDamage
-		case "7":
-			upgradeType = player.UpgradeAutoHealer
-		case "8":
-			upgradeType = player.UpgradeLifesteal
-		case "9":
-			upgradeType = player.UpgradeDoubleHit
-		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose 1-9, [R] Roll, [Esc] Back, or menu key."))
+		if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '9' {
+			idx := int(choice[0] - '1')
+			selectedUpgradeIdx = idx
+			ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
+			if ok {
+				status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+			} else {
+				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+			}
 			return false
 		}
 
-		ok, msg := nf.Player.BuyUpgrade(upgradeType)
-		if ok {
-			status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-		} else {
-			status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-		}
+		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] to select, [→] or [1-9] to buy, [R] Roll, or [Esc] Back."))
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
 
@@ -1400,9 +1442,9 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		// Direct 1-5 selection/toggle
+		// Direct 1-7 selection/toggle
 		switch choice {
-		case "1", "2", "3", "4", "5":
+		case "1", "2", "3", "4", "5", "6", "7":
 			idx := int(choice[0] - '1')
 			if idx < len(cfg.Order) {
 				selectedBlockIdx = idx

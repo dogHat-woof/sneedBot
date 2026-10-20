@@ -997,8 +997,8 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 
 	// 1. Initial defaults
 	cfg := p.LogViewerConfig()
-	if len(cfg.Order) != 5 {
-		t.Fatalf("Expected 5 ordered blocks, got %d", len(cfg.Order))
+	if len(cfg.Order) != len(AllLogViewerBlocks) {
+		t.Fatalf("Expected %d ordered blocks, got %d", len(AllLogViewerBlocks), len(cfg.Order))
 	}
 	if cfg.LayoutMode != "auto" {
 		t.Errorf("Expected default layout mode auto, got %s", cfg.LayoutMode)
@@ -1051,8 +1051,8 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 		Enabled: map[string]bool{"bars": true},
 	}
 	corruptCfg.Normalize()
-	if len(corruptCfg.Order) != 5 {
-		t.Errorf("Normalize should restore missing blocks, got %d", len(corruptCfg.Order))
+	if len(corruptCfg.Order) != len(AllLogViewerBlocks) {
+		t.Errorf("Normalize should restore missing blocks, got %d, want %d", len(corruptCfg.Order), len(AllLogViewerBlocks))
 	}
 
 	// 6. Persistence across Save and Load

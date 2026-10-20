@@ -56,16 +56,28 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 	return strings.Join(parts, "  ")
 }
 
-// FormatUpgradesMenu returns a formatted string block of the upgrades menu
-func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot) string {
-	keys := []string{"1-9", "R", "Esc", "qa"}
-	labels := []string{"Buy Upgrade", "Roll Ticket", "Back", "Quit"}
+// FormatUpgradesMenu returns a formatted string block of the upgrades menu using
+// the modern framed box styling matching the log viewer and interactive arrow navigation.
+func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, optArgs ...int) string {
+	selectedIdx := 0
+	termHeight := 0
+	if len(optArgs) > 0 {
+		selectedIdx = optArgs[0]
+	}
+	if len(optArgs) > 1 {
+		termHeight = optArgs[1]
+	}
+
+	keys := []string{"↑/↓", "→ / 1-9", "R", "Esc", "qa"}
+	labels := []string{"Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
 
 	var sb LineBuilder
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if termHeight == 0 || termHeight >= 32 {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
@@ -74,9 +86,6 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
 		sb.WriteByte('\n')
 	}
-
-	// Upgrades Section Header
-	sb.WriteLine(t.formatRainbowHeader("Permanent Upgrades", termWidth))
 
 	items := []UpgradeDisplayItem{
 		{
@@ -153,15 +162,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		},
 	}
 
-	// Prepare rows and calculate padding for center alignment
-	type formattedRow struct {
-		left string
-		cost string
-	}
-	var rows []formattedRow
-	maxWidth := 0
-
-	// Dynamically compute the maximum stat column width so pipes always align
+	// Dynamically compute the maximum stat column width
 	maxStatLen := 10
 	for _, it := range items {
 		if l := renderer.VisibleLen(it.CurrentStat); l > maxStatLen {
@@ -169,29 +170,63 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		}
 	}
 
-	for _, it := range items {
+	boxWidth := min(termWidth, 76)
+	if boxWidth < 40 {
+		boxWidth = termWidth
+	}
+	innerWidth := boxWidth - 4
+
+	var upgradeRows []string
+	for i, it := range items {
+		cursor := "  "
+		if i == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
 		keyBadge := t.OpenBracket + t.ID.Sprint(it.Key) + t.CloseBracket
 		nameBadge := padRight(it.Name, 13)
 		lvlBadge := t.Hint.Sprintf("Lvl %2d/%d", it.Level, it.MaxLevel)
 		statBadge := t.TextBold.Sprint(padRight(it.CurrentStat, maxStatLen))
 		costBadge := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
 
-		leftSide := fmt.Sprintf("%s %s %s %s %s ", keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
-		rowWidth := renderer.VisibleLen(leftSide) + renderer.VisibleLen(costBadge)
-		if rowWidth > maxWidth {
-			maxWidth = rowWidth
+		canBuy := pSnap.Iron >= it.Cost.Iron &&
+			pSnap.Silver >= it.Cost.Silver &&
+			pSnap.Gold >= it.Cost.Gold &&
+			pSnap.Ticket >= it.Cost.Ticket
+
+		var buyBadge string
+		if it.Level >= it.MaxLevel {
+			buyBadge = t.Hint.Sprint("[ Maxed ]")
+		} else if canBuy {
+			if i == selectedIdx {
+				buyBadge = t.Highlight.Sprint("[ Buy → ]")
+			} else {
+				buyBadge = t.GreenBold.Sprint("[ Buy → ]")
+			}
+		} else {
+			buyBadge = t.Hint.Sprint("[ Buy → ]")
 		}
-		rows = append(rows, formattedRow{left: leftSide, cost: costBadge})
+
+		var row string
+		if innerWidth >= 68 {
+			leftSide := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
+			row = fmt.Sprintf("%s%s  %s", leftSide, costBadge, buyBadge)
+		} else if innerWidth >= 54 {
+			leftSide := fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, t.Pipe)
+			row = fmt.Sprintf("%s%s  %s", leftSide, costBadge, buyBadge)
+		} else {
+			leftSide := fmt.Sprintf("%s%s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), t.Pipe)
+			row = fmt.Sprintf("%s%s", leftSide, costBadge)
+		}
+		upgradeRows = append(upgradeRows, row)
 	}
 
-	leftPaddingLen := max(0, (termWidth-maxWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
-
-	for _, r := range rows {
-		sb.WriteLine(leftIndent + r.left + r.cost)
+	upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2)
+	for _, l := range upgradeCard {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
-	// Ticket Redemption Banner / Option
+	// Ticket Redemption Box
 	redeemedCount := pSnap.Meta.TicketsRedeemed
 	progressInCycle := int(redeemedCount % 5)
 
@@ -205,31 +240,21 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	ticketKeyBadge := t.OpenBracket + t.ID.Sprint("R") + t.CloseBracket
 	ticketCostBadge := t.TicketBold.Sprintf("1 🎟️ (%d)", pSnap.Ticket)
 
-	var ticketLine string
-	if termWidth >= 75 {
-		ticketLine = fmt.Sprintf("%s %s %s %s %s %s %s %s",
-			ticketKeyBadge,
-			t.TextBold.Sprint("Roll Ticket"),
-			t.Pipe,
-			ticketCostBadge,
-			t.Pipe,
-			t.AltText.Sprint("1-5 Upgrades (5 is rare)"),
-			t.Pipe,
-			bonusDesc,
-		)
-	} else {
-		ticketLine = fmt.Sprintf("%s %s %s %s %s %s",
-			ticketKeyBadge,
-			t.TextBold.Sprint("Roll Ticket"),
-			t.Pipe,
-			ticketCostBadge,
-			t.Pipe,
-			bonusDesc,
-		)
+	ticketLine1 := fmt.Sprintf("%s %s %s %s %s %s",
+		ticketKeyBadge,
+		t.TextBold.Sprint("Roll Ticket"),
+		t.Pipe,
+		ticketCostBadge,
+		t.Pipe,
+		bonusDesc,
+	)
+	ticketLine2 := t.AltText.Sprint("1-5 Upgrades (5 is rare)")
+
+	ticketCard := t.FrameBlock("🎟️ Lucky Ticket Redemption", []string{ticketLine1, ticketLine2}, boxWidth, 4)
+	for _, l := range ticketCard {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
-	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(ticketLine, termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
@@ -237,7 +262,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket, [↑/↓] select, [→] buy, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

@@ -19,12 +19,14 @@ func TestVisibleLen(t *testing.T) {
 		{"CJK wide characters", "四川简州猫", 10},
 		{"Mixed ASCII and CJK", "Hero 四川简州猫", 15},
 		{"CJK with ANSI colors", "\x1b[32m四川简州猫\x1b[0m", 10},
-		{"Standard emoji", "📊", 2},
-		{"Emoji with VS-16 presentation", "🗺️", 2},
-		{"Stopwatch emoji with VS-16", "⏱️", 2},
-		{"Combat dagger emoji with VS-16", "🗡️", 2},
-		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 11},
-		{"Full location line with emoji", "🗺️ Current Location", 19},
+		{"Standard emoji", "📊", 1},
+		{"Emoji with VS-16 presentation", "🗺️", 1},
+		{"Stopwatch emoji with VS-16", "⏱️", 1},
+		{"Combat dagger emoji with VS-16", "🗡️", 1},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 7},
+		{"Full location line with emoji", "🗺️ Current Location", 18},
+		{"Combat attack line", "[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)", 57},
+		{"Combat miss line", "[10:14:15] 👾 💨 Hero missed Bird", 31},
 	}
 
 	for _, tt := range tests {
@@ -141,6 +143,8 @@ func TestTruncateVisible(t *testing.T) {
 		{"Truncated ANSI colored", "\x1b[31mRed Alert!\x1b[0m", 3, 3},
 		{"CJK wide runes", "四川简州猫", 4, 4},
 		{"CJK wide runes odd limit", "四川简州猫", 5, 4},
+		{"Emoji within limit", "🗡️ Hero", 10, 6},
+		{"Emoji truncated", "🗡️ Hero sneeded Bird", 7, 7},
 	}
 
 	for _, tt := range tests {
