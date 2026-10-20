@@ -434,6 +434,35 @@ func TestFormatCost(t *testing.T) {
 	}
 }
 
+func TestFormatCostCompact(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Max level
+	maxCost := thm.FormatCostCompact(player.UpgradeCost{}, 99, 99)
+	if !strings.Contains(maxCost, "MAX") {
+		t.Errorf("Expected MAX for max level, got: %s", maxCost)
+	}
+
+	// Multi-resource cost without word labels
+	c := player.UpgradeCost{
+		Iron:   238,
+		Silver: 5,
+		Gold:   1,
+		Ticket: 2,
+	}
+	costStr := thm.FormatCostCompact(c, 10, 99)
+	clean := ansiPattern.ReplaceAllString(costStr, "")
+	if !strings.Contains(clean, "238") || !strings.Contains(clean, "5") ||
+		!strings.Contains(clean, "1") || !strings.Contains(clean, "2") {
+		t.Errorf("FormatCostCompact missing numbers: %s", clean)
+	}
+	// Verify word labels are omitted in compact mode
+	if strings.Contains(clean, "Iron") || strings.Contains(clean, "Silver") ||
+		strings.Contains(clean, "Gold") || strings.Contains(clean, "Ticket") {
+		t.Errorf("FormatCostCompact should not contain currency word labels: %s", clean)
+	}
+}
+
 func TestFormatPlayerSummaryBlock(t *testing.T) {
 	thm := NewTheme("pastel")
 
@@ -2979,6 +3008,85 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 	// Verify buy action button
 	if !strings.Contains(menuStr, "[ Buy → ]") {
 		t.Errorf("FormatUpgradesMenu missing [ Buy → ] button")
+	}
+}
+
+func TestFormatUpgradesMenuLongRequirementsNoCutoff(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("DoubleHitTester")
+	// Set upgrades matching the user's screenshot
+	for i := 0; i < 9; i++ {
+		p.BuyUpgrade(player.UpgradeDoubleHit) // Level 9 -> Level 10 next (cost 238 Iron, 5 Silver)
+	}
+	p.AddIron(500)
+	p.AddSilver(10)
+	snap := p.Snapshot()
+
+	// Test across challenging widths: 76, 80, 88, 105 (user screenshot width)
+	for _, w := range []int{76, 80, 88, 105} {
+		frame := thm.FormatUpgradesMenu("v1.0.0", w, "", snap, 8, 40)
+		lines := strings.Split(frame, "\n")
+
+		foundDoubleHitRow := false
+		for lineIdx, line := range lines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > w {
+				t.Errorf("[Width %d] Line %d exceeds width limit (%d > %d): %q", w, lineIdx, visLen, w, line)
+			}
+
+			clean := ansiPattern.ReplaceAllString(line, "")
+			if strings.Contains(clean, "Double Hit") {
+				foundDoubleHitRow = true
+				// Must not be truncated to "[ Bu" or "[ Buy"
+				if !strings.Contains(clean, "[ Buy → ]") {
+					t.Errorf("[Width %d] Double Hit row buy button was truncated: %q", w, clean)
+				}
+				// Must show silver cost
+				if !strings.Contains(clean, "5") {
+					t.Errorf("[Width %d] Double Hit row missing silver cost: %q", w, clean)
+				}
+			}
+		}
+
+		if !foundDoubleHitRow {
+			t.Errorf("[Width %d] Missing Double Hit row in frame:\n%s", w, frame)
+		}
+	}
+
+	// Test with endgame Tier 5 upgrade (Iron + Silver + Gold + Ticket)
+	pEnd := player.NewPlayer("EndgameTester")
+	for i := 0; i < 75; i++ {
+		pEnd.BuyUpgrade(player.UpgradeHit) // Level 75 next (Tier 5: 4 currencies)
+	}
+	pEnd.AddIron(50000)
+	pEnd.AddSilver(20000)
+	pEnd.AddGold(100)
+	pEnd.AddTicket(50)
+	snapEnd := pEnd.Snapshot()
+
+	for _, w := range []int{76, 80, 88, 105} {
+		frame := thm.FormatUpgradesMenu("v1.0.0", w, "", snapEnd, 1, 40)
+		lines := strings.Split(frame, "\n")
+
+		foundHitRow := false
+		for lineIdx, line := range lines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > w {
+				t.Errorf("[Tier 5 Width %d] Line %d exceeds width limit (%d > %d): %q", w, lineIdx, visLen, w, line)
+			}
+
+			clean := ansiPattern.ReplaceAllString(line, "")
+			if strings.Contains(clean, "Hit Damage") {
+				foundHitRow = true
+				if !strings.Contains(clean, "[ Buy → ]") {
+					t.Errorf("[Tier 5 Width %d] Hit Damage row buy button was truncated: %q", w, clean)
+				}
+			}
+		}
+
+		if !foundHitRow {
+			t.Errorf("[Tier 5 Width %d] Missing Hit Damage row in frame:\n%s", w, frame)
+		}
 	}
 }
 
