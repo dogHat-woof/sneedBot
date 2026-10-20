@@ -272,9 +272,114 @@ var TokyoNightPalette = Palette{
 	Brown:       []int{165, 120, 95},
 }
 
+var GruvboxPalette = Palette{
+	Blue:        []int{131, 165, 152}, // #83a598 (Bright Blue)
+	LightBlue:   []int{142, 192, 124}, // #8ec07c (Aqua)
+	DarkBlue:    []int{40, 40, 40},    // #282828 (Dark bg)
+	Green:       []int{184, 187, 38},  // #b8bb26 (Bright Green)
+	LightGreen:  []int{142, 192, 124}, // #8ec07c
+	Purple:      []int{211, 134, 155}, // #d3869b (Bright Purple)
+	LightPurple: []int{213, 196, 161}, // #d5c4a1 (Light beige)
+	Pink:        []int{211, 134, 155}, // #d3869b
+	LightPink:   []int{228, 168, 184},
+	Orange:      []int{254, 128, 25},  // #fe8019 (Bright Orange)
+	LightOrange: []int{250, 189, 47},  // #fabd2f
+	White:       []int{235, 219, 178}, // #ebdbb2 (Light text)
+	Grey:        []int{146, 131, 116}, // #928374 (Gray)
+	Red:         []int{251, 73, 52},   // #fb4934 (Bright Red)
+	LightRed:    []int{234, 105, 98},  // #ea6962
+	Lavender:    []int{189, 174, 147}, // #bdae93
+	Yellow:      []int{250, 189, 47},  // #fabd2f (Bright Yellow)
+	LightYellow: []int{250, 189, 47},
+	Gold:        []int{215, 153, 33},  // #d79921
+	Olive:       []int{152, 151, 26},  // #98971a
+	Brown:       []int{168, 153, 132}, // #a89984
+}
+
+var GothamPalette = Palette{
+	Blue:        []int{31, 122, 140},  // #1f7a8c (Oceanic Blue)
+	LightBlue:   []int{89, 156, 171},  // #599cab (Icy Blue)
+	DarkBlue:    []int{10, 15, 20},    // #0a0f14 (Gotham Dark Base)
+	Green:       []int{38, 169, 139},  // #26a98b (Gotham Green)
+	LightGreen:  []int{53, 181, 151},  // #35b597 (Aqua Green)
+	Purple:      []int{136, 140, 166}, // #888ca6 (Slate Purple)
+	LightPurple: []int{164, 168, 196}, // #a4a8c4 (Pale Lilac)
+	Pink:        []int{210, 105, 55},  // #d26937 (Copper Pink)
+	LightPink:   []int{237, 181, 75},
+	Orange:      []int{210, 105, 55},  // #d26937 (Copper Orange)
+	LightOrange: []int{223, 149, 71},  // #df9547
+	White:       []int{153, 209, 206}, // #99d1ce (Gotham Icy White)
+	Grey:        []int{78, 81, 102},   // #4e5166 (Gotham Slate)
+	Red:         []int{194, 49, 39},   // #c23127 (Gotham Red)
+	LightRed:    []int{210, 105, 55},
+	Lavender:    []int{123, 132, 156}, // #7b849c
+	Yellow:      []int{237, 181, 75},  // #edb54b (Gotham Yellow)
+	LightYellow: []int{244, 209, 135},
+	Gold:        []int{237, 181, 75},
+	Olive:       []int{42, 168, 137},  // #2aa889
+	Brown:       []int{104, 87, 66},   // #685742
+}
+
+var PandaPalette = Palette{
+	Blue:        []int{111, 193, 255}, // #6fc1ff (Panda Blue)
+	LightBlue:   []int{148, 212, 255}, // #94d4ff (Sky Blue)
+	DarkBlue:    []int{41, 42, 43},    // #292a2b (Panda Dark Base)
+	Green:       []int{25, 249, 216},  // #19f9d8 (Electric Mint Green)
+	LightGreen:  []int{102, 249, 226}, // #66f9e2 (Light Mint)
+	Purple:      []int{176, 132, 235}, // #b084eb (Panda Mauve)
+	LightPurple: []int{204, 163, 245}, // #cca3f5 (Light Lilac)
+	Pink:        []int{255, 117, 181}, // #ff75b5 (Panda Pink)
+	LightPink:   []int{255, 158, 200},
+	Orange:      []int{255, 184, 108}, // #ffb86c (Panda Peach)
+	LightOrange: []int{255, 203, 133},
+	White:       []int{230, 230, 230}, // #e6e6e6 (Panda White text)
+	Grey:        []int{138, 145, 153}, // #8a9199 (Panda Grey)
+	Red:         []int{255, 44, 109},  // #ff2c6d (Vivid Red)
+	LightRed:    []int{255, 102, 148},
+	Lavender:    []int{197, 163, 255}, // #c5a3ff
+	Yellow:      []int{255, 216, 102}, // #ffd866 (Panda Yellow)
+	LightYellow: []int{255, 229, 153},
+	Gold:        []int{255, 203, 133},
+	Olive:       []int{160, 232, 136}, // #a0e888
+	Brown:       []int{196, 152, 112}, // #c49870
+}
+
+var GrayscalePalette = Palette{
+	Blue:        []int{160, 160, 160},
+	LightBlue:   []int{220, 220, 220},
+	DarkBlue:    []int{40, 40, 40},
+	Green:       []int{190, 190, 190},
+	LightGreen:  []int{240, 240, 240},
+	Purple:      []int{145, 145, 145},
+	LightPurple: []int{210, 210, 210},
+	Pink:        []int{175, 175, 175},
+	LightPink:   []int{225, 225, 225},
+	Orange:      []int{185, 185, 185},
+	LightOrange: []int{230, 230, 230},
+	White:       []int{250, 250, 250},
+	Grey:        []int{120, 120, 120},
+	Red:         []int{135, 135, 135},
+	LightRed:    []int{170, 170, 170},
+	Lavender:    []int{180, 180, 180},
+	Yellow:      []int{205, 205, 205},
+	LightYellow: []int{245, 245, 245},
+	Gold:        []int{215, 215, 215},
+	Olive:       []int{150, 150, 150},
+	Brown:       []int{130, 130, 130},
+}
+
 // AvailableThemes returns the slice of all supported theme names in display order.
 func AvailableThemes() []string {
-	return []string{"pastel", "neon", "catppuccin", "tokyonight"}
+	return []string{
+		"pastel",
+		"neon",
+		"catppuccin",
+		"tokyonight",
+		"gruvbox",
+		"gotham",
+		"panda",
+		"grayscale",
+	}
 }
 
 // NextTheme returns the theme following current in cyclic order.
@@ -298,6 +403,14 @@ func NormalizeThemeName(name string) string {
 		return "catppuccin"
 	case "tokyonight", "tokyo":
 		return "tokyonight"
+	case "gruvbox", "gruv":
+		return "gruvbox"
+	case "gotham":
+		return "gotham"
+	case "panda", "pandasyntax":
+		return "panda"
+	case "grayscale", "monochrome", "mono", "grey", "gray":
+		return "grayscale"
 	default:
 		return "pastel"
 	}
@@ -312,6 +425,14 @@ func ThemeDisplayName(name string) string {
 		return "Catppuccin"
 	case "tokyonight":
 		return "Tokyo Night"
+	case "gruvbox":
+		return "Gruvbox"
+	case "gotham":
+		return "Gotham"
+	case "panda":
+		return "Panda"
+	case "grayscale":
+		return "Grayscale"
 	default:
 		return "Pastel"
 	}
@@ -326,6 +447,14 @@ func ThemeDescription(name string) string {
 		return "Soothing pastel-mocha palette for night owls"
 	case "tokyonight":
 		return "Dark cyberpunk neon nocturne inspired by Tokyo"
+	case "gruvbox":
+		return "Warm retro groove aesthetic with earthy autumn tones"
+	case "gotham":
+		return "Moody deep oceanic night palette with icy accents"
+	case "panda":
+		return "Sleek modern dark theme with vivid mint and candy hues"
+	case "grayscale":
+		return "Minimalist high-contrast monochrome terminal style"
 	default:
 		return "Soft, gentle candy tones with clean contrast"
 	}
@@ -358,6 +487,14 @@ func NewTheme(name string) *Theme {
 		palette = CatppuccinPalette
 	case "tokyonight":
 		palette = TokyoNightPalette
+	case "gruvbox":
+		palette = GruvboxPalette
+	case "gotham":
+		palette = GothamPalette
+	case "panda":
+		palette = PandaPalette
+	case "grayscale":
+		palette = GrayscalePalette
 	default:
 		themeName = "pastel" // Normalize default fallback
 		palette = PastelPalette
@@ -527,8 +664,8 @@ func (t *Theme) FormatRarity(r enemy.Rarity) string {
 
 // FormatThemeMenu returns a formatted string block for the theme switcher menu.
 func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	keys := []string{"1-4", "C", "L", "U", "Z", "S", "P", "H", "Esc"}
-	labels := []string{"Select", "Cycle", "Logs", "Upgrades", "Zones", "Stats", "Pets", "Help", "Back"}
+	keys := []string{"1-8", "C", "Esc", "qa"}
+	labels := []string{"Select", "Cycle", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -587,7 +724,6 @@ func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string,
 	for _, r := range rows {
 		sb.WriteLine(leftIndent + r.titleLine)
 		sb.WriteLine(leftIndent + r.descLine)
-		sb.WriteByte('\n')
 	}
 
 	// Live theme preview
@@ -608,7 +744,7 @@ func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string,
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [Esc] to return"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-8 to choose theme, [C] to cycle, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

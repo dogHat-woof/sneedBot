@@ -118,8 +118,8 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 }
 
 // FormatConfigThemeTab renders Tab 1 of the configuration menu (Themes with Config header and tabs).
-func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	keys := []string{"1-4", "C", "F", "Esc", "qa"}
+func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot, termHeight ...int) string {
+	keys := []string{"1-8", "C", "F", "Esc", "qa"}
 	labels := []string{"Select", "Cycle", "Filters", "Back", "Quit"}
 
 	var sb LineBuilder
@@ -179,10 +179,16 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	leftPaddingLen := max(0, (termWidth-maxWidth)/2)
 	leftIndent := strings.Repeat(" ", leftPaddingLen)
 
+	compact := false
+	if len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34 {
+		compact = true
+	}
+
 	for _, r := range rows {
 		sb.WriteLine(leftIndent + r.titleLine)
-		sb.WriteLine(leftIndent + r.descLine)
-		sb.WriteByte('\n')
+		if !compact {
+			sb.WriteLine(leftIndent + r.descLine)
+		}
 	}
 
 	// Live theme preview
@@ -203,7 +209,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-4 to choose theme, [C] to cycle, [F] for Filters, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-8 to choose theme, [C] to cycle, [F] for Filters, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -211,9 +217,9 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 }
 
 // FormatConfigMenu renders either Tab 1 (Themes) or Tab 2 (Log Filters) of the Configuration dashboard.
-func (t *Theme) FormatConfigMenu(version string, termWidth int, activeTab int, statusMsg string, activeTheme string, filters player.LogFilterConfig, pSnap player.Snapshot) string {
+func (t *Theme) FormatConfigMenu(version string, termWidth int, activeTab int, statusMsg string, activeTheme string, filters player.LogFilterConfig, pSnap player.Snapshot, termHeight ...int) string {
 	if activeTab == 2 {
 		return t.FormatLogFiltersMenu(version, termWidth, statusMsg, filters, pSnap)
 	}
-	return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap)
+	return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap, termHeight...)
 }

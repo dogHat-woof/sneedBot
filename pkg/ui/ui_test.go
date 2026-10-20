@@ -57,10 +57,10 @@ func TestNewTheme(t *testing.T) {
 
 func TestAvailableThemesAndCycling(t *testing.T) {
 	themes := AvailableThemes()
-	if len(themes) != 4 {
-		t.Fatalf("Expected 4 themes, got %d", len(themes))
+	if len(themes) != 8 {
+		t.Fatalf("Expected 8 themes, got %d", len(themes))
 	}
-	expectedThemes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
+	expectedThemes := []string{"pastel", "neon", "catppuccin", "tokyonight", "gruvbox", "gotham", "panda", "grayscale"}
 	for i, exp := range expectedThemes {
 		if themes[i] != exp {
 			t.Errorf("AvailableThemes[%d] = %q, expected %q", i, themes[i], exp)
@@ -77,8 +77,20 @@ func TestAvailableThemesAndCycling(t *testing.T) {
 	if NextTheme("catppuccin") != "tokyonight" {
 		t.Errorf("NextTheme(catppuccin) expected tokyonight, got %s", NextTheme("catppuccin"))
 	}
-	if NextTheme("tokyonight") != "pastel" {
-		t.Errorf("NextTheme(tokyonight) expected pastel, got %s", NextTheme("tokyonight"))
+	if NextTheme("tokyonight") != "gruvbox" {
+		t.Errorf("NextTheme(tokyonight) expected gruvbox, got %s", NextTheme("tokyonight"))
+	}
+	if NextTheme("gruvbox") != "gotham" {
+		t.Errorf("NextTheme(gruvbox) expected gotham, got %s", NextTheme("gruvbox"))
+	}
+	if NextTheme("gotham") != "panda" {
+		t.Errorf("NextTheme(gotham) expected panda, got %s", NextTheme("gotham"))
+	}
+	if NextTheme("panda") != "grayscale" {
+		t.Errorf("NextTheme(panda) expected grayscale, got %s", NextTheme("panda"))
+	}
+	if NextTheme("grayscale") != "pastel" {
+		t.Errorf("NextTheme(grayscale) expected pastel, got %s", NextTheme("grayscale"))
 	}
 	if NextTheme("unknown") != "neon" {
 		t.Errorf("NextTheme(unknown) expected neon, got %s", NextTheme("unknown"))
@@ -976,7 +988,10 @@ func TestFormatThemeMenu(t *testing.T) {
 	if !strings.Contains(frame, "Color Themes") {
 		t.Errorf("FormatThemeMenu missing header")
 	}
-	if !strings.Contains(frame, "Pastel") || !strings.Contains(frame, "Neon") || !strings.Contains(frame, "Catppuccin") || !strings.Contains(frame, "Tokyo Night") {
+	if !strings.Contains(frame, "Pastel") || !strings.Contains(frame, "Neon") ||
+		!strings.Contains(frame, "Catppuccin") || !strings.Contains(frame, "Tokyo Night") ||
+		!strings.Contains(frame, "Gruvbox") || !strings.Contains(frame, "Gotham") ||
+		!strings.Contains(frame, "Panda") || !strings.Contains(frame, "Grayscale") {
 		t.Errorf("FormatThemeMenu missing theme options")
 	}
 	if !strings.Contains(frame, "ACTIVE") {
@@ -1969,7 +1984,9 @@ func TestFormatConfigMenu(t *testing.T) {
 	if !strings.Contains(tab1, "Sample Preview") {
 		t.Errorf("ConfigMenu Tab 1 missing live theme preview")
 	}
-	if !strings.Contains(tab1, "Tokyo Night") || !strings.Contains(tab1, "Catppuccin") {
+	if !strings.Contains(tab1, "Tokyo Night") || !strings.Contains(tab1, "Catppuccin") ||
+		!strings.Contains(tab1, "Gruvbox") || !strings.Contains(tab1, "Gotham") ||
+		!strings.Contains(tab1, "Panda") || !strings.Contains(tab1, "Grayscale") {
 		t.Errorf("ConfigMenu Tab 1 missing theme list options")
 	}
 
@@ -2026,6 +2043,68 @@ func TestStatsMenuIsolatedNavigation(t *testing.T) {
 	attributes, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 0, "", snap)
 	if !strings.Contains(attributes, "Back") || !strings.Contains(attributes, "Tabs") {
 		t.Errorf("FormatPlayerAttributesMenu missing 'Back' or 'Tabs' in footer controls: %s", attributes)
+	}
+}
+
+func TestExtendedThemesPalette(t *testing.T) {
+	newThemes := []struct {
+		id          string
+		displayName string
+		aliases     []string
+	}{
+		{"gruvbox", "Gruvbox", []string{"gruv", "Gruvbox"}},
+		{"gotham", "Gotham", []string{"Gotham"}},
+		{"panda", "Panda", []string{"pandasyntax", "Panda"}},
+		{"grayscale", "Grayscale", []string{"monochrome", "mono", "grey", "gray", "Grayscale"}},
+	}
+
+	for _, th := range newThemes {
+		// Test constructor
+		instance := NewTheme(th.id)
+		if instance.Name != th.id {
+			t.Errorf("NewTheme(%q).Name = %q, want %q", th.id, instance.Name, th.id)
+		}
+
+		// Test display name
+		if disp := ThemeDisplayName(th.id); disp != th.displayName {
+			t.Errorf("ThemeDisplayName(%q) = %q, want %q", th.id, disp, th.displayName)
+		}
+
+		// Test description
+		if desc := ThemeDescription(th.id); desc == "" {
+			t.Errorf("ThemeDescription(%q) must not be empty", th.id)
+		}
+
+		// Test swatch
+		if swatch := ThemeSwatch(th.id); swatch == "" {
+			t.Errorf("ThemeSwatch(%q) must not be empty", th.id)
+		}
+
+		// Test normalization aliases
+		for _, alias := range th.aliases {
+			if norm := NormalizeThemeName(alias); norm != th.id {
+				t.Errorf("NormalizeThemeName(%q) = %q, want %q", alias, norm, th.id)
+			}
+		}
+	}
+
+	// Test height-aware compact mode in FormatConfigThemeTab
+	snap := player.Snapshot{}
+	thm := NewTheme("pastel")
+
+	// Standard height (40): includes descriptions
+	tallFrame := thm.FormatConfigThemeTab("v1.0.0", 80, "", "gruvbox", snap, 40)
+	if !strings.Contains(tallFrame, "Warm retro groove") {
+		t.Errorf("Tall frame missing theme description")
+	}
+
+	// Compact height (24): omits descriptions to fit small screens
+	compactFrame := thm.FormatConfigThemeTab("v1.0.0", 80, "", "gruvbox", snap, 24)
+	if strings.Contains(compactFrame, "Warm retro groove") {
+		t.Errorf("Compact frame should omit descriptions to fit smaller heights")
+	}
+	if !strings.Contains(compactFrame, "Gruvbox") || !strings.Contains(compactFrame, "Gotham") {
+		t.Errorf("Compact frame missing theme names")
 	}
 }
 

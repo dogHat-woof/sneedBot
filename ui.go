@@ -1153,7 +1153,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			filters = snap.LogFilters()
 		}
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap)
+		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap, termHeight)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1205,7 +1205,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			// Direct 1-4 selection
+			// Direct 1-8 selection
 			var targetTheme string
 			switch choice {
 			case "1":
@@ -1216,8 +1216,16 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				targetTheme = "catppuccin"
 			case "4":
 				targetTheme = "tokyonight"
+			case "5":
+				targetTheme = "gruvbox"
+			case "6":
+				targetTheme = "gotham"
+			case "7":
+				targetTheme = "panda"
+			case "8":
+				targetTheme = "grayscale"
 			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-4, [C]ycle, [F] Filters, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-8, [C]ycle, [F] Filters, or [Esc] Back to Logs."))
 				return false
 			}
 
