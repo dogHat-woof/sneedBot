@@ -2538,7 +2538,7 @@ func TestFrameBlock(t *testing.T) {
 			lines: []string{
 				"02m 36s  •  Slain: 2  •  Falls: 1",
 				"Loot: ⛏️9  🪙0  👑0  🎟️0",
-				"XP: +11 • Pet: trusty_mouse",
+				"XP: +11 • Pet: Trusty Mouse",
 			},
 			width:  38,
 			height: 5,
@@ -2692,6 +2692,32 @@ func TestRenderSessionBlock(t *testing.T) {
 	}
 	if !strings.Contains(lines[2], "+250") {
 		t.Errorf("Line 2 missing XP Gained: %s", lines[2])
+	}
+	if !strings.Contains(lines[2], "Pet: Trusty Mouse") {
+		t.Errorf("Line 2 missing Pet Name 'Trusty Mouse': %s", lines[2])
+	}
+	if strings.Contains(lines[2], "trusty_mouse") {
+		t.Errorf("Line 2 should not contain pet ID 'trusty_mouse': %s", lines[2])
+	}
+
+	// Test with explicit pet snapshot attached
+	snapWithPet := snap
+	snapWithPet.Pet = &pet.Snapshot{
+		ID:   "treasure_rat_pup",
+		Name: "Treasure Rat Pup",
+	}
+	linesPet := thm.RenderSessionBlock(40, snapWithPet, sess)
+	if !strings.Contains(linesPet[2], "Pet: Treasure Rat Pup") {
+		t.Errorf("Line 2 missing Pet Name 'Treasure Rat Pup': %s", linesPet[2])
+	}
+
+	// Test with no equipped pet
+	snapNoPet := snap
+	snapNoPet.EquippedPet = ""
+	snapNoPet.Pet = nil
+	linesNoPet := thm.RenderSessionBlock(40, snapNoPet, sess)
+	if strings.Contains(linesNoPet[2], "Pet:") {
+		t.Errorf("Line 2 should not show Pet when unequipped: %s", linesNoPet[2])
 	}
 }
 

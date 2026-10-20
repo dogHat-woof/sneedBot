@@ -340,15 +340,36 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 		t.TicketBold.Sprintf("🎟️%d", sess.TicketsGained),
 	)
 
+	petName := ""
+	if pSnap.Pet != nil && pSnap.Pet.Name != "" {
+		petName = pSnap.Pet.Name
+	} else if pSnap.EquippedPet != "" {
+		words := strings.Split(pSnap.EquippedPet, "_")
+		for i, w := range words {
+			if len(w) > 0 {
+				words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
+			}
+		}
+		petName = strings.Join(words, " ")
+	}
+
+	xpFull := fmt.Sprintf("XP Gained: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+	xpShort := fmt.Sprintf("XP: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+
 	var xpStr string
 	if innerWidth < 38 {
-		xpStr = fmt.Sprintf("XP: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+		xpStr = xpShort
 	} else {
-		xpStr = fmt.Sprintf("XP Gained: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
+		xpStr = xpFull
 	}
+
 	petStatus := ""
-	if pSnap.EquippedPet != "" {
-		petStatus = fmt.Sprintf(" • Pet: %s", t.PetBold.Sprint(pSnap.EquippedPet))
+	if petName != "" {
+		petStatus = fmt.Sprintf(" • Pet: %s", t.PetBold.Sprint(petName))
+	}
+
+	if renderer.VisibleLen(xpStr+petStatus) > innerWidth && renderer.VisibleLen(xpShort+petStatus) <= innerWidth {
+		xpStr = xpShort
 	}
 	line3 := xpStr + petStatus
 
