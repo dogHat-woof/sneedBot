@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/fatih/color"
+
 	"sneeder/pkg/combat"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/sorcery"
 )
 
 // FormatCombatEvent formats a combat event into a themed visual string
@@ -140,11 +143,117 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			if ce.ResourceData.Ticket > 0 {
 				parts = append(parts, t.TicketBold.Sprintf("🎟️ %d Ticket", ce.ResourceData.Ticket))
 			}
+			if ce.ResourceData.Gems.Earth > 0 {
+				parts = append(parts, t.GreenBold.Sprintf("🪨 %d Earth Gem", ce.ResourceData.Gems.Earth))
+			}
+			if ce.ResourceData.Gems.Fire > 0 {
+				parts = append(parts, t.RedBold.Sprintf("🔥 %d Fire Gem", ce.ResourceData.Gems.Fire))
+			}
+			if ce.ResourceData.Gems.Water > 0 {
+				parts = append(parts, t.LightBlueBold.Sprintf("💧 %d Water Gem", ce.ResourceData.Gems.Water))
+			}
+			if ce.ResourceData.Gems.Wind > 0 {
+				parts = append(parts, t.YellowBold.Sprintf("🌪️ %d Wind Gem", ce.ResourceData.Gems.Wind))
+			}
 			if len(parts) > 0 {
 				return fmt.Sprintf("%s %s", t.GoldBold.Sprint("💰 Loot:"), strings.Join(parts, "  "))
 			}
 		}
 		return t.GoldBold.Sprintf("💰 %s", ce.Message)
+
+	case combat.EventSorcery:
+		if ce.SorceryData != nil {
+			sd := ce.SorceryData
+			var spellColor *color.Color
+			switch sd.School {
+			case sorcery.Earth:
+				spellColor = t.GreenBold
+			case sorcery.Fire:
+				spellColor = t.RedBold
+			case sorcery.Water:
+				spellColor = t.LightBlueBold
+			case sorcery.Wind:
+				spellColor = t.YellowBold
+			default:
+				spellColor = t.LavenderBold
+			}
+
+			casterStr := t.SneedBold.Sprint(sd.CasterName)
+			if sd.IsEnemy {
+				casterStr = t.MonsterBold.Sprint(sd.CasterName)
+			}
+			spellStr := spellColor.Sprint(sd.SpellName)
+
+			if sd.Damage > 0 {
+				targetStr := t.MonsterBold.Sprint(sd.TargetName)
+				if sd.IsEnemy {
+					targetStr = t.SneedBold.Sprint(sd.TargetName)
+				}
+				hpLeft := max(0, sd.TargetHP)
+				return fmt.Sprintf("%s %s%s %s %s%s %s %s %s",
+					sd.Icon, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
+					spellStr, t.MinHitBold.Sprintf("%d magic dmg", sd.Damage),
+					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
+			} else if sd.Heal > 0 {
+				return fmt.Sprintf("%s %s%s%s cast %s! Restored %s %s",
+					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+					spellStr, t.HealBold.Sprintf("+%d HP", sd.Heal),
+					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP", max(0, sd.TargetHP))))
+			} else if sd.IsHoT {
+				return fmt.Sprintf("%s %s%s%s cast %s! %s",
+					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+					spellStr, spellColor.Sprint("Regenerating health over time!"))
+			} else if sd.IsDoT {
+				targetStr := t.MonsterBold.Sprint(sd.TargetName)
+				if sd.IsEnemy {
+					targetStr = t.SneedBold.Sprint(sd.TargetName)
+				}
+				return fmt.Sprintf("%s %s%s %s %s%s cast %s! %s",
+					sd.Icon, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
+					spellStr, spellColor.Sprint("Inflicted damage over time!"))
+			} else if sd.BuffDesc != "" {
+				return fmt.Sprintf("%s %s%s%s cast %s! %s",
+					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+					spellStr, spellColor.Sprint(sd.BuffDesc))
+			}
+		}
+		return ce.Message
+
+	case combat.EventStatusTick:
+		if ce.SorceryData != nil {
+			sd := ce.SorceryData
+			var spellColor *color.Color
+			switch sd.School {
+			case sorcery.Earth:
+				spellColor = t.GreenBold
+			case sorcery.Fire:
+				spellColor = t.RedBold
+			case sorcery.Water:
+				spellColor = t.LightBlueBold
+			case sorcery.Wind:
+				spellColor = t.YellowBold
+			default:
+				spellColor = t.LavenderBold
+			}
+			if sd.IsHoT && sd.Heal > 0 {
+				return fmt.Sprintf("%s %s%s%s %s %s",
+					sd.Icon, t.OpenBracket, t.SneedBold.Sprint(sd.CasterName), t.CloseBracket,
+					t.HealBold.Sprintf("+%d HP", sd.Heal), t.Hint.Sprintf("(%s)", sd.SpellName))
+			}
+			if sd.IsDoT && sd.Damage > 0 {
+				targetStr := t.MonsterBold.Sprint(sd.TargetName)
+				if sd.IsEnemy {
+					targetStr = t.SneedBold.Sprint(sd.TargetName)
+				}
+				hpLeft := max(0, sd.TargetHP)
+				return fmt.Sprintf("%s %s%s%s %s %s %s",
+					sd.Icon, t.OpenBracket, targetStr, t.CloseBracket,
+					spellColor.Sprintf("%d %s dmg", sd.Damage, sd.School),
+					t.Hint.Sprintf("(%s)", sd.SpellName),
+					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
+			}
+		}
+		return ce.Message
 
 	case combat.EventDefeat:
 		return t.Error.Sprintf("💀 DEFEAT: %s", ce.Message)

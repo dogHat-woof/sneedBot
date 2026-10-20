@@ -5,6 +5,8 @@ package zone
 import (
 	"fmt"
 	"strings"
+
+	"sneeder/pkg/sorcery"
 )
 
 // ID represents a unique identifier for a game world region.
@@ -266,4 +268,31 @@ func GetZoneInfo(id ID) (ZoneInfo, bool) {
 		}
 	}
 	return ZoneInfo{}, false
+}
+
+// PrimaryGemSchool returns the elemental sorcery school favored by this zone's ambient energies.
+// Enemies defeated in this region have a significantly higher chance of yielding gems of this school.
+func (z ID) PrimaryGemSchool() sorcery.Element {
+	switch z {
+	case ProsperingGrounds:
+		return sorcery.Earth
+	case Grasslands:
+		return sorcery.Wind
+	case Forest:
+		return sorcery.Earth
+	case Dungeon:
+		return sorcery.Water
+	case Arena:
+		return sorcery.Fire
+	case CosmosCanyon:
+		return sorcery.Wind
+	case PolarDesert:
+		return sorcery.Water
+	case CoralJungle:
+		return sorcery.Water
+	case SusurrousCave:
+		return sorcery.Fire
+	default:
+		return sorcery.Earth
+	}
 }

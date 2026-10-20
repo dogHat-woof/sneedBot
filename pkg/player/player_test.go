@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"sneeder/pkg/pet"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
 
@@ -1278,22 +1279,87 @@ func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
 		t.Errorf("Expected 6/6 (100.0%%) at 100%% Bestiary, got %d/%d (%.2f%%)", unlocked100, total100, petPct100)
 	}
 
-	// 3. Total Game Completion equal weighting across 4 activities
+	// 3. Total Game Completion equal weighting across 5 activities
 	// 0% on all
-	if tot := snap.TotalGameCompletionPct(0, 0, 0, 0); tot != 0.0 {
+	if tot := snap.TotalGameCompletionPct(0, 0, 0, 0, 0); tot != 0.0 {
 		t.Errorf("Expected 0.0%% total game completion, got %f", tot)
 	}
 	// 100% on all
-	if tot := snap.TotalGameCompletionPct(100, 100, 100, 100); tot != 100.0 {
+	if tot := snap.TotalGameCompletionPct(100, 100, 100, 100, 100); tot != 100.0 {
 		t.Errorf("Expected 100.0%% total game completion, got %f", tot)
 	}
 	// 50% on all
-	if tot := snap.TotalGameCompletionPct(50, 50, 50, 50); tot != 50.0 {
+	if tot := snap.TotalGameCompletionPct(50, 50, 50, 50, 50); tot != 50.0 {
 		t.Errorf("Expected 50.0%% total game completion, got %f", tot)
 	}
-	// Mixed: 100% Bestiary, 50% Pets, 0% Achievements, 50% Upgrades -> (100 + 50 + 0 + 50) / 4 = 50.0%
-	if tot := snap.TotalGameCompletionPct(100, 50, 0, 50); tot != 50.0 {
+	// Mixed: 100% Bestiary, 50% Pets, 50% Sorcery, 0% Achievements, 50% Upgrades -> (100 + 50 + 50 + 0 + 50) / 5 = 50.0%
+	if tot := snap.TotalGameCompletionPct(100, 50, 50, 0, 50); tot != 50.0 {
 		t.Errorf("Expected 50.0%% total game completion, got %f", tot)
+	}
+}
+
+func TestSorceryProgressionAndCompletion(t *testing.T) {
+	p := NewPlayer("MageSneed")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+
+	// Initially no spells unlocked
+	snap := p.Snapshot()
+	allSpells := sc.All()
+	totLvl, maxLvl, pct := snap.SorceryCompletion(allSpells)
+	if totLvl != 0 || maxLvl != 8*99 || pct != 0.0 {
+		t.Errorf("Expected 0/%d (0.0%%), got %d/%d (%.2f%%)", 8*99, totLvl, maxLvl, pct)
+	}
+
+	// Try to equip locked spell
+	ok, _ := p.EquipSorcery("earth_verdant_growth")
+	if ok {
+		t.Errorf("Should not be able to equip locked spell")
+	}
+
+	// Add Earth gems
+	p.AddGemsByElement(sorcery.Earth, 200)
+	if p.Snapshot().Resources.Gems.Earth != 200 {
+		t.Errorf("Expected 200 earth gems, got %d", p.Snapshot().Resources.Gems.Earth)
+	}
+
+	// Unlock Verdant Growth (cost is 25)
+	ok, msg := p.UnlockSorcery("earth_verdant_growth")
+	if !ok {
+		t.Fatalf("Failed to unlock earth_verdant_growth: %s", msg)
+	}
+	if p.EquippedSorceryID() != "earth_verdant_growth" {
+		t.Errorf("Expected auto-equip of earth_verdant_growth, got %s", p.EquippedSorceryID())
+	}
+	if p.Snapshot().Resources.Gems.Earth != 175 {
+		t.Errorf("Expected 175 earth gems left, got %d", p.Snapshot().Resources.Gems.Earth)
+	}
+
+	// Upgrade Verdant Growth (cost at lv 1 is 5)
+	ok, msg = p.UpgradeSorcery("earth_verdant_growth")
+	if !ok {
+		t.Fatalf("Failed to upgrade earth_verdant_growth: %s", msg)
+	}
+	prog := p.GetSorceryProgress("earth_verdant_growth")
+	if prog.Level != 2 {
+		t.Errorf("Expected level 2, got %d", prog.Level)
+	}
+
+	// Check completion
+	snap = p.Snapshot()
+	totLvl, maxLvl, pct = snap.SorceryCompletion(allSpells)
+	if totLvl != 2 {
+		t.Errorf("Expected 2 total spell levels, got %d", totLvl)
+	}
+	expectedPct := float64(2) / float64(8*99) * 100.0
+	if math.Abs(pct-expectedPct) > 0.001 {
+		t.Errorf("Expected %.4f%% completion, got %.4f%%", expectedPct, pct)
+	}
+
+	// Unequip
+	ok, _ = p.UnequipSorcery()
+	if !ok || p.EquippedSorceryID() != "" {
+		t.Errorf("Failed to unequip sorcery")
 	}
 }
 

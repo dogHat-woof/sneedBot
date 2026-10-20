@@ -9,8 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fatih/color"
+
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sorcery"
 )
 
 func formatDurationSeconds(d time.Duration) string {
@@ -100,9 +103,37 @@ func (t *Theme) FormatCostCompact(cost player.UpgradeCost, currentLvl int, maxLv
 	return strings.Join(parts, "  ")
 }
 
+// formatUpgradesTabBar renders the 2-tab navigation bar for Upgrades and Sorcery.
+func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int) string {
+	var parts []string
+	tabs := []struct {
+		num  int
+		name string
+	}{
+		{1, "Permanent Upgrades"},
+		{2, "Sorcery Spellbook"},
+	}
+
+	for _, tab := range tabs {
+		isActive := (tab.num - 1) == activeTab
+		var label string
+		if isActive {
+			label = fmt.Sprintf("[%d] %s (Active)", tab.num, tab.name)
+			parts = append(parts, t.GoldBold.Sprint(label))
+		} else {
+			label = fmt.Sprintf("[%d] %s", tab.num, tab.name)
+			parts = append(parts, t.Hint.Sprint(label))
+		}
+	}
+
+	return t.formatTextCenter(strings.Join(parts, "    "), termWidth)
+}
+
 var (
-	upgradeMenuKeys   = []string{"↑/↓", "→ / 1-9", "R", "Esc", "qa"}
-	upgradeMenuLabels = []string{"Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
+	upgradeMenuKeys   = []string{"Tab", "↑/↓", "→ / 1-9", "R", "Esc", "qa"}
+	upgradeMenuLabels = []string{"Tabs", "Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
+	sorceryMenuKeys   = []string{"Tab", "↑/↓", "Enter / →", "U", "Esc", "qa"}
+	sorceryMenuLabels = []string{"Tabs", "Select", "Equip / Unlock", "Upgrade Spell", "Back to Logs", "Quit"}
 )
 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu using
@@ -126,6 +157,10 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		sb.WriteByte('\n')
 	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+
+	// Tab Bar
+	sb.WriteLine(t.formatUpgradesTabBar(0, termWidth))
 	sb.WriteByte('\n')
 
 	boxWidth := min(termWidth, 88)
@@ -378,7 +413,179 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket, [↑/↓] select, [→] buy, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket, [↑/↓] select, [→] buy, [Tab] switch tabs, or [Esc] Back to Logs"), termWidth))
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// FormatSorceryMenu returns a formatted string block of the Sorcery spellbook menu,
+// displaying elemental gem pouch, active focus, spell progression, and upgrade costs.
+func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, allSpells []*sorcery.Spell, selectedIdx int, termHeight int) string {
+	var sb LineBuilder
+	sb.Grow(4096)
+
+	// Header
+	if termHeight == 0 || termHeight >= 32 {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+
+	// Tab Bar
+	sb.WriteLine(t.formatUpgradesTabBar(1, termWidth))
+	sb.WriteByte('\n')
+
+	boxWidth := min(termWidth, 88)
+	if termWidth >= 80 {
+		boxWidth = min(termWidth-4, 88)
+	}
+	if boxWidth < 40 {
+		boxWidth = termWidth
+	}
+	innerWidth := boxWidth - 4
+
+	// 1. Gem Pouch & Active Focus Card
+	var gemLine, focusLine string
+	gems := pSnap.Resources.Gems
+	gemLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+		t.GreenBold.Sprintf("🪨 %d Earth", gems.Earth),
+		t.RedBold.Sprintf("🔥 %d Fire", gems.Fire),
+		t.LightBlueBold.Sprintf("💧 %d Water", gems.Water),
+		t.YellowBold.Sprintf("🌪️ %d Wind", gems.Wind),
+	)
+	if innerWidth < 68 {
+		gemLine = fmt.Sprintf("%s  %s  %s  %s",
+			t.GreenBold.Sprintf("🪨%d", gems.Earth),
+			t.RedBold.Sprintf("🔥%d", gems.Fire),
+			t.LightBlueBold.Sprintf("💧%d", gems.Water),
+			t.YellowBold.Sprintf("🌪️%d", gems.Wind),
+		)
+	}
+
+	if pSnap.EquippedSorcery != "" && pSnap.Sorcery != nil {
+		focusLine = fmt.Sprintf("Active Focus: %s %s (%s)",
+			pSnap.Sorcery.Icon,
+			t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
+			t.TextBold.Sprint(pSnap.Sorcery.EffectDesc),
+		)
+	} else {
+		focusLine = t.Hint.Sprint("Active Focus: None (Select an unlocked spell and press [Enter] to equip)")
+	}
+
+	pouchCard := t.FrameBlock("💎 Elemental Gem Pouch & Focus", []string{gemLine, focusLine}, boxWidth, 4, t.GoldBold)
+	for _, l := range pouchCard {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
+	sb.WriteByte('\n')
+
+	// 2. Spell Rows
+	var spellRows []string
+	for i, sp := range allSpells {
+		cursor := "  "
+		if i == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
+		prog := pSnap.GetSorceryProgress(sp.ID)
+		isEquipped := pSnap.EquippedSorcery == sp.ID
+
+		keyBadge := t.OpenBracket + t.ID.Sprint(fmt.Sprintf("%d", i+1)) + t.CloseBracket
+		nameBadge := padRight(fmt.Sprintf("%s %s", sp.Icon, sp.Name), 18)
+
+		var schoolColor *color.Color
+		switch sp.School {
+		case sorcery.Earth:
+			schoolColor = t.GreenBold
+		case sorcery.Fire:
+			schoolColor = t.RedBold
+		case sorcery.Water:
+			schoolColor = t.LightBlueBold
+		case sorcery.Wind:
+			schoolColor = t.YellowBold
+		default:
+			schoolColor = t.LavenderBold
+		}
+		schoolBadge := schoolColor.Sprint(padRight(string(sp.School.String()), 6))
+
+		var statusBadge string
+		var actionBadge string
+		var costBadge string
+
+		if !prog.Unlocked {
+			statusBadge = t.Hint.Sprint("[ LOCKED ]")
+			costBadge = schoolColor.Sprintf("%d %s Gems", sp.UnlockCost, sp.School.String())
+			if gems.Get(sp.School) >= sp.UnlockCost {
+				actionBadge = t.GreenBold.Sprint("[ Enter: Unlock ]")
+			} else {
+				actionBadge = t.Hint.Sprint("[ Enter: Unlock ]")
+			}
+		} else {
+			if isEquipped {
+				statusBadge = t.Highlight.Sprint("[ EQUIPPED ]")
+			} else {
+				statusBadge = t.Success.Sprintf("[ Lvl %2d/99 ]", prog.Level)
+			}
+
+			if prog.Level >= sorcery.MaxSpellLevel {
+				costBadge = t.Success.Sprint("★ MAX")
+			} else {
+				upCost := sp.UpgradeCost(prog.Level)
+				costBadge = schoolColor.Sprintf("Next: %d %s", upCost, sp.School.String())
+				if gems.Get(sp.School) >= upCost {
+					actionBadge = t.GreenBold.Sprint("[ U: Upgrade ]")
+				} else {
+					actionBadge = t.Hint.Sprint("[ U: Upgrade ]")
+				}
+			}
+
+			if isEquipped {
+				actionBadge += " " + t.AltTextBold.Sprint("[ Enter: Unequip ]")
+			} else {
+				actionBadge += " " + t.GoldBold.Sprint("[ Enter: Equip ]")
+			}
+		}
+
+		snapItem := sp.Snapshot(prog)
+		effectDesc := snapItem.EffectDesc
+
+		// Line 1: Cursor + Key + Name + School + Status + Cost + Action
+		line1Left := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), schoolBadge, statusBadge, t.Pipe)
+		line1 := line1Left + costBadge
+		used1 := renderer.VisibleLen(line1)
+		actLen := renderer.VisibleLen(actionBadge)
+		if used1+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used1 - actLen)
+			line1 = line1 + spaces + actionBadge
+		}
+
+		// Line 2: Indented effect description
+		line2 := fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))
+		if renderer.VisibleLen(line2) > innerWidth {
+			line2 = renderer.TruncateVisible(line2, innerWidth)
+		}
+
+		spellRows = append(spellRows, line1, line2)
+		if i < len(allSpells)-1 {
+			spellRows = append(spellRows, "")
+		}
+	}
+
+	spellCard := t.FrameBlock("📜 Elemental Spellbook", spellRows, boxWidth, len(spellRows)+2, t.LavenderBold)
+	for _, l := range spellCard {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(sorceryMenuKeys, sorceryMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-8] or [↑/↓] to select spell, [Enter] Equip/Unlock, [U] Upgrade, [Tab] switch tabs, or [Esc] Back"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

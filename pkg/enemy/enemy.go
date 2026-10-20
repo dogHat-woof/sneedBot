@@ -34,6 +34,15 @@ type BaseStats struct {
 	DoubleHit  float64       `json:"double_hit,omitempty"`
 	Interval   time.Duration `json:"interval"`
 	Weight     int           `json:"weight,omitempty"`
+
+	// Elemental spellcasting capability (Strictly damage/DoT, enemies never heal)
+	SpellName     string        `json:"spell_name,omitempty"`
+	SpellSchool   string        `json:"spell_school,omitempty"`
+	SpellInterval time.Duration `json:"spell_interval,omitempty"`
+	SpellHit      int64         `json:"spell_hit,omitempty"`
+	SpellDoT      int64         `json:"spell_dot,omitempty"`
+	SpellTicks    int           `json:"spell_ticks,omitempty"`
+	IsBoss        bool          `json:"is_boss,omitempty"`
 }
 
 // Enemy is the immutable cached template (never mutated during combat)
@@ -78,23 +87,30 @@ func (ei *Instance) ModifyHP(delta int64) int64 {
 
 // Snapshot converts active Instance state into a flat read-only struct for combat processing
 type Snapshot struct {
-	ID         string
-	Name       string
-	CurrentHP  int64
-	MaxHP      int64
-	Hit        int64
-	Chance     float64
-	CritChance float64
-	CritDamage float64
-	Lifesteal  float64
-	DoubleHit  float64
-	Interval   time.Duration
-	XP         float64
-	Iron       int64
-	Silver     int64
-	Gold       int64
-	Ticket     int64
-	Weight     int
+	ID            string
+	Name          string
+	CurrentHP     int64
+	MaxHP         int64
+	Hit           int64
+	Chance        float64
+	CritChance    float64
+	CritDamage    float64
+	Lifesteal     float64
+	DoubleHit     float64
+	Interval      time.Duration
+	XP            float64
+	Iron          int64
+	Silver        int64
+	Gold          int64
+	Ticket        int64
+	Weight        int
+	SpellName     string
+	SpellSchool   string
+	SpellInterval time.Duration
+	SpellHit      int64
+	SpellDoT      int64
+	SpellTicks    int
+	IsBoss        bool
 }
 
 // Snapshot returns an immutable point-in-time copy of the enemy instance state.
@@ -102,23 +118,30 @@ func (ei *Instance) Snapshot() Snapshot {
 	ei.mu.RLock()
 	defer ei.mu.RUnlock()
 	return Snapshot{
-		ID:         ei.ID,
-		Name:       ei.Name,
-		CurrentHP:  ei.CurrentHP,
-		MaxHP:      ei.MaxHP,
-		Hit:        ei.Hit,
-		Chance:     ei.Chance,
-		CritChance: ei.CritChance,
-		CritDamage: ei.CritDamage,
-		Lifesteal:  ei.Lifesteal,
-		DoubleHit:  ei.DoubleHit,
-		Interval:   ei.Interval,
-		XP:         ei.XP,
-		Iron:       ei.Iron,
-		Silver:     ei.Silver,
-		Gold:       ei.Gold,
-		Ticket:     ei.Ticket,
-		Weight:     ei.Weight,
+		ID:            ei.ID,
+		Name:          ei.Name,
+		CurrentHP:     ei.CurrentHP,
+		MaxHP:         ei.MaxHP,
+		Hit:           ei.Hit,
+		Chance:        ei.Chance,
+		CritChance:    ei.CritChance,
+		CritDamage:    ei.CritDamage,
+		Lifesteal:     ei.Lifesteal,
+		DoubleHit:     ei.DoubleHit,
+		Interval:      ei.Interval,
+		XP:            ei.XP,
+		Iron:          ei.Iron,
+		Silver:        ei.Silver,
+		Gold:          ei.Gold,
+		Ticket:        ei.Ticket,
+		Weight:        ei.Weight,
+		SpellName:     ei.SpellName,
+		SpellSchool:   ei.SpellSchool,
+		SpellInterval: ei.SpellInterval,
+		SpellHit:      ei.SpellHit,
+		SpellDoT:      ei.SpellDoT,
+		SpellTicks:    ei.SpellTicks,
+		IsBoss:        ei.IsBoss,
 	}
 }
 
@@ -163,6 +186,22 @@ func (e *Enemy) IsTreasureRat() bool {
 	return e.Rarity() == RarityMythic || strings.HasPrefix(e.ID, "treasure_rat") || e.Name == "Treasure Rat"
 }
 
+// HasSpell returns true if the enemy template has configured damage/DoT spell abilities.
+func (e *Enemy) HasSpell() bool {
+	if e == nil {
+		return false
+	}
+	return e.SpellName != "" && (e.SpellHit > 0 || e.SpellDoT > 0)
+}
+
+// IsBossEnemy returns true if the enemy is classified as an apex zone boss.
+func (e *Enemy) IsBossEnemy() bool {
+	if e == nil {
+		return false
+	}
+	return e.IsBoss
+}
+
 // Rarity returns the rarity classification for the enemy snapshot.
 func (s Snapshot) Rarity() Rarity {
 	return RarityFromWeight(s.Weight)
@@ -171,4 +210,14 @@ func (s Snapshot) Rarity() Rarity {
 // IsTreasureRat returns true if the enemy snapshot represents a rare mythic treasure rat.
 func (s Snapshot) IsTreasureRat() bool {
 	return s.Rarity() == RarityMythic || strings.HasPrefix(s.ID, "treasure_rat") || s.Name == "Treasure Rat"
+}
+
+// HasSpell returns true if the enemy snapshot has configured damage/DoT spell abilities.
+func (s Snapshot) HasSpell() bool {
+	return s.SpellName != "" && (s.SpellHit > 0 || s.SpellDoT > 0)
+}
+
+// IsBossEnemy returns true if the enemy snapshot is classified as an apex zone boss.
+func (s Snapshot) IsBossEnemy() bool {
+	return s.IsBoss
 }

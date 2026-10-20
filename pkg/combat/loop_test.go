@@ -9,6 +9,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
 
@@ -1015,6 +1016,175 @@ func TestResourceMasteryDropMultipliers(t *testing.T) {
 	}
 	if goldGained <= 100 {
 		t.Errorf("Expected Gold gained > 100 with Gold Mastery, got %d", goldGained)
+	}
+}
+
+func TestCombatPlayerSorcerySpellcast(t *testing.T) {
+	p := player.NewPlayer("Archmage")
+	// Configure test spell
+	testSpell := &sorcery.Spell{
+		ID:          "test_fire_dart",
+		Name:        "Fire Dart",
+		School:      sorcery.Fire,
+		Icon:        "🔥",
+		Interval:    50 * time.Millisecond,
+		DamageBase:  15,
+		DoTBase:     5,
+		DoTTicks:    2,
+	}
+	sc := sorcery.NewCache([]*sorcery.Spell{testSpell})
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Fire, 100)
+	p.UnlockSorcery("test_fire_dart")
+
+	enemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "target_dummy",
+			Name:  "Target Dummy",
+			Zones: []zone.ID{zone.Grasslands},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:    50,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(p, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var sawSorceryCast bool
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Fire Dart" {
+			sawSorceryCast = true
+		}
+		if evt.Type == EventVictory {
+			break
+		}
+	}
+
+	if !sawSorceryCast {
+		t.Errorf("Expected to observe Fire Dart sorcery cast event")
+	}
+}
+
+func TestCombatEnemySpellcastNoHealing(t *testing.T) {
+	p := player.NewPlayer("SturdyHero")
+	enemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "boss_sorcerer",
+			Name:  "Boss Sorcerer",
+			Zones: []zone.ID{zone.Dungeon},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:         100,
+			Hit:           0,
+			Chance:        0.0,
+			Interval:      1 * time.Second,
+			SpellName:     "Shadow Blast",
+			SpellSchool:   "fire",
+			SpellInterval: 40 * time.Millisecond,
+			SpellHit:      12,
+			SpellDoT:      4,
+			SpellTicks:    2,
+			IsBoss:        true,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	initialPlayerHP := p.Snapshot().HP
+	initialEnemyHP := inst.HP()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(p, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var sawEnemySpell bool
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.IsEnemy {
+			sawEnemySpell = true
+			if evt.SorceryData.Damage <= 0 {
+				t.Errorf("Expected enemy spell to deal positive damage")
+			}
+			if evt.SorceryData.Heal > 0 {
+				t.Errorf("ENEMIES MUST NEVER HEAL! Saw heal: %d", evt.SorceryData.Heal)
+			}
+			// Verify enemy HP never exceeded initial HP
+			if inst.HP() > initialEnemyHP {
+				t.Errorf("Enemy HP exceeded initial HP (healing detected!): %d > %d", inst.HP(), initialEnemyHP)
+			}
+		}
+	}
+
+	if !sawEnemySpell {
+		t.Errorf("Expected to observe enemy spellcast event")
+	}
+	if p.Snapshot().HP >= initialPlayerHP {
+		t.Errorf("Expected player HP to be reduced by enemy spell, got %d vs %d", p.Snapshot().HP, initialPlayerHP)
+	}
+}
+
+func TestCombatGemDropsAndRatBonus(t *testing.T) {
+	p := player.NewPlayer("RatHunter")
+	saveData := p.SaveData()
+	saveData.Stats.Interval = 5 * time.Millisecond
+	saveData.Stats.Hit = 100
+	saveData.Stats.Chance = 1.0
+	fastPlayer := player.NewPlayerFromSave(saveData)
+
+	// 1. Treasure rat in Earth zone (Prospering Grounds)
+	ratTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "treasure_rat_prospering_grounds",
+			Name:  "Treasure Rat",
+			Zones: []zone.ID{zone.ProsperingGrounds},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:    1,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+			Weight:   2,
+		},
+	}
+	ratInst := ratTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(fastPlayer, ratInst, events)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var resEvt *CombatEvent
+	for evt := range events {
+		if evt.Type == EventResource {
+			resEvt = &evt
+			break
+		}
+	}
+
+	if resEvt == nil || resEvt.ResourceData == nil {
+		t.Fatalf("Expected Resource event with loot")
+	}
+
+	gemsGained := fastPlayer.Snapshot().Resources.Gems
+	if gemsGained.Total() < 15 {
+		t.Errorf("Expected Treasure Rat to drop at least 15 gems, got %d", gemsGained.Total())
+	}
+	if gemsGained.Earth <= 0 {
+		t.Errorf("Expected Treasure Rat in Prospering Grounds to drop Earth gems, got %d", gemsGained.Earth)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 	"sneeder/resources"
 )
@@ -422,16 +423,29 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 	}
 	unlockedPets, totalPets, petPct := pSnap.PetCompletionCount(allPets, bestiaryPct)
 
-	// 3. Calculate Achievements completion
+	// 3. Calculate Sorcery completion
+	var sorceryCache *sorcery.Cache
+	if sc, err := sorcery.LoadFromFS(resources.Seeds, "seeds/sorcery.json"); err == nil {
+		sorceryCache = sc
+	} else {
+		sorceryCache = sorcery.NewCache(sorcery.DefaultSpells())
+	}
+	var allSpells []*sorcery.Spell
+	if sorceryCache != nil {
+		allSpells = sorceryCache.All()
+	}
+	sorceryLevels, maxSorceryLevels, sorceryPct := pSnap.SorceryCompletion(allSpells)
+
+	// 4. Calculate Achievements completion
 	totalRanks, maxTotalRanks, achPct := pSnap.AchievementCompletion()
 
-	// 4. Calculate Upgrades completion (each level 1..99 weighted equally)
+	// 5. Calculate Upgrades completion (each level 1..99 weighted equally)
 	totalUpgrades := pSnap.Upgrades.TotalPurchased()
 	maxUpgrades := pSnap.Upgrades.MaxPurchasable()
 	upgradePct := pSnap.Upgrades.CompletionPct()
 
-	// 5. Total Game % Completion across all 4 game activities (equally weighted)
-	totalGamePct := pSnap.TotalGameCompletionPct(bestiaryPct, petPct, achPct, upgradePct)
+	// 6. Total Game % Completion across all 5 game activities (equally weighted: Bestiary, Pets, Sorcery, Achievements, Upgrades)
+	totalGamePct := pSnap.TotalGameCompletionPct(bestiaryPct, petPct, sorceryPct, achPct, upgradePct)
 
 	reqXP := player.RequiredXP(pSnap.Level)
 	xpNeeded := reqXP - pSnap.XP
@@ -480,6 +494,7 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Records", "Total Game Completion", fmt.Sprintf("%.1f%%", totalGamePct)},
 		PlayerStatRow{"Records", "Bestiary Discovery Rate", fmt.Sprintf("%d / %d Unique Foes (%.1f%%)", discoveredUnique, totalUnique, bestiaryPct)},
 		PlayerStatRow{"Records", "Pet Discovery Rate", fmt.Sprintf("%d / %d Pets (%.1f%%)", unlockedPets, totalPets, petPct)},
+		PlayerStatRow{"Records", "Sorcery Completion Rate", fmt.Sprintf("%d / %d Spell Levels (%.1f%%)", sorceryLevels, maxSorceryLevels, sorceryPct)},
 		PlayerStatRow{"Records", "Achievement Completion Rate", fmt.Sprintf("%d / %d Total Ranks (%.1f%%)", totalRanks, maxTotalRanks, achPct)},
 		PlayerStatRow{"Records", "Upgrade Completion Rate", fmt.Sprintf("%d / %d Upgrades (%.1f%%)", totalUpgrades, maxUpgrades, upgradePct)},
 	)
@@ -494,6 +509,8 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Economy", "Total Gold Spent", fmt.Sprintf("%d 👑", pSnap.Meta.GoldSpent)},
 		PlayerStatRow{"Economy", "Total Tickets Gained", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketGained)},
 		PlayerStatRow{"Economy", "Total Tickets Spent", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketSpent)},
+		PlayerStatRow{"Economy", "Total Gems Gained", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %d🌪️)", pSnap.Meta.GemsGained.Total(), pSnap.Meta.GemsGained.Earth, pSnap.Meta.GemsGained.Fire, pSnap.Meta.GemsGained.Water, pSnap.Meta.GemsGained.Wind)},
+		PlayerStatRow{"Economy", "Total Gems Spent", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %d🌪️)", pSnap.Meta.GemsSpent.Total(), pSnap.Meta.GemsSpent.Earth, pSnap.Meta.GemsSpent.Fire, pSnap.Meta.GemsSpent.Water, pSnap.Meta.GemsSpent.Wind)},
 	)
 
 	return rows

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"sneeder/pkg/player"
+	"sneeder/pkg/sorcery"
 )
 
 func TestSaveAndLoad(t *testing.T) {
@@ -273,6 +274,54 @@ func TestCustomSaltMismatch(t *testing.T) {
 
 	if _, err := mgr2.LoadFromFile(1); err == nil {
 		t.Errorf("Expected mgr2 LoadFromFile to fail due to salt mismatch, got nil")
+	}
+}
+
+func TestSaveAndLoadSorceryState(t *testing.T) {
+	tempDir := t.TempDir()
+	mgr := NewManager(tempDir)
+
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p := player.NewPlayer("ArchmageSaveTester")
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Earth, 150)
+	p.AddGemsByElement(sorcery.Fire, 80)
+	p.AddGemsByElement(sorcery.Water, 40)
+	p.AddGemsByElement(sorcery.Wind, 95)
+
+	ok, msg := p.UnlockSorcery("earth_verdant_growth")
+	if !ok {
+		t.Fatalf("UnlockSorcery failed: %s", msg)
+	}
+
+	if err := mgr.SaveAtomic(1, p); err != nil {
+		t.Fatalf("SaveAtomic failed: %v", err)
+	}
+
+	loadedPlayer, err := mgr.LoadFromFile(1)
+	if err != nil {
+		t.Fatalf("LoadFromFile failed: %v", err)
+	}
+
+	snap := loadedPlayer.Snapshot()
+	if snap.Resources.Gems.Earth != 125 { // 150 - 25 unlock cost
+		t.Errorf("Expected 125 Earth gems, got %d", snap.Resources.Gems.Earth)
+	}
+	if snap.Resources.Gems.Fire != 80 {
+		t.Errorf("Expected 80 Fire gems, got %d", snap.Resources.Gems.Fire)
+	}
+	if snap.Resources.Gems.Water != 40 {
+		t.Errorf("Expected 40 Water gems, got %d", snap.Resources.Gems.Water)
+	}
+	if snap.Resources.Gems.Wind != 95 {
+		t.Errorf("Expected 95 Wind gems, got %d", snap.Resources.Gems.Wind)
+	}
+	if snap.EquippedSorcery != "earth_verdant_growth" {
+		t.Errorf("Expected equipped sorcery earth_verdant_growth, got %s", snap.EquippedSorcery)
+	}
+	prog := snap.GetSorceryProgress("earth_verdant_growth")
+	if !prog.Unlocked || prog.Level != 1 {
+		t.Errorf("Expected unlocked Lv 1 earth_verdant_growth, got Unlocked=%v Level=%d", prog.Unlocked, prog.Level)
 	}
 }
 

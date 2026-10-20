@@ -96,28 +96,28 @@ func TestGetByZone(t *testing.T) {
 	}
 
 	prosperingEnemies := cache.GetByZone(zone.ProsperingGrounds)
-	if len(prosperingEnemies) != 6 {
-		t.Errorf("Expected 6 enemies in Prospering Grounds, got %d", len(prosperingEnemies))
+	if len(prosperingEnemies) != 7 {
+		t.Errorf("Expected 7 enemies in Prospering Grounds (including boss), got %d", len(prosperingEnemies))
 	}
 
 	cosmosEnemies := cache.GetByZone(zone.CosmosCanyon)
-	if len(cosmosEnemies) != 6 {
-		t.Errorf("Expected 6 enemies in Cosmos Canyon, got %d", len(cosmosEnemies))
+	if len(cosmosEnemies) != 7 {
+		t.Errorf("Expected 7 enemies in Cosmos Canyon (including boss), got %d", len(cosmosEnemies))
 	}
 
 	polarEnemies := cache.GetByZone(zone.PolarDesert)
-	if len(polarEnemies) != 6 {
-		t.Errorf("Expected 6 enemies in Polar Desert, got %d", len(polarEnemies))
+	if len(polarEnemies) != 7 {
+		t.Errorf("Expected 7 enemies in Polar Desert (including boss), got %d", len(polarEnemies))
 	}
 
 	coralEnemies := cache.GetByZone(zone.CoralJungle)
-	if len(coralEnemies) != 6 {
-		t.Errorf("Expected 6 enemies in Coral Jungle, got %d", len(coralEnemies))
+	if len(coralEnemies) != 7 {
+		t.Errorf("Expected 7 enemies in Coral Jungle (including boss), got %d", len(coralEnemies))
 	}
 
 	caveEnemies := cache.GetByZone(zone.SusurrousCave)
-	if len(caveEnemies) != 4 {
-		t.Errorf("Expected 4 enemies in Susurrous Cave, got %d", len(caveEnemies))
+	if len(caveEnemies) != 5 {
+		t.Errorf("Expected 5 enemies in Susurrous Cave (including boss), got %d", len(caveEnemies))
 	}
 
 	// Verify multi-zone membership: goblin_scout should be in both Grasslands and Forest

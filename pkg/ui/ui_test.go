@@ -15,6 +15,7 @@ import (
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 	"sneeder/resources"
 )
@@ -552,16 +553,18 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	if !strings.Contains(frame24Page0, "??? (Undiscovered)") {
 		t.Errorf("Expected undiscovered enemies on Page 0")
 	}
-	if totalPages24 != 2 {
-		t.Errorf("Expected 2 pages for 8 enemies at 5/page, got %d", totalPages24)
+	if totalPages24 != 3 {
+		t.Errorf("Expected 3 pages for 12 enemies at 5/page, got %d", totalPages24)
 	}
 
 	frame24Page1, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
 	if !strings.Contains(frame24Page1, "Goblin Scout") {
 		t.Errorf("Expected discovered Goblin Scout on Page 1")
 	}
-	if !strings.Contains(frame24Page1, "Meadow Slime") {
-		t.Errorf("Expected discovered Meadow Slime on Page 1")
+
+	frame24Page2, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 2, "", snap, eCache)
+	if !strings.Contains(frame24Page2, "Meadow Slime") {
+		t.Errorf("Expected discovered Meadow Slime on Page 2")
 	}
 
 	if !strings.Contains(frame24Page0, "[N/P]") {
@@ -3013,6 +3016,13 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 	if !strings.Contains(menuStr, "[ Buy → ]") {
 		t.Errorf("FormatUpgradesMenu missing [ Buy → ] button")
 	}
+	// Verify footer controls show Tabs [Tab] instead of [Tab [1-2]]
+	if !strings.Contains(menuStr, "Tabs [Tab]") {
+		t.Errorf("FormatUpgradesMenu expected 'Tabs [Tab]', got:\n%s", menuStr)
+	}
+	if strings.Contains(menuStr, "Tab [1-2]") {
+		t.Errorf("FormatUpgradesMenu should not contain 'Tab [1-2]'")
+	}
 }
 
 func TestFormatUpgradesMenuLongRequirementsNoCutoff(t *testing.T) {
@@ -3354,14 +3364,17 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		t.Errorf("Total Tickets Redeemed should be removed from Economy")
 	}
 
-	if !strings.Contains(rowMap["Total Game Completion"], "4.2%") {
-		t.Errorf("Expected Total Game Completion ~4.2%% initially, got: %s", rowMap["Total Game Completion"])
+	if !strings.Contains(rowMap["Total Game Completion"], "3.3%") {
+		t.Errorf("Expected Total Game Completion ~3.3%% initially, got: %s", rowMap["Total Game Completion"])
 	}
-	if !strings.Contains(rowMap["Bestiary Discovery Rate"], "0 / 42 Unique Foes (0.0%)") {
-		t.Errorf("Expected Bestiary Discovery Rate 0 / 42 (0.0%%), got: %s", rowMap["Bestiary Discovery Rate"])
+	if !strings.Contains(rowMap["Bestiary Discovery Rate"], "0 / 51 Unique Foes (0.0%)") {
+		t.Errorf("Expected Bestiary Discovery Rate 0 / 51 (0.0%%), got: %s", rowMap["Bestiary Discovery Rate"])
 	}
 	if !strings.Contains(rowMap["Pet Discovery Rate"], "1 / 6 Pets (16.7%)") {
 		t.Errorf("Expected Pet Discovery Rate 1 / 6 (16.7%%), got: %s", rowMap["Pet Discovery Rate"])
+	}
+	if !strings.Contains(rowMap["Sorcery Completion Rate"], "0 / 792 Spell Levels (0.0%)") {
+		t.Errorf("Expected Sorcery Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Sorcery Completion Rate"])
 	}
 	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 792 Total Ranks (0.0%)") {
 		t.Errorf("Expected Achievement Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
@@ -3416,11 +3429,11 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		}
 	}
 
-	// Defeat 9 unique enemies (9 / 42 = 21.4% Bestiary)
+	// Defeat 11 unique enemies (11 / 51 = 21.6% Bestiary)
 	// At >20% Bestiary, Friendly Bat also unlocks! (2 / 6 Pets = 33.3%)
 	uniqueEnemies := []string{
-		"goblin_scout", "forest_spider", "wolf_stalker", "skeleton_warrior",
-		"cave_bat", "stone_golem", "dungeon_zombie", "bandit_raider", "swamp_crawler",
+		"goblin_scout", "forest_bandit", "sprout_treant", "skeleton_warrior",
+		"cave_bat", "stone_golem", "dire_wolf", "arena_gladiator", "bird", "snake", "fox",
 	}
 	for _, id := range uniqueEnemies {
 		p.RecordEnemyDefeat(id)
@@ -3429,13 +3442,13 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rowsEnemies := BuildPlayerStats(snapEnemies, eCache, petCache)
 	for _, r := range rowsEnemies {
 		if r.Label == "Bestiary Discovery Rate" {
-			if !strings.Contains(r.Value, "9 / 42 Unique Foes (21.4%)") {
-				t.Errorf("Expected 9 / 42 Unique Foes (21.4%%), got: %s", r.Value)
+			if !strings.Contains(r.Value, "11 / 51 Unique Foes (21.6%)") {
+				t.Errorf("Expected 11 / 51 Unique Foes (21.6%%), got: %s", r.Value)
 			}
 		}
 		if r.Label == "Pet Discovery Rate" {
 			if !strings.Contains(r.Value, "2 / 6 Pets (33.3%)") {
-				t.Errorf("Expected 2 / 6 Pets (33.3%%) unlocked at 21.4%% bestiary, got: %s", r.Value)
+				t.Errorf("Expected 2 / 6 Pets (33.3%%) unlocked at 21.6%% bestiary, got: %s", r.Value)
 			}
 		}
 	}
@@ -3475,6 +3488,103 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		if w > 50 {
 			t.Errorf("Line %d on 50-col terminal exceeds 50 cols (%d): %s", i, w, line)
 		}
+	}
+}
+
+func TestFormatUpgradesTabBar(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	bar0 := thm.formatUpgradesTabBar(0, 80)
+	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") {
+		t.Errorf("TabBar tab 0 mismatch: %s", bar0)
+	}
+
+	bar1 := thm.formatUpgradesTabBar(1, 80)
+	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") {
+		t.Errorf("TabBar tab 1 mismatch: %s", bar1)
+	}
+}
+
+func TestFormatSorceryMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Archmage")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+	allSpells := sc.All()
+
+	// 1. Initial locked state
+	p.AddGemsByElement(sorcery.Earth, 50)
+	snap := p.Snapshot()
+
+	frame := thm.FormatSorceryMenu("v1.0.0", 80, "", snap, allSpells, 0, 35)
+
+	if !strings.Contains(frame, "Elemental Gem Pouch & Focus") {
+		t.Errorf("Expected Gem Pouch card in frame")
+	}
+	if !strings.Contains(frame, "50 Earth") {
+		t.Errorf("Expected 50 Earth gems displayed")
+	}
+	if !strings.Contains(frame, "Verdant Growth") {
+		t.Errorf("Expected Verdant Growth in spellbook")
+	}
+	if !strings.Contains(frame, "Flame Dart") {
+		t.Errorf("Expected Flame Dart in spellbook")
+	}
+	if !strings.Contains(frame, "Tidal Surge") {
+		t.Errorf("Expected Tidal Surge in spellbook")
+	}
+	if !strings.Contains(frame, "Zephyr Flurry") {
+		t.Errorf("Expected Zephyr Flurry in spellbook")
+	}
+	if !strings.Contains(frame, "Tabs [Tab]") {
+		t.Errorf("Expected 'Tabs [Tab]' in sorcery menu footer, got:\n%s", frame)
+	}
+	if strings.Contains(frame, "Tab [1-2]") {
+		t.Errorf("Sorcery menu should not contain 'Tab [1-2]'")
+	}
+
+	// 2. Unlock & Equip Verdant Growth
+	ok, msg := p.UnlockSorcery("earth_verdant_growth")
+	if !ok {
+		t.Fatalf("UnlockSorcery failed: %s", msg)
+	}
+	snapUnlocked := p.Snapshot()
+	frameUnlocked := thm.FormatSorceryMenu("v1.0.0", 80, "", snapUnlocked, allSpells, 0, 35)
+
+	if !strings.Contains(frameUnlocked, "[ EQUIPPED ]") {
+		t.Errorf("Expected [ EQUIPPED ] badge for unlocked Verdant Growth: %s", frameUnlocked)
+	}
+	if !strings.Contains(frameUnlocked, "Active Focus: 🌿 Verdant Growth") {
+		t.Errorf("Expected active focus in header: %s", frameUnlocked)
+	}
+
+	// 3. Width check on 80-col and 65-col terminals
+	for _, w := range []int{80, 65} {
+		f := thm.FormatSorceryMenu("v1.0.0", w, "", snapUnlocked, allSpells, 0, 35)
+		for i, l := range strings.Split(f, "\n") {
+			vis := renderer.VisibleLen(l)
+			if vis > w {
+				t.Errorf("Line %d width %d exceeds %d on %d-col terminal:\n%s", i, vis, w, w, l)
+			}
+		}
+	}
+}
+
+func TestRenderResourcesBlockWithGems(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("GemMiner")
+	p.AddGemsByElement(sorcery.Earth, 12)
+	p.AddGemsByElement(sorcery.Fire, 5)
+	p.AddGemsByElement(sorcery.Water, 3)
+	p.AddGemsByElement(sorcery.Wind, 8)
+	snap := p.Snapshot()
+
+	lines := thm.RenderResourcesBlock(40, snap)
+	if len(lines) < 3 {
+		t.Fatalf("Expected 3 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") {
+		t.Errorf("Expected gem counts in line 3, got: %s", lines[2])
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
 
@@ -26,6 +27,8 @@ const (
 	EventZoneLevelUp
 	EventPetLevelUp
 	EventResource
+	EventSorcery
+	EventStatusTick
 )
 
 // ResourceContext holds the breakdown of XP and currencies awarded from a victory.
@@ -35,6 +38,23 @@ type ResourceContext struct {
 	Silver int64
 	Gold   int64
 	Ticket int64
+	Gems   player.Gems
+}
+
+// SorceryContext holds details regarding elemental spellcasting and status effect ticks.
+type SorceryContext struct {
+	CasterName string
+	TargetName string
+	SpellName  string
+	School     sorcery.Element
+	Icon       string
+	Damage     int64
+	Heal       int64
+	TargetHP   int64
+	IsEnemy    bool
+	IsDoT      bool
+	IsHoT      bool
+	BuffDesc   string
 }
 
 // CombatEvent encapsulates the outcome and context of an action round or combat conclusion.
@@ -43,6 +63,7 @@ type CombatEvent struct {
 	Message      string
 	HitData      *HitContext
 	ResourceData *ResourceContext
+	SorceryData  *SorceryContext
 }
 
 // Session coordinates a 1-on-1 battle between a Player and an Enemy instance.
@@ -98,6 +119,49 @@ func (s *Session) RunBackground(ctx context.Context) {
 			defer petTicker.Stop()
 		}
 
+		var sorceryTicker *time.Ticker
+		var sorceryTickerChan <-chan time.Time
+		var curSorceryInterval time.Duration
+		var curSorceryID string
+		if pSnap.Sorcery != nil && pSnap.Sorcery.Interval > 0 {
+			curSorceryInterval = pSnap.Sorcery.Interval
+			curSorceryID = pSnap.Sorcery.ID
+			sorceryTicker = time.NewTicker(curSorceryInterval)
+			sorceryTickerChan = sorceryTicker.C
+			defer sorceryTicker.Stop()
+		}
+
+		var enemySpellTicker *time.Ticker
+		var enemySpellTickerChan <-chan time.Time
+		if eSnap.HasSpell() && eSnap.SpellInterval > 0 {
+			enemySpellTicker = time.NewTicker(eSnap.SpellInterval)
+			enemySpellTickerChan = enemySpellTicker.C
+			defer enemySpellTicker.Stop()
+		}
+
+		statusTicker := time.NewTicker(1 * time.Second)
+		defer statusTicker.Stop()
+
+		type activeDoT struct {
+			spellName string
+			school    sorcery.Element
+			icon      string
+			dmg       int64
+			ticksLeft int
+		}
+		type activeHoT struct {
+			spellName string
+			icon      string
+			heal      int64
+			ticksLeft int
+		}
+
+		var enemyDoT *activeDoT
+		var playerDoT *activeDoT
+		var playerHoT *activeHoT
+		var buffCritBonus float64
+		var buffCritUntil time.Time
+
 		for {
 			// Check if pet was equipped/changed dynamically
 			pSnap = s.Player.Snapshot()
@@ -118,6 +182,27 @@ func (s *Session) RunBackground(ctx context.Context) {
 				curPetInterval = 0
 			}
 
+			// Check if sorcery was equipped/changed dynamically
+			if pSnap.Sorcery != nil && pSnap.Sorcery.Interval > 0 {
+				if sorceryTicker == nil {
+					curSorceryInterval = pSnap.Sorcery.Interval
+					curSorceryID = pSnap.Sorcery.ID
+					sorceryTicker = time.NewTicker(curSorceryInterval)
+					sorceryTickerChan = sorceryTicker.C
+					defer sorceryTicker.Stop()
+				} else if pSnap.Sorcery.Interval != curSorceryInterval || pSnap.Sorcery.ID != curSorceryID {
+					curSorceryInterval = pSnap.Sorcery.Interval
+					curSorceryID = pSnap.Sorcery.ID
+					sorceryTicker.Reset(curSorceryInterval)
+				}
+			} else if sorceryTicker != nil {
+				sorceryTicker.Stop()
+				sorceryTicker = nil
+				sorceryTickerChan = nil
+				curSorceryInterval = 0
+				curSorceryID = ""
+			}
+
 			select {
 			case <-ctx.Done():
 				// Combat canceled externally (e.g. player fled, app shutdown)
@@ -126,7 +211,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 			case <-playerTicker.C:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-				if s.executePlayerAttack(ctx, pSnap, eSnap, false) {
+				if s.executePlayerAttack(ctx, pSnap, eSnap, false, buffCritBonus) {
 					return
 				}
 
@@ -140,12 +225,311 @@ func (s *Session) RunBackground(ctx context.Context) {
 			case <-petTickerChan:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-				// Pets do not attack during periods where the player is down
 				if pSnap.HP <= 0 || pSnap.Pet == nil {
 					continue
 				}
 				if s.executePetAttack(ctx, pSnap, eSnap, false) {
 					return
+				}
+
+			case <-sorceryTickerChan:
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+				if pSnap.HP <= 0 || pSnap.Sorcery == nil || s.Enemy.HP() <= 0 {
+					continue
+				}
+				sorc := pSnap.Sorcery
+
+				// 1. Direct Damage
+				if sorc.Damage > 0 {
+					newEnemyHP := s.Enemy.ModifyHP(-sorc.Damage)
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! %d dmg (%d HP left)",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.Damage, max(0, newEnemyHP)),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: eSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							Damage:     sorc.Damage,
+							TargetHP:   newEnemyHP,
+						},
+					}:
+					}
+					if newEnemyHP <= 0 {
+						if s.handleEnemyDefeat(ctx, pSnap, eSnap) {
+							return
+						}
+					}
+				}
+
+				// 2. Direct Burst Heal (Water, non-HoT)
+				if sorc.Heal > 0 && !sorc.IsHoT {
+					s.Player.ModifyHP(sorc.Heal)
+					curHP := s.Player.Snapshot().HP
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! Restored +%d HP! (%d HP)",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.Heal, curHP),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							Heal:       sorc.Heal,
+							TargetHP:   curHP,
+						},
+					}:
+					}
+				}
+
+				// 3. Apply DoT on Enemy (Fire / Earth poison)
+				if sorc.DoT > 0 && sorc.DoTTicks > 0 {
+					enemyDoT = &activeDoT{
+						spellName: sorc.Name,
+						school:    sorc.School,
+						icon:      sorc.Icon,
+						dmg:       sorc.DoT,
+						ticksLeft: sorc.DoTTicks,
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! %s is afflicted (%d dmg/s for %ds)!",
+							sorc.Icon, pSnap.Name, sorc.Name, eSnap.Name, sorc.DoT, sorc.DoTTicks),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: eSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							IsDoT:      true,
+						},
+					}:
+					}
+				}
+
+				// 4. Apply HoT on Player (Earth Verdant Growth)
+				if sorc.Heal > 0 && sorc.IsHoT && sorc.HealTicks > 0 {
+					playerHoT = &activeHoT{
+						spellName: sorc.Name,
+						icon:      sorc.Icon,
+						heal:      sorc.Heal,
+						ticksLeft: sorc.HealTicks,
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! Regenerating +%d HP/s for %ds!",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.Heal, sorc.HealTicks),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							IsHoT:      true,
+						},
+					}:
+					}
+				}
+
+				// 5. Temporary Buffs (Wind: crit, speed)
+				if sorc.BuffDuration > 0 && sorc.BuffCritChance > 0 {
+					buffCritBonus = sorc.BuffCritChance
+					buffCritUntil = time.Now().Add(sorc.BuffDuration)
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! +%.0f%% Crit for %v!",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.BuffCritChance*100, sorc.BuffDuration),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							BuffDesc:   fmt.Sprintf("+%.0f%% Crit", sorc.BuffCritChance*100),
+						},
+					}:
+					}
+				}
+
+			case <-enemySpellTickerChan:
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+				if s.Enemy.HP() <= 0 || pSnap.HP <= 0 || !eSnap.HasSpell() {
+					continue
+				}
+
+				schoolEl := sorcery.Element(eSnap.SpellSchool)
+				icon := schoolEl.Icon()
+				if icon == "✨" {
+					icon = "👾"
+				}
+
+				if eSnap.SpellHit > 0 {
+					newPlayerHP := s.Player.ModifyHP(-eSnap.SpellHit)
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] unleashed %s! %d dmg (%d HP left)",
+							icon, eSnap.Name, eSnap.SpellName, eSnap.SpellHit, max(0, newPlayerHP)),
+						SorceryData: &SorceryContext{
+							CasterName: eSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  eSnap.SpellName,
+							School:     schoolEl,
+							Icon:       icon,
+							Damage:     eSnap.SpellHit,
+							TargetHP:   newPlayerHP,
+							IsEnemy:    true,
+						},
+					}:
+					}
+					if newPlayerHP <= 0 {
+						s.Player.RecordPlayerDefeat()
+						select {
+						case <-ctx.Done():
+						case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated by " + eSnap.Name + "!"}:
+						}
+						return
+					}
+				}
+
+				if eSnap.SpellDoT > 0 && eSnap.SpellTicks > 0 {
+					playerDoT = &activeDoT{
+						spellName: eSnap.SpellName,
+						school:    schoolEl,
+						icon:      icon,
+						dmg:       eSnap.SpellDoT,
+						ticksLeft: eSnap.SpellTicks,
+					}
+				}
+
+			case <-statusTicker.C:
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+
+				// Check expired buffs
+				if !buffCritUntil.IsZero() && time.Now().After(buffCritUntil) {
+					buffCritBonus = 0
+					buffCritUntil = time.Time{}
+				}
+
+				// Tick HoT on player
+				if playerHoT != nil && playerHoT.ticksLeft > 0 && pSnap.HP > 0 {
+					s.Player.ModifyHP(playerHoT.heal)
+					curHP := s.Player.Snapshot().HP
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventStatusTick,
+						Message: fmt.Sprintf("%s [%s] healed +%d HP from %s (%d HP)",
+							playerHoT.icon, pSnap.Name, playerHoT.heal, playerHoT.spellName, curHP),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  playerHoT.spellName,
+							Icon:       playerHoT.icon,
+							Heal:       playerHoT.heal,
+							TargetHP:   curHP,
+							IsHoT:      true,
+						},
+					}:
+					}
+					playerHoT.ticksLeft--
+					if playerHoT.ticksLeft <= 0 {
+						playerHoT = nil
+					}
+				}
+
+				// Tick DoT on enemy
+				if enemyDoT != nil && enemyDoT.ticksLeft > 0 && s.Enemy.HP() > 0 {
+					newEnemyHP := s.Enemy.ModifyHP(-enemyDoT.dmg)
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventStatusTick,
+						Message: fmt.Sprintf("%s [%s] took %d %s dmg from %s (%d HP left)",
+							enemyDoT.icon, eSnap.Name, enemyDoT.dmg, enemyDoT.school, enemyDoT.spellName, max(0, newEnemyHP)),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: eSnap.Name,
+							SpellName:  enemyDoT.spellName,
+							School:     enemyDoT.school,
+							Icon:       enemyDoT.icon,
+							Damage:     enemyDoT.dmg,
+							TargetHP:   newEnemyHP,
+							IsDoT:      true,
+						},
+					}:
+					}
+					enemyDoT.ticksLeft--
+					if enemyDoT.ticksLeft <= 0 {
+						enemyDoT = nil
+					}
+					if newEnemyHP <= 0 {
+						if s.handleEnemyDefeat(ctx, pSnap, eSnap) {
+							return
+						}
+					}
+				}
+
+				// Tick DoT on player (from enemy spell)
+				if playerDoT != nil && playerDoT.ticksLeft > 0 && pSnap.HP > 0 {
+					newPlayerHP := s.Player.ModifyHP(-playerDoT.dmg)
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventStatusTick,
+						Message: fmt.Sprintf("%s [%s] took %d %s dmg from %s (%d HP left)",
+							playerDoT.icon, pSnap.Name, playerDoT.dmg, playerDoT.school, playerDoT.spellName, max(0, newPlayerHP)),
+						SorceryData: &SorceryContext{
+							CasterName: eSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  playerDoT.spellName,
+							School:     playerDoT.school,
+							Icon:       playerDoT.icon,
+							Damage:     playerDoT.dmg,
+							TargetHP:   newPlayerHP,
+							IsEnemy:    true,
+							IsDoT:      true,
+						},
+					}:
+					}
+					playerDoT.ticksLeft--
+					if playerDoT.ticksLeft <= 0 {
+						playerDoT = nil
+					}
+					if newPlayerHP <= 0 {
+						s.Player.RecordPlayerDefeat()
+						select {
+						case <-ctx.Done():
+						case s.Events <- CombatEvent{Type: EventDefeat, Message: pSnap.Name + " was defeated!"}:
+						}
+						return
+					}
 				}
 			}
 		}
@@ -240,6 +624,63 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 		dropParts = append(dropParts, fmt.Sprintf("🎟️ %d Ticket", eSnap.Ticket))
 	}
 
+	// 5. Elemental Gems Drop Calculation
+	var gemsAwarded player.Gems
+	primarySchool := curZone.PrimaryGemSchool()
+
+	if eSnap.IsTreasureRat() {
+		// Treasure rats drop many gems: 15 to 30 gems total
+		totalRatGems := 15 + rand.IntN(16)
+		primaryCount := totalRatGems / 2
+		remaining := totalRatGems - primaryCount
+		awardGem(&gemsAwarded, primarySchool, int64(primaryCount))
+		for i := 0; i < remaining; i++ {
+			rndSchool := sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
+			awardGem(&gemsAwarded, rndSchool, 1)
+		}
+	} else if eSnap.IsBossEnemy() {
+		// Bosses drop 6 to 12 gems of their zone's school
+		bossGems := int64(6 + rand.IntN(7))
+		awardGem(&gemsAwarded, primarySchool, bossGems)
+	} else {
+		// Standard enemies: low rate (~40% chance), only a few gems (1-3)
+		if rand.Float64() < 0.40 {
+			count := int64(1 + rand.IntN(3))
+			if rand.Float64() < 0.65 {
+				awardGem(&gemsAwarded, primarySchool, count)
+			} else {
+				otherElements := make([]sorcery.Element, 0, len(sorcery.AllElements)-1)
+				for _, el := range sorcery.AllElements {
+					if el != primarySchool {
+						otherElements = append(otherElements, el)
+					}
+				}
+				rndSchool := otherElements[rand.IntN(len(otherElements))]
+				awardGem(&gemsAwarded, rndSchool, count)
+			}
+		}
+	}
+
+	if gemsAwarded.Total() > 0 {
+		s.Player.AddGems(gemsAwarded)
+		var gemStrings []string
+		if gemsAwarded.Earth > 0 {
+			gemStrings = append(gemStrings, fmt.Sprintf("🪨 %d Earth", gemsAwarded.Earth))
+		}
+		if gemsAwarded.Fire > 0 {
+			gemStrings = append(gemStrings, fmt.Sprintf("🔥 %d Fire", gemsAwarded.Fire))
+		}
+		if gemsAwarded.Water > 0 {
+			gemStrings = append(gemStrings, fmt.Sprintf("💧 %d Water", gemsAwarded.Water))
+		}
+		if gemsAwarded.Wind > 0 {
+			gemStrings = append(gemStrings, fmt.Sprintf("🌪️ %d Wind", gemsAwarded.Wind))
+		}
+		if len(gemStrings) > 0 {
+			dropParts = append(dropParts, strings.Join(gemStrings, " "))
+		}
+	}
+
 	if len(dropParts) > 0 {
 		lootMsg := "Loot: " + strings.Join(dropParts, "  ")
 		select {
@@ -254,6 +695,7 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 				Silver: silverGained,
 				Gold:   goldGained,
 				Ticket: eSnap.Ticket,
+				Gems:   gemsAwarded,
 			},
 		}:
 		}
@@ -269,13 +711,30 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	return true
 }
 
-func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool) bool {
+func awardGem(g *player.Gems, el sorcery.Element, count int64) {
+	switch el {
+	case sorcery.Earth:
+		g.Earth += count
+	case sorcery.Fire:
+		g.Fire += count
+	case sorcery.Water:
+		g.Water += count
+	case sorcery.Wind:
+		g.Wind += count
+	}
+}
+
+func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool, extraCrit ...float64) bool {
+	critChance := pSnap.CritChance
+	if len(extraCrit) > 0 {
+		critChance = min(1.0, critChance+extraCrit[0])
+	}
 	hitCtx := &HitContext{
 		AttackerName: pSnap.Name,
 		TargetName:   eSnap.Name,
 		BaseHit:      pSnap.Hit,
 		Chance:       pSnap.Chance,
-		CritChance:   pSnap.CritChance,
+		CritChance:   critChance,
 		CritDamage:   pSnap.CritDamage,
 		LifestealPct: pSnap.Lifesteal,
 		DoubleHit:    pSnap.DoubleHit,
@@ -303,7 +762,7 @@ func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot
 
 	// Double hit triggers only on a successful landed hit (primary attack) while enemy is still alive
 	if !isDouble && !hitCtx.IsMiss && pSnap.DoubleHit > 0 && rand.Float64() < pSnap.DoubleHit {
-		return s.executePlayerAttack(ctx, pSnap, eSnap, true)
+		return s.executePlayerAttack(ctx, pSnap, eSnap, true, extraCrit...)
 	}
 
 	return false

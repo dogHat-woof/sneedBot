@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"sneeder/pkg/pet"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
 
@@ -187,12 +188,42 @@ type CombatStats struct {
 	ReviveRemaining time.Duration `json:"revive_remaining,omitempty"`
 }
 
+// Gems tracks the player's elemental sorcery gems across the 4 schools.
+type Gems struct {
+	Earth int64 `json:"earth"`
+	Fire  int64 `json:"fire"`
+	Water int64 `json:"water"`
+	Wind  int64 `json:"wind"`
+}
+
+// Total returns the cumulative count of all gems across all elements.
+func (g Gems) Total() int64 {
+	return g.Earth + g.Fire + g.Water + g.Wind
+}
+
+// Get returns the gem count for a specific elemental school.
+func (g Gems) Get(el sorcery.Element) int64 {
+	switch el {
+	case sorcery.Earth:
+		return g.Earth
+	case sorcery.Fire:
+		return g.Fire
+	case sorcery.Water:
+		return g.Water
+	case sorcery.Wind:
+		return g.Wind
+	default:
+		return 0
+	}
+}
+
 // Resources holds dynamic currencies owned by the player
 type Resources struct {
 	Iron   int64 `json:"iron"`
 	Silver int64 `json:"silver"`
 	Gold   int64 `json:"gold"`
 	Ticket int64 `json:"ticket"`
+	Gems   Gems  `json:"gems"`
 }
 
 // Metadata holds character creation timestamps and cumulative playtime tracking.
@@ -415,6 +446,8 @@ type MetaStats struct {
 	TicketGained           int64            `json:"ticket_gained"`
 	TicketSpent            int64            `json:"ticket_spent"`
 	TicketsRedeemed        int64            `json:"tickets_redeemed"`
+	GemsGained             Gems             `json:"gems_gained"`
+	GemsSpent              Gems             `json:"gems_spent"`
 	EnemyDefeats           map[string]int64 `json:"enemy_defeats"`
 }
 
@@ -428,6 +461,7 @@ type SessionStats struct {
 	SilverGained      int64     `json:"silver_gained"`
 	GoldGained        int64     `json:"gold_gained"`
 	TicketsGained     int64     `json:"tickets_gained"`
+	GemsGained        Gems      `json:"gems_gained"`
 	UpgradesPurchased int64     `json:"upgrades_purchased"`
 }
 
@@ -482,15 +516,17 @@ func ZoneRatMultiplier(level int64) float64 {
 
 // SaveData is the serialized format saved to disk
 type SaveData struct {
-	Base         BaseStats               `json:"base"`
-	Stats        CombatStats             `json:"stats"`
-	Resources    Resources               `json:"resources"`
-	Upgrades     UpgradeLevels           `json:"upgrades"`
-	Metadata     Metadata                `json:"metadata"`
-	Meta         MetaStats               `json:"meta"`
-	ZoneProgress map[string]ZoneProgress `json:"zone_progress,omitempty"`
-	EquippedPet  string                  `json:"equipped_pet,omitempty"`
-	Pets         map[string]pet.Progress `json:"pets,omitempty"`
+	Base            BaseStats                   `json:"base"`
+	Stats           CombatStats                 `json:"stats"`
+	Resources       Resources                   `json:"resources"`
+	Upgrades        UpgradeLevels               `json:"upgrades"`
+	Metadata        Metadata                    `json:"metadata"`
+	Meta            MetaStats                   `json:"meta"`
+	ZoneProgress    map[string]ZoneProgress     `json:"zone_progress,omitempty"`
+	EquippedPet     string                      `json:"equipped_pet,omitempty"`
+	Pets            map[string]pet.Progress     `json:"pets,omitempty"`
+	EquippedSorcery string                      `json:"equipped_sorcery,omitempty"`
+	Spells          map[string]sorcery.Progress `json:"spells,omitempty"`
 }
 
 // Snapshot is an un-locked, read-only copy for UI/Autosaving/Combat ticks
@@ -506,6 +542,9 @@ type Snapshot struct {
 	EquippedPet        string
 	Pets               map[string]pet.Progress
 	Pet                *pet.Snapshot
+	EquippedSorcery    string
+	Spells             map[string]sorcery.Progress
+	Sorcery            *sorcery.Snapshot
 	Achievements       []AchievementStatus
 	AchievementBonuses AchievementBonuses
 }
@@ -520,18 +559,21 @@ func (s Snapshot) TicketsUntilBonus() int {
 type Player struct {
 	mu sync.RWMutex
 
-	base         BaseStats
-	stats        CombatStats
-	resources    Resources
-	upgrades     UpgradeLevels
-	metadata     Metadata
-	meta         MetaStats
-	session      SessionStats
-	zoneProgress map[zone.ID]ZoneProgress
-	equippedPet  string
-	pets         map[string]pet.Progress
-	petCache     *pet.Cache
-	reviveEnd    time.Time
+	base            BaseStats
+	stats           CombatStats
+	resources       Resources
+	upgrades        UpgradeLevels
+	metadata        Metadata
+	meta            MetaStats
+	session         SessionStats
+	zoneProgress    map[zone.ID]ZoneProgress
+	equippedPet     string
+	pets            map[string]pet.Progress
+	petCache        *pet.Cache
+	equippedSorcery string
+	spells          map[string]sorcery.Progress
+	sorceryCache    *sorcery.Cache
+	reviveEnd       time.Time
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -584,6 +626,8 @@ func NewPlayer(name string) *Player {
 		pets: map[string]pet.Progress{
 			"trusty_mouse": {Level: 1, XP: 0},
 		},
+		equippedSorcery: "",
+		spells:          make(map[string]sorcery.Progress),
 	}
 }
 
@@ -702,19 +746,34 @@ func NewPlayerFromSave(data SaveData) *Player {
 		equipped = "trusty_mouse"
 	}
 
+	spells := make(map[string]sorcery.Progress)
+	if data.Spells != nil {
+		for k, v := range data.Spells {
+			if v.Level <= 0 && v.Unlocked {
+				v.Level = 1
+			}
+			if v.Level > sorcery.MaxSpellLevel {
+				v.Level = sorcery.MaxSpellLevel
+			}
+			spells[k] = v
+		}
+	}
+
 	p := &Player{
-		base:         base,
-		stats:        stats,
-		resources:    data.Resources,
-		upgrades:     data.Upgrades,
-		metadata:     data.Metadata,
-		meta:         meta,
+		base:            base,
+		stats:           stats,
+		resources:       data.Resources,
+		upgrades:        data.Upgrades,
+		metadata:        data.Metadata,
+		meta:            meta,
 		session: SessionStats{
 			StartTime: time.Now(),
 		},
-		zoneProgress: zoneProgress,
-		equippedPet:  equipped,
-		pets:         pets,
+		zoneProgress:    zoneProgress,
+		equippedPet:     equipped,
+		pets:            pets,
+		equippedSorcery: data.EquippedSorcery,
+		spells:          spells,
 	}
 	if stats.IsReviving && stats.ReviveRemaining > 0 {
 		p.reviveEnd = time.Now().Add(stats.ReviveRemaining)
@@ -789,6 +848,13 @@ func (p *Player) Snapshot() Snapshot {
 		petsCopy = make(map[string]pet.Progress)
 	}
 
+	var spellsCopy map[string]sorcery.Progress
+	if p.spells != nil {
+		spellsCopy = maps.Clone(p.spells)
+	} else {
+		spellsCopy = make(map[string]sorcery.Progress)
+	}
+
 	var petSnap *pet.Snapshot
 	if p.equippedPet != "" && p.petCache != nil {
 		if petTmpl, ok := p.petCache.Get(p.equippedPet); ok {
@@ -805,6 +871,18 @@ func (p *Player) Snapshot() Snapshot {
 			stats.CritChance = min(1.0, stats.CritChance+petTmpl.BuffCritChance)
 			stats.CritDamage += petTmpl.BuffCritDamage
 			stats.DoubleHit = min(1.0, stats.DoubleHit+petTmpl.BuffDoubleHit)
+		}
+	}
+
+	var sorcerySnap *sorcery.Snapshot
+	if p.equippedSorcery != "" && p.sorceryCache != nil {
+		if spellTmpl, ok := p.sorceryCache.Get(p.equippedSorcery); ok {
+			prog := spellsCopy[p.equippedSorcery]
+			if prog.Level <= 0 && prog.Unlocked {
+				prog.Level = 1
+			}
+			snap := spellTmpl.Snapshot(prog)
+			sorcerySnap = &snap
 		}
 	}
 
@@ -869,6 +947,9 @@ func (p *Player) Snapshot() Snapshot {
 		EquippedPet:        p.equippedPet,
 		Pets:               petsCopy,
 		Pet:                petSnap,
+		EquippedSorcery:    p.equippedSorcery,
+		Spells:             spellsCopy,
+		Sorcery:            sorcerySnap,
 		Achievements:       achStatuses,
 		AchievementBonuses: achBonuses,
 	}
@@ -907,21 +988,28 @@ func (p *Player) SaveData() SaveData {
 		petsCopy = maps.Clone(p.pets)
 	}
 
+	var spellsCopy map[string]sorcery.Progress
+	if len(p.spells) > 0 {
+		spellsCopy = maps.Clone(p.spells)
+	}
+
 	stats := p.stats
 	if stats.IsReviving && !p.reviveEnd.IsZero() {
 		stats.ReviveRemaining = max(0, time.Until(p.reviveEnd))
 	}
 
 	return SaveData{
-		Base:         p.base,
-		Stats:        stats,
-		Resources:    p.resources,
-		Upgrades:     p.upgrades,
-		Metadata:     p.metadata,
-		Meta:         metaCopy,
-		ZoneProgress: zp,
-		EquippedPet:  p.equippedPet,
-		Pets:         petsCopy,
+		Base:            p.base,
+		Stats:           stats,
+		Resources:       p.resources,
+		Upgrades:        p.upgrades,
+		Metadata:        p.metadata,
+		Meta:            metaCopy,
+		ZoneProgress:    zp,
+		EquippedPet:     p.equippedPet,
+		Pets:            petsCopy,
+		EquippedSorcery: p.equippedSorcery,
+		Spells:          spellsCopy,
 	}
 }
 
@@ -1317,6 +1405,45 @@ func (p *Player) AddTicket(amount int64) {
 	}
 }
 
+// AddGems safely increments elemental gems and tracks lifetime and session gems gained.
+func (p *Player) AddGems(g Gems) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources.Gems.Earth += g.Earth
+	p.resources.Gems.Fire += g.Fire
+	p.resources.Gems.Water += g.Water
+	p.resources.Gems.Wind += g.Wind
+
+	p.meta.GemsGained.Earth += g.Earth
+	p.meta.GemsGained.Fire += g.Fire
+	p.meta.GemsGained.Water += g.Water
+	p.meta.GemsGained.Wind += g.Wind
+
+	p.session.GemsGained.Earth += g.Earth
+	p.session.GemsGained.Fire += g.Fire
+	p.session.GemsGained.Water += g.Water
+	p.session.GemsGained.Wind += g.Wind
+}
+
+// AddGemsByElement safely adds a count of an elemental gem.
+func (p *Player) AddGemsByElement(el sorcery.Element, count int64) {
+	if count <= 0 {
+		return
+	}
+	var g Gems
+	switch el {
+	case sorcery.Earth:
+		g.Earth = count
+	case sorcery.Fire:
+		g.Fire = count
+	case sorcery.Water:
+		g.Water = count
+	case sorcery.Wind:
+		g.Wind = count
+	}
+	p.AddGems(g)
+}
+
 // RequiredXP calculates the XP needed to advance to the next level
 func RequiredXP(level int64) float64 {
 	if level < 1 {
@@ -1588,6 +1715,182 @@ func (p *Player) AddEquippedPetXP(xp float64) (leveledUp bool, petName string, n
 	return leveledUp, petName, prog.Level
 }
 
+// SetSorceryCache configures the sorcery definitions cache.
+func (p *Player) SetSorceryCache(cache *sorcery.Cache) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sorceryCache = cache
+}
+
+// SorceryCache returns the configured sorcery registry.
+func (p *Player) SorceryCache() *sorcery.Cache {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.sorceryCache
+}
+
+// EquippedSorceryID returns the ID of the currently equipped sorcery, or empty string.
+func (p *Player) EquippedSorceryID() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.equippedSorcery
+}
+
+// EquipSorcery equips an unlocked sorcery spell by ID.
+func (p *Player) EquipSorcery(spellID string) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if spellID == "" || spellID == "none" {
+		p.equippedSorcery = ""
+		return true, "Unequipped sorcery."
+	}
+
+	if p.spells == nil {
+		p.spells = make(map[string]sorcery.Progress)
+	}
+
+	prog, exists := p.spells[spellID]
+	if !exists || !prog.Unlocked {
+		return false, "This sorcery has not been unlocked yet!"
+	}
+
+	p.equippedSorcery = spellID
+	name := spellID
+	if p.sorceryCache != nil {
+		if sp, ok := p.sorceryCache.Get(spellID); ok {
+			name = sp.Name
+		}
+	}
+	return true, fmt.Sprintf("Equipped %s!", name)
+}
+
+// UnequipSorcery removes the currently active equipped sorcery.
+func (p *Player) UnequipSorcery() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.equippedSorcery == "" {
+		return false, "No sorcery is currently equipped."
+	}
+	p.equippedSorcery = ""
+	return true, "Unequipped sorcery."
+}
+
+// GetSorceryProgress safely returns progress for a specific sorcery spell.
+func (p *Player) GetSorceryProgress(spellID string) sorcery.Progress {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.spells == nil {
+		return sorcery.Progress{Level: 0, Unlocked: false}
+	}
+	return p.spells[spellID]
+}
+
+// UnlockSorcery unlocks a sorcery spell using the required elemental gems.
+func (p *Player) UnlockSorcery(spellID string) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.sorceryCache == nil {
+		return false, "Sorcery registry unavailable."
+	}
+	spell, ok := p.sorceryCache.Get(spellID)
+	if !ok {
+		return false, "Unknown spell."
+	}
+
+	if p.spells == nil {
+		p.spells = make(map[string]sorcery.Progress)
+	}
+	prog := p.spells[spellID]
+	if prog.Unlocked {
+		return false, "Sorcery is already unlocked."
+	}
+
+	cost := spell.UnlockCost
+	playerGems := p.resources.Gems.Get(spell.School)
+	if playerGems < cost {
+		return false, fmt.Sprintf("Requires %d %s Gems (You have %d)", cost, spell.School, playerGems)
+	}
+
+	switch spell.School {
+	case sorcery.Earth:
+		p.resources.Gems.Earth -= cost
+		p.meta.GemsSpent.Earth += cost
+	case sorcery.Fire:
+		p.resources.Gems.Fire -= cost
+		p.meta.GemsSpent.Fire += cost
+	case sorcery.Water:
+		p.resources.Gems.Water -= cost
+		p.meta.GemsSpent.Water += cost
+	case sorcery.Wind:
+		p.resources.Gems.Wind -= cost
+		p.meta.GemsSpent.Wind += cost
+	}
+
+	prog.Unlocked = true
+	prog.Level = 1
+	p.spells[spellID] = prog
+
+	// Automatically equip if nothing is equipped
+	if p.equippedSorcery == "" {
+		p.equippedSorcery = spellID
+	}
+
+	return true, fmt.Sprintf("Unlocked %s!", spell.Name)
+}
+
+// UpgradeSorcery increases a spell's level up to MaxSpellLevel (99) using gems.
+func (p *Player) UpgradeSorcery(spellID string) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.sorceryCache == nil {
+		return false, "Sorcery registry unavailable."
+	}
+	spell, ok := p.sorceryCache.Get(spellID)
+	if !ok {
+		return false, "Unknown spell."
+	}
+
+	if p.spells == nil {
+		p.spells = make(map[string]sorcery.Progress)
+	}
+	prog := p.spells[spellID]
+	if !prog.Unlocked {
+		return false, "Sorcery must be unlocked first."
+	}
+	if prog.Level >= sorcery.MaxSpellLevel {
+		return false, "Sorcery is already at maximum level (99)!"
+	}
+
+	cost := spell.UpgradeCost(prog.Level)
+	playerGems := p.resources.Gems.Get(spell.School)
+	if playerGems < cost {
+		return false, fmt.Sprintf("Requires %d %s Gems to upgrade to Lv %d (You have %d)", cost, spell.School, prog.Level+1, playerGems)
+	}
+
+	switch spell.School {
+	case sorcery.Earth:
+		p.resources.Gems.Earth -= cost
+		p.meta.GemsSpent.Earth += cost
+	case sorcery.Fire:
+		p.resources.Gems.Fire -= cost
+		p.meta.GemsSpent.Fire += cost
+	case sorcery.Water:
+		p.resources.Gems.Water -= cost
+		p.meta.GemsSpent.Water += cost
+	case sorcery.Wind:
+		p.resources.Gems.Wind -= cost
+		p.meta.GemsSpent.Wind += cost
+	}
+
+	prog.Level++
+	p.spells[spellID] = prog
+
+	return true, fmt.Sprintf("Upgraded %s to Lv %d!", spell.Name, prog.Level)
+}
+
 // BestiaryCompletionPct calculates the ratio of unique discovered foes to total known foes.
 func (s Snapshot) BestiaryCompletionPct(totalEnemies int) float64 {
 	if totalEnemies <= 0 {
@@ -1630,11 +1933,38 @@ func (s Snapshot) AchievementCompletion() (totalRanks int, maxRanks int, pct flo
 	return totalRanks, maxRanks, pct
 }
 
-// TotalGameCompletionPct computes the average completion percentage across all 4 game activities:
-// Bestiary, Pet Companions, Lifetime Achievements, and Permanent Upgrades.
-func (s Snapshot) TotalGameCompletionPct(bestiaryPct, petPct, achPct, upgradePct float64) float64 {
-	total := (bestiaryPct + petPct + achPct + upgradePct) / 4.0
+// SorceryCompletion calculates the unlocked and upgraded spell levels compared to max achievable (99 * totalSpells).
+func (s Snapshot) SorceryCompletion(allSpells []*sorcery.Spell) (totalLevels int, maxLevels int, pct float64) {
+	maxLevels = len(allSpells) * int(sorcery.MaxSpellLevel)
+	if maxLevels == 0 {
+		return 0, 0, 0.0
+	}
+	for _, sp := range allSpells {
+		if prog, ok := s.Spells[sp.ID]; ok && prog.Unlocked {
+			lvl := prog.Level
+			if lvl > sorcery.MaxSpellLevel {
+				lvl = sorcery.MaxSpellLevel
+			}
+			totalLevels += int(lvl)
+		}
+	}
+	pct = float64(totalLevels) / float64(maxLevels) * 100.0
+	return totalLevels, maxLevels, pct
+}
+
+// TotalGameCompletionPct computes the average completion percentage across all 5 game activities:
+// Bestiary, Pet Companions, Sorcery Magic, Lifetime Achievements, and Permanent Upgrades.
+func (s Snapshot) TotalGameCompletionPct(bestiaryPct, petPct, sorceryPct, achPct, upgradePct float64) float64 {
+	total := (bestiaryPct + petPct + sorceryPct + achPct + upgradePct) / 5.0
 	return math.Min(100.0, math.Max(0.0, total))
+}
+
+// GetSorceryProgress returns progress for a specific sorcery from the snapshot.
+func (s Snapshot) GetSorceryProgress(spellID string) sorcery.Progress {
+	if s.Spells == nil {
+		return sorcery.Progress{Level: 0, Unlocked: false}
+	}
+	return s.Spells[spellID]
 }
 
 // GetPetProgress returns progress for a specific pet from the snapshot.

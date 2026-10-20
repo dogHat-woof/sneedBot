@@ -387,10 +387,22 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 	if innerWidth < 36 {
 		line1 = fmt.Sprintf("%s   %s", ironBadge, silverBadge)
 		line2 = fmt.Sprintf("%s   %s", goldBadge, ticketBadge)
-		line3 = t.Hint.Sprintf("Lifetime Iron: ⛏️ %d", pSnap.Meta.IronGained)
 	} else {
 		line1 = fmt.Sprintf("%s    •    %s", ironBadge, silverBadge)
 		line2 = fmt.Sprintf("%s    •    %s", goldBadge, ticketBadge)
+	}
+
+	gemsTotal := pSnap.Resources.Gems.Total()
+	if gemsTotal > 0 {
+		line3 = fmt.Sprintf("Gems: %s %s %s %s",
+			t.GreenBold.Sprintf("🪨%d", pSnap.Resources.Gems.Earth),
+			t.RedBold.Sprintf("🔥%d", pSnap.Resources.Gems.Fire),
+			t.LightBlueBold.Sprintf("💧%d", pSnap.Resources.Gems.Water),
+			t.YellowBold.Sprintf("🌪️%d", pSnap.Resources.Gems.Wind),
+		)
+	} else if innerWidth < 36 {
+		line3 = t.Hint.Sprintf("Lifetime Iron: ⛏️ %d", pSnap.Meta.IronGained)
+	} else {
 		line3 = t.Hint.Sprintf("Lifetime Iron Earned: ⛏️ %d", pSnap.Meta.IronGained)
 	}
 

@@ -17,6 +17,7 @@ import (
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/ui"
 	"sneeder/pkg/zone"
 )
@@ -319,8 +320,13 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					return false
 				}
 
-				if nf.Cache != nil && nf.Cache.Pets != nil {
-					loadedPlayer.SetPetCache(nf.Cache.Pets)
+				if nf.Cache != nil {
+					if nf.Cache.Pets != nil {
+						loadedPlayer.SetPetCache(nf.Cache.Pets)
+					}
+					if nf.Cache.Sorceries != nil {
+						loadedPlayer.SetSorceryCache(nf.Cache.Sorceries)
+					}
 				}
 				if loadedPlayer.GetTheme() != "" {
 					nf.Theme = ui.NewTheme(loadedPlayer.GetTheme())
@@ -614,8 +620,13 @@ func (nf *Sneed) gameManagerStart(slot int) {
 	// Stop existing background processes if any were running
 	nf.stopGame()
 
-	if nf.Player != nil && nf.Cache != nil && nf.Cache.Pets != nil {
-		nf.Player.SetPetCache(nf.Cache.Pets)
+	if nf.Player != nil && nf.Cache != nil {
+		if nf.Cache.Pets != nil {
+			nf.Player.SetPetCache(nf.Cache.Pets)
+		}
+		if nf.Cache.Sorceries != nil {
+			nf.Player.SetSorceryCache(nf.Cache.Sorceries)
+		}
 	}
 
 	// Create persistent context for game session routines
@@ -766,6 +777,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 	var (
 		status             statusBanner
 		selectedUpgradeIdx = 0
+		selectedSorceryIdx = 0
+		activeTab          = 0 // 0: Upgrades, 1: Sorcery
 	)
 
 	upgradeTypes := []player.UpgradeType{
@@ -780,53 +793,34 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		player.UpgradeDoubleHit,
 	}
 
+	var allSpells []*sorcery.Spell
+	if nf.Cache != nil && nf.Cache.Sorceries != nil {
+		allSpells = nf.Cache.Sorceries.All()
+	} else if sc := nf.Player.SorceryCache(); sc != nil {
+		allSpells = sc.All()
+	} else {
+		allSpells = sorcery.DefaultSpells()
+	}
+
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
+		var frame string
+		if activeTab == 0 {
+			frame = nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
+		} else {
+			frame = nf.Theme.FormatSorceryMenu(Version, termWidth, statusMsg, snap, allSpells, selectedSorceryIdx, termHeight)
+		}
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
 			return false
 		}
 
-		// Handle mouse click if any
-		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
-			topOverhead := 13 // 8 logo/header + 5 treasury box
-			if termHeight < 32 && termHeight > 0 {
-				topOverhead = 7 // 2 header + 5 treasury box
-			}
-			firstUpgradeRow := topOverhead + 1
-			if row >= firstUpgradeRow && row < firstUpgradeRow+len(upgradeTypes) {
-				idx := row - firstUpgradeRow
-				selectedUpgradeIdx = idx
-				ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
-				if ok {
-					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-				} else {
-					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-				}
-				return false
-			}
-		}
-
-		// Arrow navigation
-		if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
-			selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
-			return false
-		}
-		if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-			selectedUpgradeIdx = min(len(upgradeTypes)-1, selectedUpgradeIdx+1)
-			return false
-		}
-		// Right arrow to buy currently highlighted upgrade
-		if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
-			ok, msg := nf.Player.BuyUpgrade(upgradeTypes[selectedUpgradeIdx])
-			if ok {
-				status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-			} else {
-				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-			}
+		// Tab switching via Tab key (\t)
+		if rawInput == "\t" || strings.EqualFold(rawInput, "tab") {
+			activeTab = 1 - activeTab
+			status.Clear()
 			return false
 		}
 
@@ -844,69 +838,82 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		if strings.EqualFold(choice, "r") {
-			res, err := nf.Player.RedeemTicket()
-			if err != nil {
-				status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-				return false
-			}
-
-			counts := make(map[string]int)
-			levels := make(map[string]int)
-			var order []string
-			for _, ug := range res.UpgradesGained {
-				if _, seen := counts[ug.Name]; !seen {
-					order = append(order, ug.Name)
-				}
-				counts[ug.Name]++
-				levels[ug.Name] = ug.NewLevel
-			}
-			var parts []string
-			for _, name := range order {
-				cnt := counts[name]
-				lvl := levels[name]
-				if cnt > 1 {
-					parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
-				} else {
-					parts = append(parts, fmt.Sprintf("%s +1 (Lvl %d)", name, lvl))
-				}
-			}
-			gainsStr := strings.Join(parts, ", ")
-
-			var bannerText string
-			if res.IsMilestone {
-				bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
-			} else {
-				bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
-			}
-
-			status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
-			if nf.Manager != nil {
-				nf.Manager.PushLog(game.LogEvent{
-					Type:      game.LogSystem,
-					SystemMsg: bannerText,
-				})
-			}
+		lower := strings.ToLower(choice)
+		if lower == "tab 1" || lower == "t1" || lower == "upgrades" {
+			activeTab = 0
+			status.Clear()
+			return false
+		}
+		if lower == "tab 2" || lower == "t2" || lower == "sorcery" {
+			activeTab = 1
+			status.Clear()
 			return false
 		}
 
-		if strings.EqualFold(choice, "r5") || strings.EqualFold(choice, "5r") {
-			results, err := nf.Player.RedeemTickets(5)
-			if err != nil {
-				status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+		// Handle mouse clicks
+		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			tabRow := 9
+			if termHeight < 32 && termHeight > 0 {
+				tabRow = 3
+			}
+			if row >= tabRow-1 && row <= tabRow+1 {
+				activeTab = 1 - activeTab
+				status.Clear()
 				return false
 			}
 
-			totalUpgrades := 0
-			counts := make(map[string]int)
-			levels := make(map[string]int)
-			var order []string
-			hadBonus := false
-			for _, res := range results {
-				if res.IsMilestone {
-					hadBonus = true
+			if activeTab == 0 {
+				topOverhead := 14
+				if termHeight < 32 && termHeight > 0 {
+					topOverhead = 8
 				}
-				totalUpgrades += res.NumUpgrades
+				firstUpgradeRow := topOverhead + 1
+				if row >= firstUpgradeRow && row < firstUpgradeRow+len(upgradeTypes) {
+					idx := row - firstUpgradeRow
+					selectedUpgradeIdx = idx
+					ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+					return false
+				}
+			}
+		}
+
+		if activeTab == 0 {
+			// Tab 0: Permanent Upgrades
+			// Arrow navigation
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedUpgradeIdx = min(len(upgradeTypes)-1, selectedUpgradeIdx+1)
+				return false
+			}
+			// Right arrow / Enter to buy currently highlighted upgrade
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+				ok, msg := nf.Player.BuyUpgrade(upgradeTypes[selectedUpgradeIdx])
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+				return false
+			}
+
+			if strings.EqualFold(choice, "r") {
+				res, err := nf.Player.RedeemTicket()
+				if err != nil {
+					status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+					return false
+				}
+
+				counts := make(map[string]int)
+				levels := make(map[string]int)
+				var order []string
 				for _, ug := range res.UpgradesGained {
 					if _, seen := counts[ug.Name]; !seen {
 						order = append(order, ug.Name)
@@ -914,44 +921,171 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 					counts[ug.Name]++
 					levels[ug.Name] = ug.NewLevel
 				}
-			}
-			var parts []string
-			for _, name := range order {
-				cnt := counts[name]
-				lvl := levels[name]
-				parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
-			}
-			gainsStr := strings.Join(parts, ", ")
-			prefix := fmt.Sprintf("🎟️ 5 Tickets Redeemed! Granted %d Upgrades", totalUpgrades)
-			if hadBonus {
-				prefix += " (★ Milestone Bonus Triggered!)"
-			}
-			bannerText := fmt.Sprintf("%s: %s", prefix, gainsStr)
+				var parts []string
+				for _, name := range order {
+					cnt := counts[name]
+					lvl := levels[name]
+					if cnt > 1 {
+						parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+					} else {
+						parts = append(parts, fmt.Sprintf("%s +1 (Lvl %d)", name, lvl))
+					}
+				}
+				gainsStr := strings.Join(parts, ", ")
 
-			status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
-			if nf.Manager != nil {
-				nf.Manager.PushLog(game.LogEvent{
-					Type:      game.LogSystem,
-					SystemMsg: bannerText,
-				})
+				var bannerText string
+				if res.IsMilestone {
+					bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
+				} else {
+					bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
+				}
+
+				status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+				if nf.Manager != nil {
+					nf.Manager.PushLog(game.LogEvent{
+						Type:      game.LogSystem,
+						SystemMsg: bannerText,
+					})
+				}
+				return false
 			}
+
+			if strings.EqualFold(choice, "r5") || strings.EqualFold(choice, "5r") {
+				results, err := nf.Player.RedeemTickets(5)
+				if err != nil {
+					status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+					return false
+				}
+
+				totalUpgrades := 0
+				counts := make(map[string]int)
+				levels := make(map[string]int)
+				var order []string
+				hadBonus := false
+				for _, res := range results {
+					if res.IsMilestone {
+						hadBonus = true
+					}
+					totalUpgrades += res.NumUpgrades
+					for _, ug := range res.UpgradesGained {
+						if _, seen := counts[ug.Name]; !seen {
+							order = append(order, ug.Name)
+						}
+						counts[ug.Name]++
+						levels[ug.Name] = ug.NewLevel
+					}
+				}
+				var parts []string
+				for _, name := range order {
+					cnt := counts[name]
+					lvl := levels[name]
+					parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+				}
+				gainsStr := strings.Join(parts, ", ")
+				prefix := fmt.Sprintf("🎟️ 5 Tickets Redeemed! Granted %d Upgrades", totalUpgrades)
+				if hadBonus {
+					prefix += " (★ Milestone Bonus Triggered!)"
+				}
+				bannerText := fmt.Sprintf("%s: %s", prefix, gainsStr)
+
+				status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+				if nf.Manager != nil {
+					nf.Manager.PushLog(game.LogEvent{
+						Type:      game.LogSystem,
+						SystemMsg: bannerText,
+					})
+				}
+				return false
+			}
+
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '9' {
+				idx := int(choice[0] - '1')
+				selectedUpgradeIdx = idx
+				ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+				return false
+			}
+
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] or [1-9] buy, [Tab] Sorcery, [R] Roll, or [Esc] Back."))
+			return false
+		} else {
+			// Tab 1: Sorcery Spellbook
+			// Arrow navigation
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedSorceryIdx = max(0, selectedSorceryIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedSorceryIdx = min(len(allSpells)-1, selectedSorceryIdx+1)
+				return false
+			}
+
+			// Number keys 1-8 to select spell
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '8' {
+				idx := int(choice[0] - '1')
+				if idx < len(allSpells) {
+					selectedSorceryIdx = idx
+				}
+				return false
+			}
+
+			// Enter or Right arrow: Equip / Unequip / Unlock
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+				if selectedSorceryIdx >= 0 && selectedSorceryIdx < len(allSpells) {
+					targetSpell := allSpells[selectedSorceryIdx]
+					prog := snap.GetSorceryProgress(targetSpell.ID)
+					if !prog.Unlocked {
+						ok, msg := nf.Player.UnlockSorcery(targetSpell.ID)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					} else if snap.EquippedSorcery == targetSpell.ID {
+						ok, msg := nf.Player.UnequipSorcery()
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					} else {
+						ok, msg := nf.Player.EquipSorcery(targetSpell.ID)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					}
+				}
+				return false
+			}
+
+			// U key: Upgrade selected spell
+			if strings.EqualFold(choice, "u") {
+				if selectedSorceryIdx >= 0 && selectedSorceryIdx < len(allSpells) {
+					targetSpell := allSpells[selectedSorceryIdx]
+					prog := snap.GetSorceryProgress(targetSpell.ID)
+					if !prog.Unlocked {
+						status.Set(nf.Theme.Error.Sprint("✖ Unlock the spell with elemental gems first before upgrading!"))
+					} else {
+						ok, msg := nf.Player.UpgradeSorcery(targetSpell.ID)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					}
+				}
+				return false
+			}
+
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-8] select, [Enter] Equip/Unlock, [U] Upgrade, [Tab] Upgrades, or [Esc] Back."))
 			return false
 		}
-
-		if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '9' {
-			idx := int(choice[0] - '1')
-			selectedUpgradeIdx = idx
-			ok, msg := nf.Player.BuyUpgrade(upgradeTypes[idx])
-			if ok {
-				status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-			} else {
-				status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-			}
-			return false
-		}
-
-		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] to select, [→] or [1-9] to buy, [R] Roll, or [Esc] Back."))
-		return false
 	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
 
 	return nextView, quitGame
