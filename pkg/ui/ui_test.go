@@ -3570,6 +3570,53 @@ func TestFormatSorceryMenu(t *testing.T) {
 	}
 }
 
+func TestFormatSorceryMenuDescriptionWrapping(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Archmage")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+	allSpells := sc.All()
+	snap := p.Snapshot()
+
+	// Test across varying terminal widths including the user's width (~77) and narrow widths
+	testWidths := []int{85, 80, 77, 72, 65, 55, 45}
+	for _, w := range testWidths {
+		frame := thm.FormatSorceryMenu("v1.0.0", w, "", snap, allSpells, 1, 35)
+
+		// 1. Verify Toxic Spores long description is fully preserved and never truncated at "Poison Pr"
+		if !strings.Contains(frame, "25% Attack Poison Proc") {
+			t.Errorf("[Width %d] Expected full proc description '25%% Attack Poison Proc' to be preserved, frame:\n%s", w, frame)
+		}
+		if !strings.Contains(frame, "8 Strike Dmg") {
+			t.Errorf("[Width %d] Expected strike damage preserved", w)
+		}
+		if !strings.Contains(frame, "12 Poison Dmg over 4 ticks") {
+			t.Errorf("[Width %d] Expected DoT damage preserved", w)
+		}
+
+		// 2. Verify no line overflows the terminal width
+		for lineNum, l := range strings.Split(frame, "\n") {
+			vis := renderer.VisibleLen(l)
+			if vis > w {
+				t.Errorf("[Width %d] Line %d visible length %d exceeds width %d: %q", w, lineNum, vis, w, l)
+			}
+		}
+	}
+
+	// 3. Test direct formatSpellEffectLines helper
+	toxicDesc := "8 Strike Dmg, 12 Poison Dmg over 4 ticks, 25% Attack Poison Proc"
+	lines72 := thm.formatSpellEffectLines(toxicDesc, 72)
+	if len(lines72) != 2 {
+		t.Fatalf("Expected 2 wrapped lines at innerWidth 72, got %d: %v", len(lines72), lines72)
+	}
+	if !strings.Contains(lines72[0], "Effect: 8 Strike Dmg, 12 Poison Dmg over 4 ticks,") {
+		t.Errorf("Line 0 expected comma split, got: %s", lines72[0])
+	}
+	if !strings.Contains(lines72[1], "25% Attack Poison Proc") {
+		t.Errorf("Line 1 expected proc clause, got: %s", lines72[1])
+	}
+}
+
 func TestRenderResourcesBlockWithGems(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("GemMiner")

@@ -471,8 +471,18 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 			t.TextBold.Sprint(pSnap.Sorcery.EffectDesc),
 		)
+		if renderer.VisibleLen(focusLine) > innerWidth {
+			focusLine = fmt.Sprintf("Active Focus: %s %s",
+				pSnap.Sorcery.Icon,
+				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
+			)
+		}
 	} else {
-		focusLine = t.Hint.Sprint("Active Focus: None (Select an unlocked spell and press [Enter] to equip)")
+		if innerWidth < 68 {
+			focusLine = t.Hint.Sprint("Active Focus: None ([Enter] to equip unlocked spell)")
+		} else {
+			focusLine = t.Hint.Sprint("Active Focus: None (Select an unlocked spell and press [Enter] to equip)")
+		}
 	}
 
 	pouchCard := t.FrameBlock("💎 Elemental Gem Pouch & Focus", []string{gemLine, focusLine}, boxWidth, 4, t.GoldBold)
@@ -493,7 +503,12 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		isEquipped := pSnap.EquippedSorcery == sp.ID
 
 		keyBadge := t.OpenBracket + t.ID.Sprint(fmt.Sprintf("%d", i+1)) + t.CloseBracket
-		nameBadge := padRight(fmt.Sprintf("%s %s", sp.Icon, sp.Name), 18)
+		var nameBadge string
+		if innerWidth < 68 {
+			nameBadge = fmt.Sprintf("%s %s", sp.Icon, sp.Name)
+		} else {
+			nameBadge = padRight(fmt.Sprintf("%s %s", sp.Icon, sp.Name), 18)
+		}
 
 		var schoolColor *color.Color
 		switch sp.School {
@@ -508,7 +523,12 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		default:
 			schoolColor = t.LavenderBold
 		}
-		schoolBadge := schoolColor.Sprint(padRight(string(sp.School.String()), 6))
+		var schoolBadge string
+		if innerWidth < 68 {
+			schoolBadge = schoolColor.Sprint(sp.School.String())
+		} else {
+			schoolBadge = schoolColor.Sprint(padRight(string(sp.School.String()), 6))
+		}
 
 		var statusBadge string
 		var actionBadge string
@@ -516,7 +536,11 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 
 		if !prog.Unlocked {
 			statusBadge = t.Hint.Sprint("[ LOCKED ]")
-			costBadge = schoolColor.Sprintf("%d %s Gems", sp.UnlockCost, sp.School.String())
+			if innerWidth < 62 {
+				costBadge = schoolColor.Sprintf("%d %s", sp.UnlockCost, sp.School.String())
+			} else {
+				costBadge = schoolColor.Sprintf("%d %s Gems", sp.UnlockCost, sp.School.String())
+			}
 			if gems.Get(sp.School) >= sp.UnlockCost {
 				actionBadge = t.GreenBold.Sprint("[ Enter: Unlock ]")
 			} else {
@@ -533,7 +557,11 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 				costBadge = t.Success.Sprint("★ MAX")
 			} else {
 				upCost := sp.UpgradeCost(prog.Level)
-				costBadge = schoolColor.Sprintf("Next: %d %s", upCost, sp.School.String())
+				if innerWidth < 62 {
+					costBadge = schoolColor.Sprintf("Next: %d", upCost)
+				} else {
+					costBadge = schoolColor.Sprintf("Next: %d %s", upCost, sp.School.String())
+				}
 				if gems.Get(sp.School) >= upCost {
 					actionBadge = t.GreenBold.Sprint("[ U: Upgrade ]")
 				} else {
@@ -559,15 +587,15 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		if used1+2+actLen <= innerWidth {
 			spaces := getSpaces(innerWidth - used1 - actLen)
 			line1 = line1 + spaces + actionBadge
+		} else if used1 > innerWidth && innerWidth < 60 {
+			line1Left = fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), statusBadge, t.Pipe)
+			line1 = line1Left + costBadge
 		}
 
-		// Line 2: Indented effect description
-		line2 := fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))
-		if renderer.VisibleLen(line2) > innerWidth {
-			line2 = renderer.TruncateVisible(line2, innerWidth)
-		}
-
-		spellRows = append(spellRows, line1, line2)
+		// Line 2+: Indented effect description with responsive comma/word wrapping
+		effectLines := t.formatSpellEffectLines(effectDesc, innerWidth)
+		spellRows = append(spellRows, line1)
+		spellRows = append(spellRows, effectLines...)
 		if i < len(allSpells)-1 {
 			spellRows = append(spellRows, "")
 		}
@@ -590,4 +618,113 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	sb.WriteString(t.inputFormatter(">>"))
 
 	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// formatSpellEffectLines breaks a spell's effect description across lines
+// ensuring no line exceeds innerWidth and lines wrap cleanly at commas or word boundaries.
+func (t *Theme) formatSpellEffectLines(effectDesc string, innerWidth int) []string {
+	if innerWidth <= 0 {
+		return []string{fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))}
+	}
+
+	fullLine := fmt.Sprintf("     %s %s", t.Hint.Sprint("Effect:"), t.AltText.Sprint(effectDesc))
+	if renderer.VisibleLen(fullLine) <= innerWidth {
+		return []string{fullLine}
+	}
+
+	prefix := fmt.Sprintf("     %s ", t.Hint.Sprint("Effect:"))
+	prefixLen := 13 // 5 spaces + "Effect:" (7) + 1 space
+
+	hangIndent := strings.Repeat(" ", 13)
+	availCont := max(5, innerWidth-13)
+	if innerWidth < 50 {
+		hangIndent = "       "
+		availCont = max(5, innerWidth-7)
+	}
+
+	availFirst := max(5, innerWidth-prefixLen)
+
+	var lines []string
+	remainder := strings.TrimSpace(effectDesc)
+
+	// First line with "Effect: " prefix
+	chunk1, rest := splitNextChunk(remainder, availFirst)
+	lines = append(lines, prefix+t.AltText.Sprint(chunk1))
+	remainder = rest
+
+	// Subsequent lines with hanging indent
+	for remainder != "" {
+		chunkCont, nextRest := splitNextChunk(remainder, availCont)
+		lines = append(lines, hangIndent+t.AltText.Sprint(chunkCont))
+		remainder = nextRest
+	}
+
+	return lines
+}
+
+// splitNextChunk splits text into a head chunk that fits within maxWidth (breaking at
+// a trailing comma, then a word boundary, or finally hard-breaking) and returns the rest.
+func splitNextChunk(text string, maxWidth int) (string, string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", ""
+	}
+	if renderer.VisibleLen(text) <= maxWidth {
+		return text, ""
+	}
+
+	runes := []rune(text)
+
+	// Strategy 1: Break after comma (", ")
+	bestComma := -1
+	for i := range len(runes) - 1 {
+		if runes[i] == ',' && runes[i+1] == ' ' {
+			curWidth := renderer.VisibleLen(string(runes[:i+1]))
+			if curWidth <= maxWidth {
+				bestComma = i
+			} else {
+				break
+			}
+		}
+	}
+	if bestComma != -1 {
+		line1 := strings.TrimSpace(string(runes[:bestComma+1]))
+		rest := strings.TrimSpace(string(runes[bestComma+1:]))
+		if rest != "" {
+			return line1, rest
+		}
+	}
+
+	// Strategy 2: Word split at last space before maxWidth
+	bestSpace := -1
+	for i := range runes {
+		if runes[i] == ' ' {
+			curWidth := renderer.VisibleLen(string(runes[:i]))
+			if curWidth <= maxWidth {
+				bestSpace = i
+			} else {
+				break
+			}
+		}
+	}
+	if bestSpace != -1 {
+		line1 := strings.TrimSpace(string(runes[:bestSpace]))
+		rest := strings.TrimSpace(string(runes[bestSpace+1:]))
+		if rest != "" {
+			return line1, rest
+		}
+	}
+
+	// Strategy 3: Hard break at maxWidth
+	breakIdx := len(runes)
+	for i := range runes {
+		curWidth := renderer.VisibleLen(string(runes[:i+1]))
+		if curWidth > maxWidth && i > 0 {
+			breakIdx = i
+			break
+		}
+	}
+	line1 := strings.TrimSpace(string(runes[:breakIdx]))
+	rest := strings.TrimSpace(string(runes[breakIdx:]))
+	return line1, rest
 }
