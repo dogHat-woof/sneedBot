@@ -9,17 +9,23 @@ import (
 	"sneeder/pkg/renderer"
 )
 
-// formatConfigTabBar formats the 2-tab navigation bar for the Configuration menu.
+// formatConfigTabBar formats the 3-tab navigation bar for the Configuration menu.
 func (t *Theme) formatConfigTabBar(activeTab int, termWidth int) string {
-	var tab1, tab2 string
+	var tab1, tab2, tab3 string
 	if activeTab == 1 {
 		tab1 = t.Highlight.Sprint("[C] Color Themes (Active)")
 		tab2 = t.Hint.Sprint("[F] Log Filters")
-	} else {
+		tab3 = t.Hint.Sprint("[B] Layout Blocks")
+	} else if activeTab == 2 {
 		tab1 = t.Hint.Sprint("[C] Color Themes")
 		tab2 = t.Highlight.Sprint("[F] Log Filters (Active)")
+		tab3 = t.Hint.Sprint("[B] Layout Blocks")
+	} else {
+		tab1 = t.Hint.Sprint("[C] Color Themes")
+		tab2 = t.Hint.Sprint("[F] Log Filters")
+		tab3 = t.Highlight.Sprint("[B] Layout Blocks (Active)")
 	}
-	return t.formatTextCenter(tab1+"    "+tab2, termWidth)
+	return t.formatTextCenter(tab1+"    "+tab2+"    "+tab3, termWidth)
 }
 
 func formatToggleBadge(enabled bool, t *Theme) string {
@@ -31,8 +37,8 @@ func formatToggleBadge(enabled bool, t *Theme) string {
 
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
 func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg string, filters player.LogFilterConfig, pSnap player.Snapshot) string {
-	keys := []string{"1-6", "7", "C", "Esc", "qa"}
-	labels := []string{"Toggle", "Reset", "Themes", "Back", "Quit"}
+	keys := []string{"1-6", "7", "C", "B", "Esc", "qa"}
+	labels := []string{"Toggle", "Reset", "Themes", "Blocks", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -119,8 +125,8 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 
 // FormatConfigThemeTab renders Tab 1 of the configuration menu (Themes with Config header and tabs).
 func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot, termHeight ...int) string {
-	keys := []string{"1-8", "C", "F", "Esc", "qa"}
-	labels := []string{"Select", "Cycle", "Filters", "Back", "Quit"}
+	keys := []string{"1-8", "C", "F", "B", "Esc", "qa"}
+	labels := []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
 
 	var sb LineBuilder
 
@@ -216,10 +222,186 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	return strings.TrimRight(sb.String(), "\r\n")
 }
 
-// FormatConfigMenu renders either Tab 1 (Themes) or Tab 2 (Log Filters) of the Configuration dashboard.
-func (t *Theme) FormatConfigMenu(version string, termWidth int, activeTab int, statusMsg string, activeTheme string, filters player.LogFilterConfig, pSnap player.Snapshot, termHeight ...int) string {
-	if activeTab == 2 {
-		return t.FormatLogFiltersMenu(version, termWidth, statusMsg, filters, pSnap)
+// FormatConfigBlocksTab renders Tab 3 of the configuration menu (Modular Log Viewer Blocks).
+func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg string, pSnap player.Snapshot, selectedIdx int, termHeight ...int) string {
+	keys := []string{"1-5", "U/D", "M", "R", "Esc", "qa"}
+	labels := []string{"Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
+
+	var sb LineBuilder
+
+	// Header
+	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+	sb.WriteByte('\n')
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+
+	// Player Status Bar (if player initialized)
+	if pSnap.Name != "" {
+		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
+		sb.WriteByte('\n')
 	}
-	return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap, termHeight...)
+
+	// Configuration Header & Tabs
+	sb.WriteLine(t.formatRainbowHeader("⚙️ Game Configuration", termWidth))
+	sb.WriteLine(t.formatConfigTabBar(3, termWidth))
+	sb.WriteByte('\n')
+
+	subHeader := "Customize, toggle, and reorder modular data blocks for the Live Combat Log Viewer"
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	cfg := pSnap.LogViewerConfig()
+	cfg.Normalize()
+
+	// Layout Mode line
+	modeBadge := t.Success.Sprint("[ Auto: Side-by-Side if wide ]")
+	if cfg.LayoutMode == "stacked" {
+		modeBadge = t.Highlight.Sprint("[ Stacked: 1 on top of 1 ]")
+	}
+	layoutLine := fmt.Sprintf("  Layout Mode: %s   %s", modeBadge, t.Hint.Sprint("(Press [M] to change)"))
+	sb.WriteLine(layoutLine)
+	sb.WriteByte('\n')
+
+	blockMeta := map[string]struct {
+		name string
+		icon string
+	}{
+		player.BlockBars:         {"Vitality & Combat Bars", "📊"},
+		player.BlockLocation:     {"Location & Zone Mastery", "🗺️"},
+		player.BlockLogs:         {"Live Combat Logs", "📜"},
+		player.BlockAchievements: {"Closest Achievements", "🏆"},
+		player.BlockSession:      {"Current Session Overview", "⏱️"},
+	}
+
+	leftPad := "  "
+	if termWidth >= 75 {
+		leftPad = "    "
+	}
+
+	// Block entries in their current configured Order
+	for i, bID := range cfg.Order {
+		meta := blockMeta[bID]
+		enabled := cfg.Enabled[bID]
+		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
+		posBadge := t.Hint.Sprintf("#%d", i+1)
+		statusBadge := formatToggleBadge(enabled, t)
+
+		cursor := "  "
+		if i == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
+		nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), 28)
+		if termWidth < 70 {
+			nameStr = fmt.Sprintf("%s %s", meta.icon, meta.name)
+		}
+
+		upBtn := t.Hint.Sprint("[ ▲ Up ]")
+		downBtn := t.Hint.Sprint("[ ▼ Down ]")
+		if i == selectedIdx {
+			upBtn = t.Highlight.Sprint("[ ▲ Up ]")
+			downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+		}
+
+		rowLine := fmt.Sprintf("%s%s%s %s  %s  %s  %s %s",
+			leftPad,
+			cursor,
+			keyBadge,
+			posBadge,
+			t.TextBold.Sprint(nameStr),
+			statusBadge,
+			upBtn,
+			downBtn,
+		)
+		sb.WriteLine(rowLine)
+	}
+
+	sb.WriteByte('\n')
+
+	// Sample Layout Preview
+	previewTitle := t.AltTextBold.Sprint("Sample Stack Preview: ")
+	var previewItems []string
+	if cfg.LayoutMode != "stacked" && termWidth >= 78 {
+		active := cfg.ActiveBlocks()
+		for i := 0; i < len(active); {
+			b := active[i]
+			if b == player.BlockLogs {
+				previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint("📜 Live Combat Logs (Full Width)")+t.CloseBracket)
+				i++
+				continue
+			}
+			if i+1 < len(active) && active[i+1] != player.BlockLogs {
+				mA := blockMeta[b]
+				mB := blockMeta[active[i+1]]
+				paired := fmt.Sprintf("%s%s%s  %s%s%s",
+					t.OpenBracket, t.TextBold.Sprint(mA.icon+" "+mA.name), t.CloseBracket,
+					t.OpenBracket, t.TextBold.Sprint(mB.icon+" "+mB.name), t.CloseBracket,
+				)
+				previewItems = append(previewItems, paired)
+				i += 2
+				continue
+			}
+			mA := blockMeta[b]
+			previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint(mA.icon+" "+mA.name)+t.CloseBracket)
+			i++
+		}
+	} else {
+		for _, b := range cfg.ActiveBlocks() {
+			meta := blockMeta[b]
+			previewItems = append(previewItems, t.OpenBracket+t.TextBold.Sprint(meta.icon+" "+meta.name)+t.CloseBracket)
+		}
+	}
+
+	fullPreview := previewTitle + strings.Join(previewItems, " ↓ ")
+	if renderer.VisibleLen(fullPreview) > termWidth-4 && termWidth > 20 {
+		wrapped := t.WrapStatusMessage(fullPreview, termWidth-4)
+		for l := range strings.SplitSeq(wrapped, "\n") {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+	} else {
+		sb.WriteLine(t.formatTextCenter(fullPreview, termWidth))
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-5] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs"), termWidth))
+	}
+	sb.WriteString(t.inputFormatter(">>"))
+
+	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// FormatConfigMenu renders Tab 1 (Themes), Tab 2 (Log Filters), or Tab 3 (Layout Blocks) of the Configuration dashboard.
+func (t *Theme) FormatConfigMenu(
+	version string,
+	termWidth int,
+	activeTab int,
+	statusMsg string,
+	activeTheme string,
+	filters player.LogFilterConfig,
+	pSnap player.Snapshot,
+	optArgs ...int,
+) string {
+	termHeight := 0
+	selectedBlockIdx := 0
+	if len(optArgs) > 0 {
+		termHeight = optArgs[0]
+	}
+	if len(optArgs) > 1 {
+		selectedBlockIdx = optArgs[1]
+	}
+
+	switch activeTab {
+	case 2:
+		return t.FormatLogFiltersMenu(version, termWidth, statusMsg, filters, pSnap)
+	case 3:
+		return t.FormatConfigBlocksTab(version, termWidth, statusMsg, pSnap, selectedBlockIdx, termHeight)
+	default:
+		return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap, termHeight)
+	}
 }

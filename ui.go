@@ -15,6 +15,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
 	"sneeder/pkg/ui"
 	"sneeder/pkg/zone"
@@ -619,6 +620,11 @@ func (nf *Sneed) gameManagerStart(slot int) {
 	nf.Manager.StartAutoCombat(nf.gameCtx)
 	nf.Manager.StartPassiveRegen(nf.gameCtx, 60*time.Second)
 	nf.Manager.StartAutoSave(nf.gameCtx, 5*time.Second)
+
+	// Reset active session baseline
+	if nf.Player != nil {
+		nf.Player.ResetSessionStats()
+	}
 }
 
 // =====================================================================
@@ -659,9 +665,8 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			summaryLineCount++ // For spacing newline
 		}
 
-		// 1. Calculate how many log lines fit in the remaining terminal space
-		maxLogs := termHeight - (staticUIHeight + summaryLineCount)
-		maxLogs = max(3, maxLogs)
+		// 1. Calculate safe buffer for rolling logs
+		logBufferCap := max(50, termHeight*2)
 
 		// 2. Non-blockingly drain pending combat logs
 		for {
@@ -679,22 +684,26 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		}
 	Drained:
 
-		// Trim old logs so the slice never exceeds the current screen capacity
-		if len(logs) > maxLogs {
-			logs = logs[len(logs)-maxLogs:]
+		// Trim old logs so the slice never grows unbounded
+		if len(logs) > logBufferCap {
+			logs = logs[len(logs)-logBufferCap:]
 		}
 
-		// 3. Render frame with maxLogs and animated autosave badge passed down
+		// 3. Render frame with modular stacked data blocks
 		displayLogs := logs
 		if nf.pendingQuit {
 			displayLogs = append([]string(nil), logs...)
 			displayLogs = append(displayLogs, nf.Theme.Hint.Sprint("⚠️  Press 'a' to confirm quit (qa), or any other key to cancel."))
-			if len(displayLogs) > maxLogs {
-				displayLogs = displayLogs[len(displayLogs)-maxLogs:]
-			}
 		}
 
-		frame := nf.Theme.FormatLogViewerMenu(Version, termWidth, displayLogs, maxLogs, snap)
+		// Active Enemy snapshot if any
+		var activeEnemySnap *enemy.Snapshot
+		if ae := nf.Manager.ActiveEnemy(); ae != nil {
+			eSnap := ae.Snapshot()
+			activeEnemySnap = &eSnap
+		}
+
+		frame := nf.Theme.FormatModularLogViewer(Version, termWidth, termHeight, displayLogs, snap, activeEnemySnap, snap.Session)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1141,8 +1150,9 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 
 func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 	var (
-		status     statusBanner
-		currentTab = 1 // 1: Color Themes, 2: Log Filters
+		status           statusBanner
+		currentTab       = 1 // 1: Color Themes, 2: Log Filters, 3: Layout Blocks
+		selectedBlockIdx = 0
 	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -1153,11 +1163,74 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			filters = snap.LogFilters()
 		}
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap, termHeight)
+		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap, termHeight, selectedBlockIdx)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
 			return false
+		}
+
+		// Handle mouse click if any
+		if col, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			summaryLineCount := 0
+			if snap.Name != "" {
+				summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
+				summaryLineCount = strings.Count(summaryBlock, "\n") + 1
+			}
+
+			// Tab bar row is roughly at 8 + summaryLineCount
+			tabRow := 8 + summaryLineCount
+			if row >= tabRow-1 && row <= tabRow+1 {
+				third := max(1, termWidth/3)
+				if col < third {
+					currentTab = 1
+				} else if col < 2*third {
+					currentTab = 2
+				} else {
+					currentTab = 3
+				}
+				status.Clear()
+				return false
+			}
+
+			if currentTab == 3 && nf.Player != nil {
+				cfg := nf.Player.LogViewerConfig()
+				layoutModeRow := tabRow + 4
+				firstBlockRow := tabRow + 6
+
+				// Click on layout mode
+				if row == layoutModeRow || row == layoutModeRow-1 {
+					updated := nf.Player.CycleLogViewerLayoutMode()
+					status.Set(nf.Theme.Success.Sprintf("Layout mode set to %s.", updated.LayoutMode))
+					return false
+				}
+
+				// Click on block rows
+				if row >= firstBlockRow && row < firstBlockRow+len(cfg.Order) {
+					idx := row - firstBlockRow
+					selectedBlockIdx = idx
+					bID := cfg.Order[idx]
+
+					// Check column for up/down/toggle
+					if col >= termWidth-12 {
+						nf.Player.MoveLogViewerBlock(bID, false)
+						selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+						status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
+					} else if col >= termWidth-24 {
+						nf.Player.MoveLogViewerBlock(bID, true)
+						selectedBlockIdx = max(0, selectedBlockIdx-1)
+						status.Set(nf.Theme.Success.Sprintf("Moved %s up.", bID))
+					} else {
+						updated := nf.Player.ToggleLogViewerBlock(bID)
+						state := "OFF"
+						if updated.Enabled[bID] {
+							state = "ON"
+						}
+						status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
+					}
+					return false
+				}
+			}
 		}
 
 		choice, quit := nf.processInputString(rawInput)
@@ -1169,30 +1242,31 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "esc") {
 			nextView = viewLogs
 			return true
 		}
 
 		// Tab navigation via Tab key
 		if rawInput == "\t" {
-			if currentTab == 1 {
-				currentTab = 2
-			} else {
-				currentTab = 1
-			}
+			currentTab = (currentTab % 3) + 1
+			status.Clear()
+			return false
+		}
+
+		// Universal direct tab jumps
+		if strings.EqualFold(choice, "b") {
+			currentTab = 3
+			status.Clear()
+			return false
+		}
+		if strings.EqualFold(choice, "f") {
+			currentTab = 2
 			status.Clear()
 			return false
 		}
 
 		if currentTab == 1 {
-			// Switch to Tab 2 via 'F'
-			if strings.EqualFold(choice, "f") {
-				currentTab = 2
-				status.Clear()
-				return false
-			}
-
 			// Cycle theme hotkey
 			if strings.EqualFold(choice, "c") {
 				next := ui.NextTheme(nf.Theme.Name)
@@ -1225,7 +1299,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			case "8":
 				targetTheme = "grayscale"
 			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-8, [C]ycle, [F] Filters, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-8, [C]ycle, [F] Filters, [B] Blocks, or [Esc] Back to Logs."))
 				return false
 			}
 
@@ -1238,7 +1312,71 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		// Tab 2: Log Filters
+		if currentTab == 2 {
+			if strings.EqualFold(choice, "c") {
+				currentTab = 1
+				status.Clear()
+				return false
+			}
+
+			if nf.Player == nil {
+				status.Set(nf.Theme.Error.Sprint("No active player loaded."))
+				return false
+			}
+
+			switch choice {
+			case "1":
+				updated := nf.Player.ToggleLogFilter("autosave")
+				stateStr := "OFF"
+				if updated.ShowAutosave {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Autosave log stream set to %s.", stateStr))
+			case "2":
+				updated := nf.Player.ToggleLogFilter("enemy")
+				stateStr := "OFF"
+				if updated.ShowEnemy {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Enemy attack log stream set to %s.", stateStr))
+			case "3":
+				updated := nf.Player.ToggleLogFilter("pet")
+				stateStr := "OFF"
+				if updated.ShowPet {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Companion pet log stream set to %s.", stateStr))
+			case "4":
+				updated := nf.Player.ToggleLogFilter("player")
+				stateStr := "OFF"
+				if updated.ShowPlayer {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Player attack log stream set to %s.", stateStr))
+			case "5":
+				updated := nf.Player.ToggleLogFilter("rewards")
+				stateStr := "OFF"
+				if updated.ShowRewards {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("Rewards & drop log stream set to %s.", stateStr))
+			case "6":
+				updated := nf.Player.ToggleLogFilter("system")
+				stateStr := "OFF"
+				if updated.ShowSystem {
+					stateStr = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("System recovery log stream set to %s.", stateStr))
+			case "7":
+				nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
+				status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
+			default:
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, [B] for Blocks, or [Esc] Back to Logs."))
+			}
+			return false
+		}
+
+		// Tab 3: Layout Blocks
 		if strings.EqualFold(choice, "c") {
 			currentTab = 1
 			status.Clear()
@@ -1250,56 +1388,73 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		switch choice {
-		case "1":
-			updated := nf.Player.ToggleLogFilter("autosave")
-			stateStr := "OFF"
-			if updated.ShowAutosave {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("Autosave log stream set to %s.", stateStr))
-		case "2":
-			updated := nf.Player.ToggleLogFilter("enemy")
-			stateStr := "OFF"
-			if updated.ShowEnemy {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("Enemy attack log stream set to %s.", stateStr))
-		case "3":
-			updated := nf.Player.ToggleLogFilter("pet")
-			stateStr := "OFF"
-			if updated.ShowPet {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("Companion pet log stream set to %s.", stateStr))
-		case "4":
-			updated := nf.Player.ToggleLogFilter("player")
-			stateStr := "OFF"
-			if updated.ShowPlayer {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("Player attack log stream set to %s.", stateStr))
-		case "5":
-			updated := nf.Player.ToggleLogFilter("rewards")
-			stateStr := "OFF"
-			if updated.ShowRewards {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("Rewards & drop log stream set to %s.", stateStr))
-		case "6":
-			updated := nf.Player.ToggleLogFilter("system")
-			stateStr := "OFF"
-			if updated.ShowSystem {
-				stateStr = "ON"
-			}
-			status.Set(nf.Theme.Success.Sprintf("System recovery log stream set to %s.", stateStr))
-		case "7":
-			nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
-			status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
-		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-6] to toggle, [7] to reset, [C] for Themes, or [Esc] Back to Logs."))
+		cfg := nf.Player.LogViewerConfig()
+
+		// Arrow navigation
+		if rawInput == "\x1b[A" || strings.EqualFold(choice, "k") {
+			selectedBlockIdx = max(0, selectedBlockIdx-1)
+			return false
 		}
-		return false
+		if rawInput == "\x1b[B" || strings.EqualFold(choice, "j") {
+			selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+			return false
+		}
+
+		// Direct 1-5 selection/toggle
+		switch choice {
+		case "1", "2", "3", "4", "5":
+			idx := int(choice[0] - '1')
+			if idx < len(cfg.Order) {
+				selectedBlockIdx = idx
+				bID := cfg.Order[idx]
+				updated := nf.Player.ToggleLogViewerBlock(bID)
+				state := "OFF"
+				if updated.Enabled[bID] {
+					state = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
+			}
+			return false
+		case "m":
+			updated := nf.Player.CycleLogViewerLayoutMode()
+			status.Set(nf.Theme.Success.Sprintf("Layout mode set to %s.", updated.LayoutMode))
+			return false
+		case "r":
+			nf.Player.SetLogViewerConfig(player.DefaultLogViewerConfig())
+			selectedBlockIdx = 0
+			status.Set(nf.Theme.Success.Sprint("Log viewer blocks reset to default order."))
+			return false
+		case "u", "+", "[":
+			if selectedBlockIdx < len(cfg.Order) {
+				bID := cfg.Order[selectedBlockIdx]
+				nf.Player.MoveLogViewerBlock(bID, true)
+				selectedBlockIdx = max(0, selectedBlockIdx-1)
+				status.Set(nf.Theme.Success.Sprintf("Moved %s up.", bID))
+			}
+			return false
+		case "d", "-", "]":
+			if selectedBlockIdx < len(cfg.Order) {
+				bID := cfg.Order[selectedBlockIdx]
+				nf.Player.MoveLogViewerBlock(bID, false)
+				selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+				status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
+			}
+			return false
+		case "t", " ":
+			if selectedBlockIdx < len(cfg.Order) {
+				bID := cfg.Order[selectedBlockIdx]
+				updated := nf.Player.ToggleLogViewerBlock(bID)
+				state := "OFF"
+				if updated.Enabled[bID] {
+					state = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
+			}
+			return false
+		default:
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-5] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
+			return false
+		}
 	}, 500*time.Millisecond)
 
 	return nextView, quitGame

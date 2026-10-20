@@ -992,6 +992,92 @@ func TestPlayerLogFilterConfig(t *testing.T) {
 	}
 }
 
+func TestPlayerLogViewerConfig(t *testing.T) {
+	p := NewPlayer("LayoutHero")
+
+	// 1. Initial defaults
+	cfg := p.LogViewerConfig()
+	if len(cfg.Order) != 5 {
+		t.Fatalf("Expected 5 ordered blocks, got %d", len(cfg.Order))
+	}
+	if cfg.LayoutMode != "auto" {
+		t.Errorf("Expected default layout mode auto, got %s", cfg.LayoutMode)
+	}
+	for _, b := range AllLogViewerBlocks {
+		if !cfg.Enabled[b] {
+			t.Errorf("Expected block %s to be enabled by default", b)
+		}
+	}
+
+	// 2. Toggle block
+	updated := p.ToggleLogViewerBlock(BlockAchievements)
+	if updated.Enabled[BlockAchievements] {
+		t.Errorf("Expected BlockAchievements to be disabled after toggle")
+	}
+
+	// 3. Move block up
+	// Default order is [bars, location, logs, achievements, session]
+	// Move location up -> [location, bars, logs, achievements, session]
+	moved := p.MoveLogViewerBlock(BlockLocation, true)
+	if moved.Order[0] != BlockLocation || moved.Order[1] != BlockBars {
+		t.Errorf("Expected location at index 0 after move up, got order: %v", moved.Order)
+	}
+
+	// Move location up when already at top -> no change
+	movedAgain := p.MoveLogViewerBlock(BlockLocation, true)
+	if movedAgain.Order[0] != BlockLocation {
+		t.Errorf("Moving top block up should be a no-op")
+	}
+
+	// Move location down -> back to index 1
+	movedDown := p.MoveLogViewerBlock(BlockLocation, false)
+	if movedDown.Order[1] != BlockLocation {
+		t.Errorf("Expected location at index 1 after move down, got order: %v", movedDown.Order)
+	}
+
+	// 4. Cycle layout mode
+	mode := p.CycleLogViewerLayoutMode()
+	if mode.LayoutMode != "stacked" {
+		t.Errorf("Expected layout mode stacked, got %s", mode.LayoutMode)
+	}
+	mode2 := p.CycleLogViewerLayoutMode()
+	if mode2.LayoutMode != "auto" {
+		t.Errorf("Expected layout mode auto after second cycle, got %s", mode2.LayoutMode)
+	}
+
+	// 5. Normalization on missing blocks
+	corruptCfg := LogViewerConfig{
+		Order:   []string{"bars"},
+		Enabled: map[string]bool{"bars": true},
+	}
+	corruptCfg.Normalize()
+	if len(corruptCfg.Order) != 5 {
+		t.Errorf("Normalize should restore missing blocks, got %d", len(corruptCfg.Order))
+	}
+
+	// 6. Persistence across Save and Load
+	sd := p.SaveData()
+	if sd.Base.LogViewer == nil {
+		t.Fatalf("SaveData missing Base.LogViewer")
+	}
+	reloaded := NewPlayerFromSave(sd)
+	reloadedCfg := reloaded.LogViewerConfig()
+	if reloadedCfg.Enabled[BlockAchievements] != false {
+		t.Errorf("Reloaded config did not preserve disabled BlockAchievements")
+	}
+
+	// 7. Prevent disabling all blocks
+	for _, b := range AllLogViewerBlocks {
+		if p.LogViewerConfig().Enabled[b] {
+			p.ToggleLogViewerBlock(b)
+		}
+	}
+	safeCfg := p.LogViewerConfig()
+	if !safeCfg.Enabled[BlockLogs] {
+		t.Errorf("Expected BlockLogs to remain enabled when all blocks toggled off")
+	}
+}
+
 func TestPlayerLastSavedMetadata(t *testing.T) {
 	p := NewPlayer("SaveTimestampHero")
 

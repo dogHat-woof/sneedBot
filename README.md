@@ -120,10 +120,10 @@ Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage an
 - **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
 
 ### ⚙️ Game Configuration & Customization (`[C]`)
-Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 2 tabs:
+Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 3 tabs:
 - **Color Themes (Tab 1 / `[C]`)**:
   - Choose between 8 expertly crafted 21-color themes with real-time visual swatches and instant palette switching.
-  - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), and tab switching (`F` for Filters).
+  - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), and tab switching (`F` for Filters, `B` for Blocks).
   - Terminal-height-aware compact view automatically condenses descriptions on screens smaller than 34 lines.
 - **Live Log Filters (Tab 2 / `[F]`)**:
   - Granular control over the live combat log stream. Toggle individual event categories on/off (`1`–`6`) or reset all to defaults (`7`):
@@ -133,12 +133,27 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
     - `4`: **Player Attack Logs** (player strikes, critical hits, double hits, misses)
     - `5`: **Rewards & Drops** (encounter victories, ticket drops, zone level-up notices)
     - `6`: **System & Recovery** (Auto-Healer passive HP regeneration ticks and revival countdowns)
+- **Modular Log Viewer Blocks (Tab 3 / `[B]`)**:
+  - Customize, toggle on/off, and reorder the 5 modular data blocks stacked in the Live Combat Log Viewer.
+  - Interactive ordering & controls: support both mouse clicking (on block rows, toggle badges, up/down buttons, layout mode button) and keyboard controls (`1`–`5` toggle, `j`/`k`/arrows to select, `u`/`d` or `+`/`-` or `[`/`]` to move, `m` to cycle layout mode between Auto and Stacked, `r` to reset to defaults).
+  - Live sample stack preview showing real-time paired or stacked card layout.
 
-### 🖥️ Custom Terminal UI & Renderer
+### 🖥️ Custom Terminal UI & Modular Layout Engine
+- **Modular Stacked Log Viewer**: The central Live Combat Log Viewer (`[L]`) features customizable, stackable data blocks:
+  - 📊 **Vitality & Combat Bars**: Player HP bar with color-coded safety thresholds, Player XP gauge to next level, and active enemy HP bar with name and status.
+  - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
+  - 📜 **Live Combat Logs**: Real-time combat actions, hits, crits, double hits, loot drops, and celebratory level-ups.
+  - 🏆 **Closest Achievements**: Top closest achievements to their next milestone, featuring percentage progress gauges and target levels.
+  - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet status).
+- **Responsive Adaptive Layout Engine**:
+  - **Wide Displays ($\ge 78$ columns)**: Compact cards automatically pair side-by-side in dual columns to maximize horizontal density, while full-width blocks (like Live Combat Logs) span the entire screen width.
+  - **Narrow Displays ($< 78$ columns)**: Cards automatically stack 1-on-1 vertically with visual truncation to eliminate horizontal wrapping or line overflow.
+  - **Dynamic Height Budgeting**: Combat logs dynamically absorb remaining terminal height to maximize history while preserving framed block borders and terminal bounds.
+  - **Layout Modes**: Easily switch between **Auto** (side-by-side when wide) and **Stacked** (always 1-on-1) via keyboard (`M`) or mouse click.
+- **SGR Mouse & Raw Keyboard Input**: Full terminal mouse click tracking (clicking tabs, block rows, movement buttons, and toggles) alongside single-keystroke responsiveness without waiting for Enter.
 - **Hub-and-Spoke Navigation**: The live combat Log Viewer (`[L]`) serves as the central game hub. Pressing `[Esc]` consistently returns players to the Log Viewer from any screen.
 - **Isolated Modal Menus**: Specialized views (`Stats [S]`, `Configuration [C]`, and `Help [H]`) are isolated modal screens that must be exited via `[Esc]` back to the base Log Viewer, keeping menus clean and uncluttered.
 - **Responsive Paginated Help Guide (`[H]`)**: Interactive guide with automatic word wrapping and height-aware pagination (`[N]` Next, `[P]` Previous) to prevent text truncation on narrow or short terminal windows.
-- **Raw Mode Input**: Single-keystroke responsiveness without waiting for Enter (`1`-`9` for upgrades, `L` for logs, `U` for upgrades, `Z` for zones, `S` for stats, `C` for config, `H` for help, `Esc` to return to logs, `qa` or sequential `q` then `a` to save & quit).
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
   - Dynamically packs character stats (Level, HP, XP to next level) and resource badges into balanced rows.
@@ -265,9 +280,16 @@ make build-all
 | | `0` | Unequip active companion |
 | **Configuration Menu** | `C` | Switch to Color Themes (Tab 1) / Cycle theme |
 | | `F` | Switch to Log Filters (Tab 2) |
+| | `B` | Switch to Layout Blocks (Tab 3) |
 | | `1` - `8` | Directly select color theme (Tab 1) |
 | | `1` - `6` | Toggle individual log streams (Tab 2) |
 | | `7` | Reset log stream filters to defaults (Tab 2) |
+| | `1` - `5` | Toggle block on / off (Tab 3) |
+| | `j` / `k` or `↑` / `↓` | Select layout block cursor (Tab 3) |
+| | `u` / `d` or `+` / `-` | Move selected block up / down (Tab 3) |
+| | `M` | Cycle Layout Mode between Auto and Stacked (Tab 3) |
+| | `R` | Reset layout blocks to default stack (Tab 3) |
+| | Left Mouse Click | Click tabs, block rows, toggles, or move buttons |
 | | `Esc` | Exit configuration and return to Log Viewer |
 | **Statistics & Bestiary** | `1` / `B` | Switch to Monster Bestiary (Tab 1) |
 | | `2` / `R` | Switch to Player Records (Tab 2) |

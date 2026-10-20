@@ -37,6 +37,109 @@ func DefaultLogFilterConfig() LogFilterConfig {
 	}
 }
 
+// LogViewerBlock defines the identifier of a data block in the modular log viewer.
+type LogViewerBlock = string
+
+const (
+	BlockBars         LogViewerBlock = "bars"
+	BlockLocation     LogViewerBlock = "location"
+	BlockLogs         LogViewerBlock = "logs"
+	BlockAchievements LogViewerBlock = "achievements"
+	BlockSession      LogViewerBlock = "session"
+)
+
+// AllLogViewerBlocks contains all valid block identifiers in canonical default order.
+var AllLogViewerBlocks = []string{
+	BlockBars,
+	BlockLocation,
+	BlockLogs,
+	BlockAchievements,
+	BlockSession,
+}
+
+// LogViewerConfig controls the layout and ordering of modular blocks in the live combat Log Viewer.
+type LogViewerConfig struct {
+	Order      []string        `json:"order"`                 // Display order of blocks
+	Enabled    map[string]bool `json:"enabled"`               // Enabled status per block
+	LayoutMode string          `json:"layout_mode,omitempty"` // "auto", "stacked"
+}
+
+// DefaultLogViewerConfig returns the default block layout configuration.
+func DefaultLogViewerConfig() LogViewerConfig {
+	return LogViewerConfig{
+		Order: []string{BlockBars, BlockLocation, BlockLogs, BlockAchievements, BlockSession},
+		Enabled: map[string]bool{
+			BlockBars:         true,
+			BlockLocation:     true,
+			BlockLogs:         true,
+			BlockAchievements: true,
+			BlockSession:      true,
+		},
+		LayoutMode: "auto",
+	}
+}
+
+// Normalize ensures all standard blocks exist in Order and Enabled, repairing any missing keys.
+func (cfg *LogViewerConfig) Normalize() {
+	if cfg.Enabled == nil {
+		cfg.Enabled = make(map[string]bool)
+	}
+	if cfg.LayoutMode != "stacked" && cfg.LayoutMode != "auto" {
+		cfg.LayoutMode = "auto"
+	}
+
+	present := make(map[string]bool)
+	var newOrder []string
+	for _, b := range cfg.Order {
+		for _, valid := range AllLogViewerBlocks {
+			if b == valid && !present[b] {
+				present[b] = true
+				newOrder = append(newOrder, b)
+				break
+			}
+		}
+	}
+	// Append any missing blocks to the end of Order
+	for _, valid := range AllLogViewerBlocks {
+		if !present[valid] {
+			newOrder = append(newOrder, valid)
+			if _, exists := cfg.Enabled[valid]; !exists {
+				cfg.Enabled[valid] = true
+			}
+		}
+	}
+	cfg.Order = newOrder
+}
+
+// ActiveBlocks returns the enabled block IDs in order.
+func (cfg LogViewerConfig) ActiveBlocks() []string {
+	cfg.Normalize()
+	var active []string
+	for _, b := range cfg.Order {
+		if cfg.Enabled[b] {
+			active = append(active, b)
+		}
+	}
+	if len(active) == 0 {
+		return []string{BlockLogs}
+	}
+	return active
+}
+
+// Clone creates a deep copy of LogViewerConfig.
+func (cfg LogViewerConfig) Clone() LogViewerConfig {
+	newOrder := append([]string(nil), cfg.Order...)
+	newEnabled := make(map[string]bool, len(cfg.Enabled))
+	for k, v := range cfg.Enabled {
+		newEnabled[k] = v
+	}
+	return LogViewerConfig{
+		Order:      newOrder,
+		Enabled:    newEnabled,
+		LayoutMode: cfg.LayoutMode,
+	}
+}
+
 // BaseStats holds immutable or structural player stats
 type BaseStats struct {
 	Name         string           `json:"name"`
@@ -44,6 +147,7 @@ type BaseStats struct {
 	CurrentZone  zone.ID          `json:"current_zone"`
 	Theme        string           `json:"theme,omitempty"`
 	LogFilters   *LogFilterConfig `json:"log_filters,omitempty"`
+	LogViewer    *LogViewerConfig `json:"log_viewer,omitempty"`
 }
 
 // CombatStats holds dynamic combat attributes
@@ -382,12 +486,14 @@ type Player struct {
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
 func NewPlayer(name string) *Player {
 	defFilters := DefaultLogFilterConfig()
+	defViewer := DefaultLogViewerConfig()
 	return &Player{
 		base: BaseStats{
 			Name:         name,
 			BaseInterval: 5 * time.Second,
 			CurrentZone:  zone.ProsperingGrounds,
 			LogFilters:   &defFilters,
+			LogViewer:    &defViewer,
 		},
 		stats: CombatStats{
 			Level:       1,
@@ -492,6 +598,12 @@ func NewPlayerFromSave(data SaveData) *Player {
 	if base.LogFilters == nil {
 		defFilters := DefaultLogFilterConfig()
 		base.LogFilters = &defFilters
+	}
+	if base.LogViewer == nil {
+		defViewer := DefaultLogViewerConfig()
+		base.LogViewer = &defViewer
+	} else {
+		base.LogViewer.Normalize()
 	}
 
 	meta := data.Meta
@@ -678,9 +790,20 @@ func (p *Player) Snapshot() Snapshot {
 	if p.base.LogFilters != nil {
 		lfCopy := *p.base.LogFilters
 		baseCopy.LogFilters = &lfCopy
+	}
+	if p.base.LogViewer != nil {
+		lvCopy := p.base.LogViewer.Clone()
+		baseCopy.LogViewer = &lvCopy
 	} else {
 		def := DefaultLogFilterConfig()
 		baseCopy.LogFilters = &def
+	}
+	if p.base.LogViewer != nil {
+		lvCopy := p.base.LogViewer.Clone()
+		baseCopy.LogViewer = &lvCopy
+	} else {
+		def := DefaultLogViewerConfig()
+		baseCopy.LogViewer = &def
 	}
 
 	return Snapshot{
@@ -709,6 +832,10 @@ func (p *Player) SaveData() SaveData {
 	if p.base.LogFilters != nil {
 		lfCopy := *p.base.LogFilters
 		baseCopy.LogFilters = &lfCopy
+	}
+	if p.base.LogViewer != nil {
+		lvCopy := p.base.LogViewer.Clone()
+		baseCopy.LogViewer = &lvCopy
 	}
 
 	metaCopy := p.meta
@@ -841,6 +968,109 @@ func (s Snapshot) LogFilters() LogFilterConfig {
 		return DefaultLogFilterConfig()
 	}
 	return *s.BaseStats.LogFilters
+}
+
+// LogViewerConfig returns the active log viewer layout configuration.
+func (p *Player) LogViewerConfig() LogViewerConfig {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.base.LogViewer == nil {
+		return DefaultLogViewerConfig()
+	}
+	cfg := p.base.LogViewer.Clone()
+	cfg.Normalize()
+	return cfg
+}
+
+// SetLogViewerConfig updates the active log viewer layout configuration.
+func (p *Player) SetLogViewerConfig(cfg LogViewerConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cfg.Normalize()
+	p.base.LogViewer = &cfg
+}
+
+// ToggleLogViewerBlock toggles the enabled state of a modular block.
+func (p *Player) ToggleLogViewerBlock(blockID string) LogViewerConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base.LogViewer == nil {
+		def := DefaultLogViewerConfig()
+		p.base.LogViewer = &def
+	}
+	p.base.LogViewer.Normalize()
+	curr := p.base.LogViewer.Enabled[blockID]
+	p.base.LogViewer.Enabled[blockID] = !curr
+
+	// If all blocks become disabled, re-enable the logs block
+	hasEnabled := false
+	for _, en := range p.base.LogViewer.Enabled {
+		if en {
+			hasEnabled = true
+			break
+		}
+	}
+	if !hasEnabled {
+		p.base.LogViewer.Enabled[BlockLogs] = true
+	}
+	return p.base.LogViewer.Clone()
+}
+
+// MoveLogViewerBlock shifts a block up (towards index 0) or down (towards end of stack).
+func (p *Player) MoveLogViewerBlock(blockID string, up bool) LogViewerConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base.LogViewer == nil {
+		def := DefaultLogViewerConfig()
+		p.base.LogViewer = &def
+	}
+	p.base.LogViewer.Normalize()
+
+	idx := -1
+	for i, b := range p.base.LogViewer.Order {
+		if b == blockID {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		return p.base.LogViewer.Clone()
+	}
+
+	if up && idx > 0 {
+		p.base.LogViewer.Order[idx], p.base.LogViewer.Order[idx-1] = p.base.LogViewer.Order[idx-1], p.base.LogViewer.Order[idx]
+	} else if !up && idx < len(p.base.LogViewer.Order)-1 {
+		p.base.LogViewer.Order[idx], p.base.LogViewer.Order[idx+1] = p.base.LogViewer.Order[idx+1], p.base.LogViewer.Order[idx]
+	}
+
+	return p.base.LogViewer.Clone()
+}
+
+// CycleLogViewerLayoutMode toggles between "auto" and "stacked" layout modes.
+func (p *Player) CycleLogViewerLayoutMode() LogViewerConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base.LogViewer == nil {
+		def := DefaultLogViewerConfig()
+		p.base.LogViewer = &def
+	}
+	p.base.LogViewer.Normalize()
+	if p.base.LogViewer.LayoutMode == "stacked" {
+		p.base.LogViewer.LayoutMode = "auto"
+	} else {
+		p.base.LogViewer.LayoutMode = "stacked"
+	}
+	return p.base.LogViewer.Clone()
+}
+
+// LogViewerConfig returns the log viewer layout configuration for this snapshot.
+func (s Snapshot) LogViewerConfig() LogViewerConfig {
+	if s.BaseStats.LogViewer == nil {
+		return DefaultLogViewerConfig()
+	}
+	cfg := s.BaseStats.LogViewer.Clone()
+	cfg.Normalize()
+	return cfg
 }
 
 // effectiveMaxHPLocked computes the effective max HP including lifetime achievements while holding p.mu.

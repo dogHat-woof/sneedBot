@@ -2235,6 +2235,332 @@ func BenchmarkThemeSwatch(b *testing.B) {
 	}
 }
 
+func TestFrameBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	title := "Test Frame"
+	lines := []string{"Line 1", "Line 2 is somewhat longer and might get truncated if width is small"}
+	width := 30
+	height := 4
+
+	framed := thm.FrameBlock(title, lines, width, height)
+	if len(framed) != height {
+		t.Fatalf("FrameBlock height = %d, want %d", len(framed), height)
+	}
+
+	// Verify border widths
+	for idx, l := range framed {
+		vLen := renderer.VisibleLen(l)
+		if vLen != width {
+			t.Errorf("Frame line %d VisibleLen = %d, want %d", idx, vLen, width)
+		}
+	}
+
+	// Check header contains title
+	if !strings.Contains(framed[0], title) {
+		t.Errorf("Header border does not contain title: %s", framed[0])
+	}
+}
+
+func TestRenderBarsBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Hero")
+	snap := p.Snapshot()
+	snap.HP = 50
+	snap.MaxHP = 100
+
+	// 1. With active enemy
+	enemySnap := &enemy.Snapshot{
+		Name:      "Spotted Rat",
+		CurrentHP: 20,
+		MaxHP:     30,
+	}
+	barsWithEnemy := thm.RenderBarsBlock(40, snap, enemySnap)
+	if len(barsWithEnemy) != 3 {
+		t.Fatalf("RenderBarsBlock returned %d lines, want 3", len(barsWithEnemy))
+	}
+	if !strings.Contains(barsWithEnemy[0], "HP:") {
+		t.Errorf("Line 0 missing HP gauge: %s", barsWithEnemy[0])
+	}
+	if !strings.Contains(barsWithEnemy[1], "XP:") {
+		t.Errorf("Line 1 missing XP gauge: %s", barsWithEnemy[1])
+	}
+	if !strings.Contains(barsWithEnemy[2], "Spotted Rat") || !strings.Contains(barsWithEnemy[2], "20/30") {
+		t.Errorf("Line 2 missing enemy details: %s", barsWithEnemy[2])
+	}
+
+	// 2. Without active enemy (nil or dead)
+	barsNoEnemy := thm.RenderBarsBlock(40, snap, nil)
+	if !strings.Contains(barsNoEnemy[2], "Awaiting next encounter") {
+		t.Errorf("Line 2 expected awaiting enemy message, got: %s", barsNoEnemy[2])
+	}
+}
+
+func TestRenderLocationBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Hero")
+	snap := p.Snapshot()
+
+	lines := thm.RenderLocationBlock(40, snap)
+	if len(lines) != 3 {
+		t.Fatalf("RenderLocationBlock returned %d lines, want 3", len(lines))
+	}
+	if !strings.Contains(lines[0], "Zone:") {
+		t.Errorf("Line 0 missing Zone: %s", lines[0])
+	}
+	if !strings.Contains(lines[1], "Mastery:") {
+		t.Errorf("Line 1 missing Mastery: %s", lines[1])
+	}
+	if !strings.Contains(lines[2], "Prog:") {
+		t.Errorf("Line 2 missing Prog gauge: %s", lines[2])
+	}
+}
+
+func TestRenderAchievementsBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Hero")
+	snap := p.Snapshot()
+
+	lines := thm.RenderAchievementsBlock(40, snap)
+	if len(lines) != 3 {
+		t.Fatalf("RenderAchievementsBlock returned %d lines, want 3", len(lines))
+	}
+	// At start, achievements are present and in-progress
+	hasContent := false
+	for _, l := range lines {
+		if strings.Contains(l, "%") || strings.Contains(l, "Lvl") {
+			hasContent = true
+			break
+		}
+	}
+	if !hasContent {
+		t.Errorf("Expected achievement progress lines, got: %v", lines)
+	}
+
+	// Max out all achievements on snapshot to test maxed message
+	snapMax := p.Snapshot()
+	snapMax.Achievements = nil
+	for _, ach := range player.AllAchievements {
+		snapMax.Achievements = append(snapMax.Achievements, player.AchievementStatus{
+			Achievement:  ach,
+			CurrentLevel: ach.MaxLevel,
+			ProgressPct:  1.0,
+		})
+	}
+	maxLines := thm.RenderAchievementsBlock(40, snapMax)
+	if !strings.Contains(maxLines[0], "All Achievements Maxed") {
+		t.Errorf("Expected 'All Achievements Maxed', got: %s", maxLines[0])
+	}
+}
+
+func TestRenderSessionBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Hero")
+	snap := p.Snapshot()
+
+	sess := player.SessionStats{
+		StartTime:     time.Now().Add(-150 * time.Second),
+		EnemyDefeats:  12,
+		PlayerDefeats: 1,
+		IronGained:    45,
+		SilverGained:  10,
+		GoldGained:    2,
+		TicketsGained: 5,
+		XPGained:      250.0,
+	}
+
+	lines := thm.RenderSessionBlock(40, snap, sess)
+	if len(lines) != 3 {
+		t.Fatalf("RenderSessionBlock returned %d lines, want 3", len(lines))
+	}
+	if !strings.Contains(lines[0], "Slain: 12") || !strings.Contains(lines[0], "Falls: 1") {
+		t.Errorf("Line 0 missing slay/fall counts: %s", lines[0])
+	}
+	if !strings.Contains(lines[1], "⛏️45") || !strings.Contains(lines[1], "🪙10") || !strings.Contains(lines[1], "🎟️5") {
+		t.Errorf("Line 1 missing loot counters: %s", lines[1])
+	}
+	if !strings.Contains(lines[2], "+250") {
+		t.Errorf("Line 2 missing XP Gained: %s", lines[2])
+	}
+}
+
+func TestRenderLogsBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Empty logs
+	emptyLogs := thm.RenderLogsBlock(50, 6, nil)
+	foundHint := false
+	for _, l := range emptyLogs {
+		if strings.Contains(l, "Waiting for combat events") {
+			foundHint = true
+			break
+		}
+	}
+	if !foundHint {
+		t.Errorf("RenderLogsBlock with nil logs did not display waiting hint")
+	}
+
+	// Populated logs
+	logs := []string{"[Combat] Player struck foe for 10 dmg", "[Combat] Enemy defeated!"}
+	popLogs := thm.RenderLogsBlock(50, 6, logs)
+	foundDefeated := false
+	for _, l := range popLogs {
+		if strings.Contains(l, "Enemy defeated!") {
+			foundDefeated = true
+			break
+		}
+	}
+	if !foundDefeated {
+		t.Errorf("RenderLogsBlock did not display populated log text")
+	}
+}
+
+func TestFormatModularLogViewerWideAndNarrow(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Hero")
+	snap := p.Snapshot()
+	logs := []string{
+		"[Combat] Player struck Rat for 12 dmg",
+		"[Loot] Gained 5 Iron",
+	}
+	sess := player.SessionStats{
+		StartTime:    time.Now().Add(-60 * time.Second),
+		EnemyDefeats: 3,
+	}
+
+	// 1. Wide terminal: >= 78 columns
+	wideWidth := 80
+	wideHeight := 35
+	wideOut := thm.FormatModularLogViewer("v1.0.0", wideWidth, wideHeight, logs, snap, nil, sess)
+	if !strings.Contains(wideOut, "Live Combat Logs") {
+		t.Errorf("Wide log viewer missing Live Combat Logs block")
+	}
+	if !strings.Contains(wideOut, "Vitality & Combat") {
+		t.Errorf("Wide log viewer missing Vitality block")
+	}
+	if !strings.Contains(wideOut, "Current Location") {
+		t.Errorf("Wide log viewer missing Location block")
+	}
+	// Verify that lines do not exceed terminal width
+	for _, line := range strings.Split(wideOut, "\n") {
+		vLen := renderer.VisibleLen(line)
+		if vLen > wideWidth {
+			t.Errorf("Wide log viewer line exceeds width %d (got %d): %s", wideWidth, vLen, line)
+		}
+	}
+
+	// 2. Narrow terminal: < 78 columns (e.g. 70)
+	narrowWidth := 70
+	narrowHeight := 35
+	narrowOut := thm.FormatModularLogViewer("v1.0.0", narrowWidth, narrowHeight, logs, snap, nil, sess)
+	if !strings.Contains(narrowOut, "Live Combat Logs") {
+		t.Errorf("Narrow log viewer missing Live Combat Logs block")
+	}
+	for _, line := range strings.Split(narrowOut, "\n") {
+		vLen := renderer.VisibleLen(line)
+		if vLen > narrowWidth {
+			t.Errorf("Narrow log viewer line exceeds width %d (got %d): %s", narrowWidth, vLen, line)
+		}
+	}
+
+	// 3. Stacked Layout Mode even when wide
+	pStacked := player.NewPlayer("StackedHero")
+	cfg := pStacked.LogViewerConfig()
+	cfg.LayoutMode = "stacked"
+	pStacked.SetLogViewerConfig(cfg)
+	snapStacked := pStacked.Snapshot()
+
+	stackedOut := thm.FormatModularLogViewer("v1.0.0", wideWidth, wideHeight, logs, snapStacked, nil, sess)
+	if !strings.Contains(stackedOut, "Live Combat Logs") {
+		t.Errorf("Stacked log viewer missing Live Combat Logs block")
+	}
+	for _, line := range strings.Split(stackedOut, "\n") {
+		vLen := renderer.VisibleLen(line)
+		if vLen > wideWidth {
+			t.Errorf("Stacked log viewer line exceeds width %d (got %d): %s", wideWidth, vLen, line)
+		}
+	}
+
+	// 4. Short terminal height constraint (e.g. 24 lines)
+	shortOut := thm.FormatModularLogViewer("v1.0.0", 80, 24, logs, snap, nil, sess)
+	if len(shortOut) == 0 {
+		t.Errorf("Short terminal height log viewer returned empty string")
+	}
+
+	// 5. Disabled block (disable BlockSession)
+	pDisabled := player.NewPlayer("DisabledHero")
+	cfgDis := pDisabled.LogViewerConfig()
+	cfgDis.Enabled[player.BlockSession] = false
+	pDisabled.SetLogViewerConfig(cfgDis)
+	snapDis := pDisabled.Snapshot()
+
+	disOut := thm.FormatModularLogViewer("v1.0.0", 80, 35, logs, snapDis, nil, sess)
+	if strings.Contains(disOut, "Session Overview") {
+		t.Errorf("Log viewer rendered Session Overview block even though it was disabled")
+	}
+}
+
+func TestFormatConfigBlocksTab(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("ConfigHero")
+	snap := p.Snapshot()
+
+	// Tab 3 rendered directly
+	tab3 := thm.FormatConfigBlocksTab("v1.0.0", 80, "Layout updated", snap, 2, 35)
+
+	if !strings.Contains(tab3, "Game Configuration") {
+		t.Errorf("Tab 3 missing Game Configuration header")
+	}
+	if !strings.Contains(tab3, "[B] Layout Blocks (Active)") {
+		t.Errorf("Tab 3 missing active tab indicator for Layout Blocks")
+	}
+	if !strings.Contains(tab3, "Layout Mode:") {
+		t.Errorf("Tab 3 missing Layout Mode line")
+	}
+	if !strings.Contains(tab3, "Auto: Side-by-Side if wide") {
+		t.Errorf("Tab 3 default layout mode not showing Auto")
+	}
+	if !strings.Contains(tab3, "Vitality & Combat Bars") || !strings.Contains(tab3, "Location & Zone Mastery") ||
+		!strings.Contains(tab3, "Live Combat Logs") || !strings.Contains(tab3, "Closest Achievements") ||
+		!strings.Contains(tab3, "Current Session Overview") {
+		t.Errorf("Tab 3 missing one or more block names")
+	}
+	if !strings.Contains(tab3, "►") {
+		t.Errorf("Tab 3 missing selection cursor ►")
+	}
+	if !strings.Contains(tab3, "[ ▲ Up ]") || !strings.Contains(tab3, "[ ▼ Down ]") {
+		t.Errorf("Tab 3 missing Up/Down movement buttons")
+	}
+	if !strings.Contains(tab3, "Sample Stack Preview:") {
+		t.Errorf("Tab 3 missing sample stack preview")
+	}
+	if !strings.Contains(tab3, "Layout updated") {
+		t.Errorf("Tab 3 missing status message")
+	}
+
+	// Tab 3 rendered via FormatConfigMenu dispatch
+	filters := p.LogFilters()
+	menuTab3 := thm.FormatConfigMenu("v1.0.0", 80, 3, "", "pastel", filters, snap, 35, 1)
+	if !strings.Contains(menuTab3, "Layout Blocks (Active)") {
+		t.Errorf("FormatConfigMenu dispatch to tab 3 failed")
+	}
+	if !strings.Contains(menuTab3, "#1") || !strings.Contains(menuTab3, "#2") {
+		t.Errorf("FormatConfigMenu tab 3 missing order badges")
+	}
+
+	// Tab 3 in Stacked layout mode
+	pStacked := player.NewPlayer("StackedHero")
+	cfg := pStacked.LogViewerConfig()
+	cfg.LayoutMode = "stacked"
+	pStacked.SetLogViewerConfig(cfg)
+	snapStacked := pStacked.Snapshot()
+
+	tab3Stacked := thm.FormatConfigBlocksTab("v1.0.0", 80, "", snapStacked, 0, 35)
+	if !strings.Contains(tab3Stacked, "Stacked: 1 on top of 1") {
+		t.Errorf("Tab 3 missing stacked layout badge when mode is stacked")
+	}
+}
+
+
 
 
 

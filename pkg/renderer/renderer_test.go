@@ -119,3 +119,81 @@ func TestShrinkingFrameClearsArtifacts(t *testing.T) {
 	}
 }
 
+func TestTruncateVisible(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		maxWidth int
+		wantLen  int
+	}{
+		{"Empty string", "", 10, 0},
+		{"Zero width", "Hello", 0, 0},
+		{"Negative width", "Hello", -5, 0},
+		{"Within width ASCII", "Hello", 10, 5},
+		{"Exact width ASCII", "Hello", 5, 5},
+		{"Truncated ASCII", "Hello World", 5, 5},
+		{"Truncated ANSI colored", "\x1b[31mRed Alert!\x1b[0m", 3, 3},
+		{"CJK wide runes", "四川简州猫", 4, 4},
+		{"CJK wide runes odd limit", "四川简州猫", 5, 4},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := TruncateVisible(tt.input, tt.maxWidth)
+			gotLen := VisibleLen(got)
+			if gotLen > tt.maxWidth && tt.maxWidth > 0 {
+				t.Errorf("TruncateVisible(%q, %d) VisibleLen = %d, exceeds maxWidth %d", tt.input, tt.maxWidth, gotLen, tt.maxWidth)
+			}
+			if tt.maxWidth > 0 && gotLen != tt.wantLen {
+				t.Errorf("TruncateVisible(%q, %d) VisibleLen = %d, want %d", tt.input, tt.maxWidth, gotLen, tt.wantLen)
+			}
+			if tt.maxWidth <= 0 && got != "" {
+				t.Errorf("TruncateVisible(%q, %d) = %q, want empty", tt.input, tt.maxWidth, got)
+			}
+		})
+	}
+}
+
+func TestParseMouseClick(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		wantCol int
+		wantRow int
+		wantOk  bool
+	}{
+		{"Valid left press standard", "\x1b[<0;15;22M", 15, 22, true},
+		{"Valid left press trailing semi", "\x1b[<0;15;22;M", 15, 22, true},
+		{"Valid top-left corner", "\x1b[<0;1;1M", 1, 1, true},
+		{"Valid large coordinates", "\x1b[<0;120;45M", 120, 45, true},
+		{"Mouse release (lowercase m)", "\x1b[<0;15;22m", 0, 0, false},
+		{"Right button press", "\x1b[<2;15;22M", 0, 0, false},
+		{"Middle button press", "\x1b[<1;15;22M", 0, 0, false},
+		{"Mouse drag / motion", "\x1b[<32;15;22M", 0, 0, false},
+		{"Empty string", "", 0, 0, false},
+		{"Ordinary character", "a", 0, 0, false},
+		{"Arrow key escape", "\x1b[A", 0, 0, false},
+		{"Missing suffix M", "\x1b[<0;15;22", 0, 0, false},
+		{"Malformed parts count", "\x1b[<0;15;M", 0, 0, false},
+		{"Malformed part count excess", "\x1b[<0;15;22;33;M", 0, 0, false},
+		{"Non-numeric button", "\x1b[<btn;15;22;M", 0, 0, false},
+		{"Non-numeric col", "\x1b[<0;col;22;M", 0, 0, false},
+		{"Non-numeric row", "\x1b[<0;15;row;M", 0, 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			col, row, ok := ParseMouseClick(tt.input)
+			if ok != tt.wantOk {
+				t.Fatalf("ParseMouseClick(%q) ok = %v, wantOk = %v", tt.input, ok, tt.wantOk)
+			}
+			if ok {
+				if col != tt.wantCol || row != tt.wantRow {
+					t.Errorf("ParseMouseClick(%q) = (%d, %d), want (%d, %d)", tt.input, col, row, tt.wantCol, tt.wantRow)
+				}
+			}
+		})
+	}
+}
+
+

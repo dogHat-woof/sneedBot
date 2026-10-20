@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -74,6 +75,46 @@ var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 func VisibleLen(s string) int {
 	clean := ansiPattern.ReplaceAllString(s, "")
 	return runewidth.StringWidth(clean)
+}
+
+// TruncateVisible truncates a string so that its visible column width does not exceed maxWidth.
+// Preserves ANSI escape codes up to the truncation point and appends an ANSI reset sequence.
+func TruncateVisible(s string, maxWidth int) string {
+	if maxWidth <= 0 {
+		return ""
+	}
+	if VisibleLen(s) <= maxWidth {
+		return s
+	}
+
+	var sb strings.Builder
+	curWidth := 0
+	inEscape := false
+
+	for _, r := range s {
+		if r == '\x1b' {
+			inEscape = true
+			sb.WriteRune(r)
+			continue
+		}
+		if inEscape {
+			sb.WriteRune(r)
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEscape = false
+			}
+			continue
+		}
+
+		rw := runewidth.RuneWidth(r)
+		if curWidth+rw > maxWidth {
+			break
+		}
+		sb.WriteRune(r)
+		curWidth += rw
+	}
+
+	sb.WriteString("\033[0m")
+	return sb.String()
 }
 
 // Lock-free internal helper (MUST be called while tr.mu is already held)
@@ -172,12 +213,17 @@ func (r *TerminalRenderer) SnapCursor() {
 	_ = r.writer.Flush()
 }
 
-// EnterTUIMode enters the alternate screen, hides the cursor, switches stdin to raw mode (if terminal),
-// and provides a cleanup callback to safely restore the primary terminal screen and input mode.
+// EnterTUIMode enters the alternate screen, hides the cursor, enables mouse reporting,
+// switches stdin to raw mode (if terminal), and provides a cleanup callback to safely restore
+// the primary terminal screen and input mode.
 func (r *TerminalRenderer) EnterTUIMode() func() {
 	r.mu.Lock()
 	// Save prompt location on primary screen before flipping buffers
-	_, _ = r.writer.WriteString("\0337\033[?1049h\033[?25l")
+	// \0337: save cursor
+	// \033[?1049h: switch to alternate screen
+	// \033[?25l: hide cursor
+	// \033[?1000h\033[?1006h: enable SGR mouse click tracking
+	_, _ = r.writer.WriteString("\0337\033[?1049h\033[?25l\033[?1000h\033[?1006h")
 	_ = r.writer.Flush()
 	r.cursorHidden = true
 	r.mu.Unlock()
@@ -198,17 +244,45 @@ func (r *TerminalRenderer) EnterTUIMode() func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
-		// 1. Exit alternate screen buffer
+		// 1. Disable mouse tracking
+		_, _ = r.writer.WriteString("\033[?1006l\033[?1000l")
+		// 2. Exit alternate screen buffer
 		_, _ = r.writer.WriteString("\033[?1049l")
-		// 2. Restore saved cursor position back to original shell prompt line
+		// 3. Restore saved cursor position back to original shell prompt line
 		_, _ = r.writer.WriteString("\0338")
-		// 3. Ensure cursor is visible
+		// 4. Ensure cursor is visible
 		_, _ = r.writer.WriteString("\033[?25h")
-		// 4. Reset graphics formatting
+		// 5. Reset graphics formatting
 		_, _ = r.writer.WriteString("\033[0m")
 		_ = r.writer.Flush()
 		r.cursorHidden = false
 	}
+}
+
+// ParseMouseClick inspects a raw terminal input string for an SGR mouse click sequence (\x1b[<btn;col;rowM).
+// If it is a left mouse button press (btn 0), it returns (col, row, true) in 1-based screen coordinates.
+func ParseMouseClick(raw string) (col, row int, ok bool) {
+	if !strings.HasPrefix(raw, "\x1b[<") {
+		return 0, 0, false
+	}
+	if !strings.HasSuffix(raw, "M") {
+		return 0, 0, false
+	}
+	body := strings.TrimSuffix(raw[3:len(raw)-1], ";")
+	parts := strings.Split(body, ";")
+	if len(parts) != 3 {
+		return 0, 0, false
+	}
+	btn, err0 := strconv.Atoi(parts[0])
+	x, err1 := strconv.Atoi(parts[1])
+	y, err2 := strconv.Atoi(parts[2])
+	if err0 != nil || err1 != nil || err2 != nil {
+		return 0, 0, false
+	}
+	if btn != 0 {
+		return 0, 0, false
+	}
+	return x, y, true
 }
 
 // ClearScreen performs a complete buffer reset and differential cache flush (thread-safe)
