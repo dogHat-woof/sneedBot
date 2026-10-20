@@ -2378,7 +2378,7 @@ func TestFrameBlock(t *testing.T) {
 		},
 		{
 			name:  "Session overview with loot emojis",
-			title: "⏱️ Session Overview",
+			title: "🕒 Session Overview",
 			lines: []string{
 				"02m 36s  •  Slain: 2  •  Falls: 1",
 				"Loot: ⛏️9  🪙0  👑0  🎟️0",
@@ -2408,7 +2408,7 @@ func TestFrameBlock(t *testing.T) {
 	wA := (77 - 2) / 2
 	wB := 77 - 2 - wA
 	cardA := thm.FrameBlock("🏆 Closest Achievements", testCases[1].lines, wA, 5)
-	cardB := thm.FrameBlock("⏱️ Session Overview", testCases[2].lines, wB, 5)
+	cardB := thm.FrameBlock("🕒 Session Overview", testCases[2].lines, wB, 5)
 	for i := 0; i < 5; i++ {
 		row := cardA[i] + "  " + cardB[i]
 		if vLen := renderer.VisibleLen(row); vLen != 77 {
@@ -2825,6 +2825,113 @@ func TestModularLogViewerNoBracketedStatsAndLevelInBars(t *testing.T) {
 	}
 	if !strings.Contains(out, "Closest Upgrade") {
 		t.Errorf("FormatModularLogViewer missing Closest Upgrade block")
+	}
+}
+
+func TestFormatModularLogViewerMacOSTerminalDimensions119x48(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Sneederer")
+	snap := p.Snapshot()
+	logs := []string{
+		"[Combat] 🗡️ sneederer hit Snake for 7 dmg",
+		"[Victory] ★ VICTORY: Snake Defeated!",
+		"[Combat] 👾 Hedgehog hit sneederer for 3 dmg",
+	}
+	sess := player.SessionStats{}
+
+	dimensions := [][2]int{
+		{119, 48}, // Exact user screenshot dimension
+		{120, 48},
+		{105, 59}, // macOS Terminal screenshot dimension
+		{82, 40},  // Antigravity terminal screenshot dimension
+		{100, 35},
+		{80, 24},
+		{140, 50},
+		{77, 30}, // Narrow boundary
+	}
+
+	for _, dim := range dimensions {
+		termW, termH := dim[0], dim[1]
+		out := thm.FormatModularLogViewer("v1.0.0", termW, termH, logs, snap, nil, sess)
+
+		lines := strings.Split(out, "\n")
+		if len(lines) > termH {
+			t.Errorf("[%dx%d] FormatModularLogViewer produced %d lines, exceeding terminal height %d", termW, termH, len(lines), termH)
+		}
+
+		for i, l := range lines {
+			vis := renderer.VisibleLen(l)
+			if vis > termW {
+				t.Errorf("[%dx%d] Line %d exceeds terminal width %d (got %d): %q", termW, termH, i+1, termW, vis, l)
+			}
+		}
+
+		if !strings.Contains(out, ">>") {
+			t.Errorf("[%dx%d] FormatModularLogViewer missing input prompt >>", termW, termH)
+		}
+	}
+}
+
+func TestModularBlockAlignmentAcrossAllCards(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Sneederer")
+	p.AddIron(12345)
+	p.AddSilver(678)
+	p.AddGold(90)
+	p.AddTicket(12)
+	snap := p.Snapshot()
+
+	sess := player.SessionStats{
+		EnemyDefeats:   42,
+		PlayerDefeats:  2,
+		IronGained:     999,
+		SilverGained:   50,
+		GoldGained:     5,
+		TicketsGained:  3,
+		XPGained:       1500,
+	}
+
+	termWidths := []int{105, 82, 100, 120}
+
+	for _, termW := range termWidths {
+		wA := (termW - 2) / 2
+		wB := termW - 2 - wA
+
+		// Test row 1: Bars + Location
+		bars := thm.RenderBarsBlock(wA-4, snap, nil)
+		loc := thm.RenderLocationBlock(wB-4, snap)
+		cardBars := thm.FrameBlock("📊 Vitality & Combat", bars, wA, 5)
+		cardLoc := thm.FrameBlock("🧭 Current Location", loc, wB, 5)
+		for i := 0; i < 5; i++ {
+			row := cardBars[i] + "  " + cardLoc[i]
+			if vLen := renderer.VisibleLen(row); vLen != termW {
+				t.Errorf("[Width %d] Bars+Location row %d visible length = %d, want %d", termW, i, vLen, termW)
+			}
+		}
+
+		// Test row 2: Achievements + Session
+		ach := thm.RenderAchievementsBlock(wA-4, snap)
+		sessLines := thm.RenderSessionBlock(wB-4, snap, sess)
+		cardAch := thm.FrameBlock("🏆 Closest Achievements", ach, wA, 5)
+		cardSess := thm.FrameBlock("🕒 Session Overview", sessLines, wB, 5)
+		for i := 0; i < 5; i++ {
+			row := cardAch[i] + "  " + cardSess[i]
+			if vLen := renderer.VisibleLen(row); vLen != termW {
+				t.Errorf("[Width %d] Ach+Session row %d visible length = %d, want %d", termW, i, vLen, termW)
+			}
+		}
+
+		// Test row 3: Resources + Upgrades
+		resLines := thm.RenderResourcesBlock(wA-4, snap)
+		upgLines := thm.RenderClosestUpgradeBlock(wB-4, snap)
+		cardRes := thm.FrameBlock("💰 Total Resources", resLines, wA, 5)
+		cardUpg := thm.FrameBlock("⚡ Closest Upgrade", upgLines, wB, 5)
+		for i := 0; i < 5; i++ {
+			row := cardRes[i] + "  " + cardUpg[i]
+			if vLen := renderer.VisibleLen(row); vLen != termW {
+				t.Errorf("[Width %d] Res+Upgrade row %d visible length = %d, want %d", termW, i, vLen, termW)
+			}
+		}
 	}
 }
 

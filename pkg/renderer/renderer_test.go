@@ -45,14 +45,16 @@ func TestVisibleLen(t *testing.T) {
 		{"CJK wide characters", "四川简州猫", 10},
 		{"Mixed ASCII and CJK", "Hero 四川简州猫", 15},
 		{"CJK with ANSI colors", "\x1b[32m四川简州猫\x1b[0m", 10},
-		{"Standard emoji", "📊", 1},
-		{"Emoji with VS-16 presentation", "🗺️", 1},
-		{"Stopwatch emoji with VS-16", "⏱️", 1},
-		{"Combat dagger emoji with VS-16", "🗡️", 1},
-		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 7},
-		{"Full location line with emoji", "🗺️ Current Location", 18},
+		{"Standard emoji", "📊", 2},
+		{"Compass emoji", "🧭", 2},
+		{"Hourglass emoji", "⏳", 2},
+		{"Text symbol with VS-16", "🗺️", 1},
+		{"Stopwatch symbol with VS-16", "⏱️", 1},
+		{"Combat dagger symbol with VS-16", "🗡️", 1},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 9},
+		{"Full location line with compass", "🧭 Current Location", 19},
 		{"Combat attack line", "[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)", 57},
-		{"Combat miss line", "[10:14:15] 👾 💨 Hero missed Bird", 31},
+		{"Combat miss line", "[10:14:15] 👾 💨 Hero missed Bird", 33},
 	}
 
 	for _, tt := range tests {

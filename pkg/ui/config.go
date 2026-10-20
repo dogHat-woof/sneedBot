@@ -272,10 +272,10 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		icon string
 	}{
 		player.BlockBars:         {"Vitality & Combat Bars", "📊"},
-		player.BlockLocation:     {"Location & Zone Mastery", "🗺️"},
+		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
-		player.BlockSession:      {"Current Session Overview", "⏱️"},
+		player.BlockSession:      {"Current Session Overview", "🕒"},
 		player.BlockResources:    {"Total Resources", "💰"},
 		player.BlockUpgrades:     {"Closest Upgrade", "⚡"},
 	}
@@ -342,10 +342,10 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 
 	blockPreviewName := map[string]string{
 		player.BlockBars:         "📊 Vitality & Combat",
-		player.BlockLocation:     "🗺️ Location & Mastery",
+		player.BlockLocation:     "🧭 Location & Mastery",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
-		player.BlockSession:      "⏱️ Session Overview",
+		player.BlockSession:      "🕒 Session Overview",
 		player.BlockResources:    "💰 Total Resources",
 		player.BlockUpgrades:     "⚡ Closest Upgrade",
 	}

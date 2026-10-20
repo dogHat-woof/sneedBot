@@ -84,7 +84,7 @@ func isCJK(r rune) bool {
 
 // RuneWidth calculates the visual width of a single rune in terminal cells.
 // CJK fullwidth/ideographic characters return 2, variation selectors return 0,
-// and emojis/symbols/ASCII return 1 cell to match standard monospace terminal geometry.
+// and standard runes match go-runewidth.
 func RuneWidth(r rune) int {
 	if r == 0xFE0F || r == 0xFE0E {
 		return 0
@@ -92,11 +92,7 @@ func RuneWidth(r rune) int {
 	if isCJK(r) {
 		return 2
 	}
-	rw := runewidth.RuneWidth(r)
-	if rw > 1 {
-		return 1
-	}
-	return rw
+	return runewidth.RuneWidth(r)
 }
 
 // VisibleLen calculates the true visual column width of a string in terminal cells,
@@ -108,6 +104,7 @@ func VisibleLen(s string) int {
 	}
 	w := 0
 	inEscape := false
+
 	for _, r := range s {
 		if r == '\x1b' {
 			inEscape = true
@@ -141,8 +138,10 @@ func TruncateVisible(s string, maxWidth int) string {
 	sb.Grow(len(s) + 8)
 	curWidth := 0
 	inEscape := false
+	runes := []rune(s)
 
-	for _, r := range s {
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
 		if r == '\x1b' {
 			inEscape = true
 			sb.WriteRune(r)
@@ -162,10 +161,16 @@ func TruncateVisible(s string, maxWidth int) string {
 		}
 
 		rw := RuneWidth(r)
+		hasVS16 := (i+1 < len(runes) && runes[i+1] == 0xFE0F)
+
 		if curWidth+rw > maxWidth {
 			break
 		}
 		sb.WriteRune(r)
+		if hasVS16 {
+			sb.WriteRune(runes[i+1])
+			i++
+		}
 		curWidth += rw
 	}
 

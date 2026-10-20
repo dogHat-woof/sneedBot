@@ -563,11 +563,11 @@ func blockTitle(id string) string {
 	case player.BlockBars:
 		return "📊 Vitality & Combat"
 	case player.BlockLocation:
-		return "🗺️ Current Location"
+		return "🧭 Current Location"
 	case player.BlockAchievements:
 		return "🏆 Closest Achievements"
 	case player.BlockSession:
-		return "⏱️ Session Overview"
+		return "🕒 Session Overview"
 	case player.BlockResources:
 		return "💰 Total Resources"
 	case player.BlockUpgrades:
@@ -604,10 +604,10 @@ func (t *Theme) FormatModularLogViewer(
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
-	// Calculate static overhead: logo (~5) + version (2) + footer (4) + margin (1)
+	// Calculate static overhead: logo (6) + version (2) + spacing (1) + footer (4) + margin (1)
 	staticHeight := 7
 	if termHeight >= 30 || termHeight == 0 {
-		staticHeight = 12
+		staticHeight = 14
 	}
 	availHeight := max(6, termHeight-staticHeight)
 
@@ -650,8 +650,35 @@ func (t *Theme) FormatModularLogViewer(
 	// Height allocation
 	// Each compact card row requires 5 lines (header, 3 content, footer)
 	const compactRowHeight = 5
-	compactRowCount := 0
+	const minLogsHeight = 5
+
 	hasLogs := false
+	for _, r := range rows {
+		if r.isLogs {
+			hasLogs = true
+			break
+		}
+	}
+
+	if termHeight > 0 && hasLogs {
+		maxCompactHeight := max(0, availHeight-minLogsHeight)
+		maxCompactRows := maxCompactHeight / compactRowHeight
+
+		var filteredRows []blockRow
+		compactCount := 0
+		for _, r := range rows {
+			if r.isLogs {
+				filteredRows = append(filteredRows, r)
+			} else if compactCount < maxCompactRows {
+				filteredRows = append(filteredRows, r)
+				compactCount++
+			}
+		}
+		rows = filteredRows
+	}
+
+	compactRowCount := 0
+	hasLogs = false
 	for _, r := range rows {
 		if r.isLogs {
 			hasLogs = true
@@ -663,12 +690,7 @@ func (t *Theme) FormatModularLogViewer(
 	compactTotalHeight := compactRowCount * compactRowHeight
 	logsHeight := 0
 	if hasLogs {
-		logsHeight = max(5, availHeight-compactTotalHeight)
-	}
-
-	// If total height exceeds available, scale down logs or compact cards
-	if hasLogs && compactTotalHeight+logsHeight > availHeight && availHeight > 10 {
-		logsHeight = max(5, availHeight-compactTotalHeight)
+		logsHeight = max(minLogsHeight, availHeight-compactTotalHeight)
 	}
 
 	// Content generator helper for a compact block
