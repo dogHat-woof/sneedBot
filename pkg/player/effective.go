@@ -65,6 +65,7 @@ type EffectiveStats struct {
 	// World & Economy Modifiers
 	ZoneLevel                int64         `json:"zone_level"`
 	ZoneBonusPct             float64       `json:"zone_bonus_pct"`
+	ZoneRatMultiplier        float64       `json:"zone_rat_multiplier"`
 	DropAchievementPct       float64       `json:"drop_achievement_pct"`
 	IronAchievementPct       float64       `json:"iron_achievement_pct"`
 	SilverAchievementPct     float64       `json:"silver_achievement_pct"`
@@ -152,6 +153,7 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	zp := snap.GetZoneProgress(snap.CurrentZone)
 	es.ZoneLevel = zp.Level
 	es.ZoneBonusPct = ZoneBonusPercent(zp.Level)
+	es.ZoneRatMultiplier = ZoneRatMultiplier(zp.Level)
 	es.TotalIronMultiplier = 1.0 + es.ZoneBonusPct + es.IronAchievementPct
 	es.TotalSilverMultiplier = 1.0 + es.ZoneBonusPct + es.SilverAchievementPct
 	es.TotalGoldMultiplier = 1.0 + es.ZoneBonusPct + es.GoldAchievementPct

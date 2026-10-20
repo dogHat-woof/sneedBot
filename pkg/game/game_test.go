@@ -326,6 +326,39 @@ func TestSelectWeightedEnemy(t *testing.T) {
 	}
 }
 
+func TestSelectWeightedEnemyWithRatMultiplier(t *testing.T) {
+	common := &enemy.Enemy{Identity: enemy.Identity{ID: "goblin", Name: "Goblin"}, BaseStats: enemy.BaseStats{Weight: 90}}
+	rat := &enemy.Enemy{Identity: enemy.Identity{ID: "treasure_rat_forest", Name: "Treasure Rat"}, BaseStats: enemy.BaseStats{Weight: 10}}
+	pool := []*enemy.Enemy{common, rat}
+
+	const trials = 10000
+
+	// 1. Base multiplier (1.0x)
+	var countBase int
+	for range trials {
+		if SelectWeightedEnemyWithMultiplier(pool, 1.0).IsTreasureRat() {
+			countBase++
+		}
+	}
+
+	// 2. Max mastery multiplier (3.0x)
+	var countMax int
+	for range trials {
+		if SelectWeightedEnemyWithMultiplier(pool, 3.0).IsTreasureRat() {
+			countMax++
+		}
+	}
+
+	// Ratio countMax / countBase should be approximately 3.0 (allow range [2.0, 4.0])
+	if countBase == 0 {
+		t.Fatalf("Expected non-zero base rat encounters in %d trials", trials)
+	}
+	ratio := float64(countMax) / float64(countBase)
+	if ratio < 2.0 || ratio > 4.0 {
+		t.Errorf("Expected ~3x multiplier on rat encounters, got ratio %f (base=%d, max=%d)", ratio, countBase, countMax)
+	}
+}
+
 func TestActiveEnemy(t *testing.T) {
 	p := player.NewPlayer("TestHero")
 	mgr := NewManager(p, nil, nil, 1)

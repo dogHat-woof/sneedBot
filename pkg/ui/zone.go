@@ -78,12 +78,13 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 
 		prog := pSnap.GetZoneProgress(z.ID)
 		bonusPct := player.ZoneBonusPercent(prog.Level) * 100.0
+		ratMult := player.ZoneRatMultiplier(prog.Level)
 
 		var progLine string
 		if prog.Level >= player.MaxZoneLevel {
 			progLine = fmt.Sprintf("    %s  %s",
 				t.Gold.Sprint("★ Mastered (Lvl 99)"),
-				t.Success.Sprintf("+%.1f%% XP & Drops", bonusPct),
+				t.Success.Sprintf("+%.1f%% XP & Drops (%.1fx Rats)", bonusPct, ratMult),
 			)
 		} else if termWidth < 65 {
 			reqXP := player.RequiredZoneXP(prog.Level)
@@ -92,7 +93,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 				t.Hint.Sprint("Mastery:"),
 				t.TextBold.Sprintf("Lvl %d", prog.Level),
 				t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
-				t.Success.Sprintf("+%.1f%% Buff", bonusPct),
+				t.Success.Sprintf("+%.1f%% Buff (%.1fx Rats)", bonusPct, ratMult),
 			)
 		} else {
 			reqXP := player.RequiredZoneXP(prog.Level)
@@ -103,7 +104,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 				t.Hint.Sprint("XP:"),
 				t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
 				t.Hint.Sprint("Buff:"),
-				t.Success.Sprintf("+%.1f%% XP & Drops", bonusPct),
+				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
 			)
 		}
 

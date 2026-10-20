@@ -330,8 +330,9 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 				return
 			}
 
-			// Choose weighted random enemy from zone pool respecting spawn chances
-			template := SelectWeightedEnemy(pool)
+			// Choose weighted random enemy from zone pool respecting spawn chances and zone mastery rat multiplier
+			ratMult := m.Player.ZoneRatMultiplier(currentZone)
+			template := SelectWeightedEnemyWithMultiplier(pool, ratMult)
 			enemyInst := template.NewInstance()
 			m.SetActiveEnemy(enemyInst)
 
@@ -574,28 +575,45 @@ func (m *Manager) Wait() {
 	m.wg.Wait()
 }
 
-// SelectWeightedEnemy picks an enemy from the pool respecting their spawn weights.
+// SelectWeightedEnemy picks an enemy from the pool respecting their base spawn weights.
 func SelectWeightedEnemy(pool []*enemy.Enemy) *enemy.Enemy {
+	return SelectWeightedEnemyWithMultiplier(pool, 1.0)
+}
+
+// SelectWeightedEnemyWithMultiplier picks an enemy from the pool, applying a multiplier (up to 3.0x) to treasure rat encounter chances.
+func SelectWeightedEnemyWithMultiplier(pool []*enemy.Enemy, ratMultiplier float64) *enemy.Enemy {
 	if len(pool) == 0 {
 		return nil
 	}
-	totalWeight := 0
+	if ratMultiplier <= 0 {
+		ratMultiplier = 1.0
+	} else if ratMultiplier > player.MaxZoneRatMultiplier {
+		ratMultiplier = player.MaxZoneRatMultiplier
+	}
+
+	totalWeight := 0.0
 	for _, e := range pool {
-		w := e.Weight
+		w := float64(e.Weight)
 		if w <= 0 {
-			w = 100
+			w = 100.0
+		}
+		if e.IsTreasureRat() {
+			w *= ratMultiplier
 		}
 		totalWeight += w
 	}
 	if totalWeight <= 0 {
 		return pool[rand.N(len(pool))]
 	}
-	r := rand.N(totalWeight)
-	running := 0
+	r := rand.Float64() * totalWeight
+	running := 0.0
 	for _, e := range pool {
-		w := e.Weight
+		w := float64(e.Weight)
 		if w <= 0 {
-			w = 100
+			w = 100.0
+		}
+		if e.IsTreasureRat() {
+			w *= ratMultiplier
 		}
 		running += w
 		if r < running {

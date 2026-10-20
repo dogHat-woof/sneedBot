@@ -3,6 +3,7 @@
 package enemy
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -154,7 +155,20 @@ func (e *Enemy) Rarity() Rarity {
 	return RarityFromWeight(e.Weight)
 }
 
+// IsTreasureRat returns true if the enemy template represents a rare mythic treasure rat.
+func (e *Enemy) IsTreasureRat() bool {
+	if e == nil {
+		return false
+	}
+	return e.Rarity() == RarityMythic || strings.HasPrefix(e.ID, "treasure_rat") || e.Name == "Treasure Rat"
+}
+
 // Rarity returns the rarity classification for the enemy snapshot.
 func (s Snapshot) Rarity() Rarity {
 	return RarityFromWeight(s.Weight)
+}
+
+// IsTreasureRat returns true if the enemy snapshot represents a rare mythic treasure rat.
+func (s Snapshot) IsTreasureRat() bool {
+	return s.Rarity() == RarityMythic || strings.HasPrefix(s.ID, "treasure_rat") || s.Name == "Treasure Rat"
 }

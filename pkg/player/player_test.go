@@ -635,6 +635,23 @@ func TestZoneMasteryCurves(t *testing.T) {
 	if bonusOver := ZoneBonusPercent(150); bonusOver != 0.20 {
 		t.Errorf("Expected Level > 99 bonus to be capped at 0.20, got %f", bonusOver)
 	}
+
+	// 3. ZoneRatMultiplier tests (1.0x at lvl 1 up to 3.0x at lvl 99)
+	if mult0 := ZoneRatMultiplier(0); mult0 != 1.0 {
+		t.Errorf("Expected Level 0 rat multiplier to be 1.0, got %f", mult0)
+	}
+	if mult1 := ZoneRatMultiplier(1); mult1 != 1.0 {
+		t.Errorf("Expected Level 1 rat multiplier to be 1.0, got %f", mult1)
+	}
+	if mult50 := ZoneRatMultiplier(50); math.Abs(mult50-2.0) > 1e-9 {
+		t.Errorf("Expected Level 50 rat multiplier to be 2.0 (2x), got %f", mult50)
+	}
+	if mult99 := ZoneRatMultiplier(99); math.Abs(mult99-3.0) > 1e-9 {
+		t.Errorf("Expected Level 99 rat multiplier to be 3.0 (3x), got %f", mult99)
+	}
+	if multOver := ZoneRatMultiplier(150); multOver != 3.0 {
+		t.Errorf("Expected Level > 99 rat multiplier to be capped at 3.0, got %f", multOver)
+	}
 }
 
 func TestAddZoneXP(t *testing.T) {

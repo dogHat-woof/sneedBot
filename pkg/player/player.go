@@ -422,6 +422,9 @@ const MaxZoneLevel int64 = 99
 // MaxZoneBonusPercent is the maximum percentage bonus granted to XP and resource drops (20%).
 const MaxZoneBonusPercent float64 = 0.20
 
+// MaxZoneRatMultiplier is the maximum spawn chance multiplier for Treasure Rats at max zone mastery (3.0x).
+const MaxZoneRatMultiplier float64 = 3.0
+
 // RequiredZoneXP returns the XP required for a zone to advance from level to level+1.
 // Scales smoothly where lower levels require modest XP and higher levels require significantly more.
 func RequiredZoneXP(level int64) float64 {
@@ -442,6 +445,18 @@ func ZoneBonusPercent(level int64) float64 {
 		return MaxZoneBonusPercent
 	}
 	return float64(level-1) / float64(MaxZoneLevel-1) * MaxZoneBonusPercent
+}
+
+// ZoneRatMultiplier calculates the multiplier (1.0x to 3.0x) for treasure rat encounter chances based on zone mastery level (1 to 99).
+// Level 1 = 1.0x (base chance), Level 50 = 2.0x, Level 99 = 3.0x.
+func ZoneRatMultiplier(level int64) float64 {
+	if level <= 1 {
+		return 1.0
+	}
+	if level >= MaxZoneLevel {
+		return MaxZoneRatMultiplier
+	}
+	return 1.0 + float64(level-1)/float64(MaxZoneLevel-1)*(MaxZoneRatMultiplier-1.0)
 }
 
 // SaveData is the serialized format saved to disk
@@ -1338,6 +1353,11 @@ func (p *Player) ZoneBonus(id zone.ID) float64 {
 	return ZoneBonusPercent(p.GetZoneProgress(id).Level)
 }
 
+// ZoneRatMultiplier returns the treasure rat encounter chance multiplier (1.0 to 3.0) for the given zone.
+func (p *Player) ZoneRatMultiplier(id zone.ID) float64 {
+	return ZoneRatMultiplier(p.GetZoneProgress(id).Level)
+}
+
 // AddZoneXP awards base XP to the specified zone, leveling it up if threshold is reached.
 // Returns whether the zone leveled up, its previous level, and its new level.
 func (p *Player) AddZoneXP(zID zone.ID, xp float64) (leveledUp bool, oldLvl, newLvl int64) {
@@ -1400,6 +1420,11 @@ func (s Snapshot) GetZoneProgress(id zone.ID) ZoneProgress {
 // ZoneBonus returns the current percentage bonus (0.0 to 0.20) for the given zone from a snapshot.
 func (s Snapshot) ZoneBonus(id zone.ID) float64 {
 	return ZoneBonusPercent(s.GetZoneProgress(id).Level)
+}
+
+// ZoneRatMultiplier returns the treasure rat encounter chance multiplier (1.0 to 3.0) for the given zone from a snapshot.
+func (s Snapshot) ZoneRatMultiplier(id zone.ID) float64 {
+	return ZoneRatMultiplier(s.GetZoneProgress(id).Level)
 }
 
 // SetPetCache sets the central pet companion template cache.

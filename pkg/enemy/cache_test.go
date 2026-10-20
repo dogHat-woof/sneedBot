@@ -268,11 +268,16 @@ func TestMythicTreasureRatsAndRarity(t *testing.T) {
 			t.Errorf("Treasure Rat in %s must be hearty (high HP), got %d", zID, foundRat.MaxHP)
 		}
 
+		if !foundRat.IsTreasureRat() {
+			t.Errorf("Treasure Rat in %s must return IsTreasureRat() == true", zID)
+		}
+
 		// Snapshot check
 		inst := foundRat.NewInstance()
 		snap := inst.Snapshot()
-		if snap.Ticket != 1 || snap.Rarity() != RarityMythic {
-			t.Errorf("Snapshot for %s Treasure Rat mismatch: Ticket=%d, Rarity=%s", zID, snap.Ticket, snap.Rarity())
+		if snap.Ticket != 1 || snap.Rarity() != RarityMythic || !snap.IsTreasureRat() {
+			t.Errorf("Snapshot for %s Treasure Rat mismatch: Ticket=%d, Rarity=%s, IsTreasureRat=%v",
+				zID, snap.Ticket, snap.Rarity(), snap.IsTreasureRat())
 		}
 	}
 }

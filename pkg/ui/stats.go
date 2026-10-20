@@ -431,6 +431,7 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 
 	activeZoneProg := pSnap.GetZoneProgress(pSnap.CurrentZone)
 	activeZoneBonus := player.ZoneBonusPercent(activeZoneProg.Level) * 100.0
+	activeZoneRatMult := player.ZoneRatMultiplier(activeZoneProg.Level)
 
 	rows = append(rows,
 		PlayerStatRow{"Combat", "Total Enemies Defeated", fmt.Sprintf("%d foes", pSnap.Meta.TotalEnemiesDefeated)},
@@ -438,7 +439,7 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache) []PlayerSt
 		PlayerStatRow{"Combat", "Encounter K/D Ratio", kd},
 		PlayerStatRow{"Progression", "Current Level XP", fmt.Sprintf("%.0f / %.0f XP (%.1f%%)", pSnap.XP, reqXP, (pSnap.XP/reqXP)*100)},
 		PlayerStatRow{"Progression", "XP Required to Next Level", fmt.Sprintf("%.0f XP needed", xpNeeded)},
-		PlayerStatRow{"Progression", "Active Zone Mastery", fmt.Sprintf("Level %d/99 (+%.1f%% XP & Drops)", activeZoneProg.Level, activeZoneBonus)},
+		PlayerStatRow{"Progression", "Active Zone Mastery", fmt.Sprintf("Level %d/99 (+%.1f%% XP & Drops, %.2fx Rats)", activeZoneProg.Level, activeZoneBonus, activeZoneRatMult)},
 		PlayerStatRow{"Progression", "Lifetime Total XP Gained", fmt.Sprintf("%.0f XP", pSnap.Meta.TotalXPGained)},
 	)
 
@@ -945,7 +946,8 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			zoneName = zInfo.Name
 		}
 		zoneVal := fmt.Sprintf("%s (Mastery Lvl %d)", zoneName, eff.ZoneLevel)
-		zoneBd := fmt.Sprintf("+%.1f%% XP & Resource Drops from zone mastery", eff.ZoneBonusPct*100.0)
+		zoneBd := fmt.Sprintf("+%.1f%% XP & Resource Drops, %.2fx Treasure Rat Spawns from zone mastery",
+			eff.ZoneBonusPct*100.0, eff.ZoneRatMultiplier)
 		renderAttributeRow("🗺️", "Zone Mastery", zoneVal, zoneBd)
 
 		// Drop Multiplier
