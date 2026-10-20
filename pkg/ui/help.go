@@ -168,9 +168,6 @@ func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader 
 	var sb LineBuilder
 	if useCompactHeader {
 		sb.WriteLine(t.formatTextCenter(t.FormatRainbow("sneedBot "+version), termWidth))
-		if pSnap.Name != "" {
-			sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-		}
 		sb.WriteLine(t.formatRainbowHeader("❓ Game Guide & Help", termWidth))
 		if totalPages > 1 {
 			tracker := fmt.Sprintf("Game Guide & Mechanics  •  Page %d of %d", page+1, totalPages)
@@ -182,10 +179,6 @@ func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader 
 		sb.WriteByte('\n')
 		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 		sb.WriteByte('\n')
-		if pSnap.Name != "" {
-			sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-			sb.WriteByte('\n')
-		}
 		sb.WriteLine(t.formatRainbowHeader("❓ Game Guide & Help", termWidth))
 		if totalPages > 1 {
 			tracker := fmt.Sprintf("Game Guide & Mechanics  •  Page %d of %d", page+1, totalPages)
@@ -229,17 +222,13 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		termWidth = 80
 	}
 
-	margin := 2
+	boxWidth := min(termWidth, 86)
 	if termWidth < 45 {
-		margin = 1
+		boxWidth = termWidth
 	}
-
-	contentWidth := termWidth - (margin * 2)
-	if contentWidth > 84 {
-		contentWidth = 84
-	}
-	if contentWidth < 20 {
-		contentWidth = termWidth
+	contentWidth := boxWidth - 4
+	if contentWidth < 16 {
+		contentWidth = max(16, termWidth-4)
 	}
 	sectionContentWidth := max(16, contentWidth-2)
 
@@ -440,7 +429,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 
 	headerLines := len(strings.Split(strings.TrimRight(testHeader, "\r\n"), "\n"))
 	footerLines := len(strings.Split(strings.TrimRight(testFooter, "\r\n"), "\n"))
-	overheadLines := headerLines + footerLines + 1 // +1 for blank separator line before footer
+	overheadLines := headerLines + footerLines + 2 // +2 for framed box top & bottom borders
 
 	availableLines := max(2, termHeight-overheadLines)
 
@@ -512,8 +501,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 				curPage = append(curPage, blockLines...)
 			}
 
-			// If block by itself exceeds availableLines, split lines defensively
-			if len(b.lines) > availableLines && availableLines > 0 {
+			// If current page plus block exceeds availableLines, split lines defensively
+			if len(curPage)+len(b.lines) > availableLines && availableLines > 0 {
 				for _, l := range b.lines {
 					if len(curPage) >= availableLines {
 						pages = append(pages, curPage)
@@ -549,27 +538,11 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, pSnap, totalPages, page)
 	sb.WriteString(headerStr)
 
-	// 2. Active Page Content with Center Alignment
-	actualBlockWidth := 0
-	for _, l := range activePageLines {
-		if l != "" {
-			if w := renderer.VisibleLen(l); w > actualBlockWidth {
-				actualBlockWidth = w
-			}
-		}
+	// 2. Active Page Content in Framed Box with unique light green border
+	card := t.FrameBlock("📖 Adventurer's Manual", activePageLines, boxWidth, len(activePageLines)+2, t.LightGreenBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
-
-	leftPaddingLen := max(0, (termWidth-actualBlockWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
-
-	for _, l := range activePageLines {
-		if l == "" {
-			sb.WriteByte('\n')
-		} else {
-			sb.WriteLine(leftIndent + l)
-		}
-	}
-	sb.WriteByte('\n')
 
 	// 3. Footer Navigation
 	footerStr := t.buildHelpFooter(termWidth, totalPages, statusMsg)

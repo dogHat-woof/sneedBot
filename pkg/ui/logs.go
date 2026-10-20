@@ -152,38 +152,49 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 	return t.FormatCombatEvent(evt.CombatEvent)
 }
 
-// FormatOutcomeBlock formats the most recent battle outcome into a reusable themed block
+// FormatOutcomeBlock formats the most recent battle outcome into a reusable themed framed block
 func (t *Theme) FormatOutcomeBlock(outcome *combat.CombatEvent, termWidth int) string {
-	var sb LineBuilder
-
-	header := t.formatRainbowHeader("Recent Encounter", termWidth)
-	sb.WriteLine(header)
-
-	if outcome == nil {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("⚔️  Auto-combat active... awaiting first encounter"), termWidth))
-	} else {
-		msg := t.FormatCombatEvent(outcome)
-		sb.WriteLine(t.formatTextCenter(msg, termWidth))
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
 	}
 
+	var content string
+	if outcome == nil {
+		content = t.Hint.Sprint("⚔️  Auto-combat active... awaiting first encounter")
+	} else {
+		content = t.FormatCombatEvent(outcome)
+	}
+
+	card := t.FrameBlock("Recent Encounter", []string{t.formatTextCenter(content, boxWidth-4)}, boxWidth, 3, t.AltTextBold)
+	var sb LineBuilder
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
 	return sb.String()
 }
 
-// FormatRecentOutcomesBlock formats a list of recent victory/defeat events into a reusable themed block
+// FormatRecentOutcomesBlock formats a list of recent victory/defeat events into a reusable themed framed block
 func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWidth int) string {
-	var sb LineBuilder
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
 
-	header := t.formatRainbowHeader("Recent Encounters", termWidth)
-	sb.WriteLine(header)
-
+	var lines []string
 	if len(outcomes) == 0 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("⚔️  Auto-combat active... awaiting encounter results"), termWidth))
+		lines = []string{t.formatTextCenter(t.Hint.Sprint("⚔️  Auto-combat active... awaiting encounter results"), boxWidth-4)}
 	} else {
 		for _, o := range outcomes {
-			sb.WriteLine(t.formatTextCenter(t.FormatCombatEvent(&o), termWidth))
+			lines = append(lines, t.formatTextCenter(t.FormatCombatEvent(&o), boxWidth-4))
 		}
 	}
 
+	card := t.FrameBlock("Recent Encounters", lines, boxWidth, len(lines)+2, t.AltTextBold)
+	var sb LineBuilder
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
 	return sb.String()
 }
 
@@ -199,12 +210,6 @@ func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
-
-	// Player Status Bar (if player initialized)
-	if pSnap.Name != "" {
-		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-		sb.WriteByte('\n')
-	}
 
 	// Logs Section
 	displayCount := len(logs)

@@ -37,7 +37,13 @@ func (t *Theme) renderProgressBar(pct float64, barWidth int, filledColor *color.
 }
 
 // FrameBlock frames a titled card with neat borders, centering the title and padding each inner line to targetWidth.
-func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height int) []string {
+// An optional border color can be passed to give specific menus unique box border styling.
+func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height int, borderClr ...*color.Color) []string {
+	bColor := t.Text
+	if len(borderClr) > 0 && borderClr[0] != nil {
+		bColor = borderClr[0]
+	}
+
 	if targetWidth < 12 {
 		targetWidth = 12
 	}
@@ -57,7 +63,7 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 	totalDashes := max(0, targetWidth-titleVisible-4)
 	leftDashes := totalDashes / 2
 	rightDashes := totalDashes - leftDashes
-	topBorder := t.Text.Sprint("┌") + t.Text.Sprint(strings.Repeat("─", leftDashes)) + " " + title + " " + t.Text.Sprint(strings.Repeat("─", rightDashes)) + t.Text.Sprint("┐")
+	topBorder := bColor.Sprint("┌") + bColor.Sprint(strings.Repeat("─", leftDashes)) + " " + title + " " + bColor.Sprint(strings.Repeat("─", rightDashes)) + bColor.Sprint("┐")
 	res = append(res, topBorder)
 
 	// Inner content
@@ -73,11 +79,11 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 			visLen = renderer.VisibleLen(content)
 		}
 		padding := strings.Repeat(" ", max(0, innerWidth-visLen))
-		res = append(res, t.Text.Sprint("│ ") + content + padding + t.Text.Sprint(" │"))
+		res = append(res, bColor.Sprint("│ ") + content + padding + bColor.Sprint(" │"))
 	}
 
 	// Bottom: └──────────────────────┘
-	bottomBorder := t.Text.Sprint("└") + t.Text.Sprint(strings.Repeat("─", targetWidth-2)) + t.Text.Sprint("┘")
+	bottomBorder := bColor.Sprint("└") + bColor.Sprint(strings.Repeat("─", targetWidth-2)) + bColor.Sprint("┘")
 	res = append(res, bottomBorder)
 
 	return res

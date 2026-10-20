@@ -157,8 +157,10 @@ func TestFormatMenus(t *testing.T) {
 	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
 		t.Errorf("GameHomeMenu missing recent encounter outcome")
 	}
-	if !strings.Contains(homeMenu, "75 Silver") {
-		t.Errorf("GameHomeMenu missing player silver")
+	// Bracketed stats removed from all menus per user requirement:
+	// "remove the bracketed stats from the top of the pet menu. I would like for that to be removed from all menus."
+	if strings.Contains(homeMenu, "[75 Silver]") || strings.Contains(homeMenu, "[HP 50/50]") {
+		t.Errorf("GameHomeMenu should not have bracketed stats")
 	}
 
 	// 2. Character Selection Menu
@@ -178,8 +180,9 @@ func TestFormatMenus(t *testing.T) {
 	if !strings.Contains(logViewer, "Combat started") || !strings.Contains(logViewer, "Hit goblin") {
 		t.Errorf("LogViewerMenu missing log contents")
 	}
-	if !strings.Contains(logViewer, "75 Silver") {
-		t.Errorf("LogViewerMenu missing player summary")
+	// Bracketed stats removed from log viewer menu per user requirement
+	if strings.Contains(logViewer, "[75 Silver]") || strings.Contains(logViewer, "[HP 50/50]") {
+		t.Errorf("LogViewerMenu should not have bracketed stats")
 	}
 
 	// 4. Upgrades Menu
@@ -1000,8 +1003,9 @@ func TestFormatThemeMenu(t *testing.T) {
 	if !strings.Contains(frame, "Theme switched!") {
 		t.Errorf("FormatThemeMenu missing status message")
 	}
-	if !strings.Contains(frame, "Lvl 10") {
-		t.Errorf("FormatThemeMenu missing player summary")
+	// Bracketed stats removed from theme menu per user requirement
+	if strings.Contains(frame, "[HP 100/100]") {
+		t.Errorf("FormatThemeMenu should not show bracketed stats")
 	}
 	if !strings.Contains(frame, "Select") || !strings.Contains(frame, "Cycle") || !strings.Contains(frame, "Back") {
 		t.Errorf("FormatThemeMenu missing menu controls")
@@ -1012,9 +1016,6 @@ func TestFormatThemeMenu(t *testing.T) {
 	frameEmpty := thm.FormatThemeMenu("v1.0.0", 80, "", "tokyonight", emptySnap)
 	if !strings.Contains(frameEmpty, "Color Themes") {
 		t.Errorf("FormatThemeMenu missing header when player is empty")
-	}
-	if strings.Contains(frameEmpty, "Lvl") {
-		t.Errorf("FormatThemeMenu should not show player summary when player is empty")
 	}
 
 	// Test narrow terminal width (60) and wide terminal width (120)
@@ -1059,17 +1060,15 @@ func TestFormatHelpMenu(t *testing.T) {
 		!strings.Contains(frame, "New Zones") || !strings.Contains(frame, "Repeat") {
 		t.Errorf("FormatHelpMenu missing core incremental gameplay loop explanations")
 	}
-	if !strings.Contains(frame, "Lvl 5") || !strings.Contains(frame, "HP 100/100") {
-		t.Errorf("FormatHelpMenu missing player summary badges")
+	// Bracketed stats removed from help menu per user requirement
+	if strings.Contains(frame, "[HP 100/100]") {
+		t.Errorf("FormatHelpMenu should not display bracketed stats")
 	}
 
 	// Test without player snapshot
 	emptyFrame, _ := thm.FormatHelpMenu("v1.0.0", 80, 0, 0, "", player.Snapshot{})
 	if !strings.Contains(emptyFrame, "Game Guide & Help") {
 		t.Errorf("FormatHelpMenu empty player snapshot missing title header")
-	}
-	if strings.Contains(emptyFrame, "HP 100/100") || strings.Contains(emptyFrame, "⛏️") {
-		t.Errorf("FormatHelpMenu should not display player badges when snapshot is empty")
 	}
 }
 

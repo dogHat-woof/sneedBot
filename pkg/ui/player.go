@@ -24,12 +24,13 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatRainbowHeader("Choose Slot", termWidth))
 
-	maxBlockWidth := len("[0] SneedingSneedingSneedingSneeding (lvl 999)")
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
 
-	leftPaddingLen := max(0, (termWidth-maxBlockWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
-
-	for _, slot := range slots {
+	var slotLines []string
+	for i, slot := range slots {
 		var line string
 		if slot.Exists {
 			slotLabel := t.OpenBracket + t.ID.Sprint(slot.Slot) + t.CloseBracket
@@ -56,7 +57,15 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 				line = t.FormatRainbow("[" + strconv.Itoa(slot.Slot) + "] [ EMPTY SLOT ]")
 			}
 		}
-		sb.WriteLine(leftIndent + line)
+		slotLines = append(slotLines, "  "+line)
+		if i < len(slots)-1 {
+			slotLines = append(slotLines, "")
+		}
+	}
+
+	card := t.FrameBlock("🎮 Save Slots & Characters", slotLines, boxWidth, len(slotLines)+2, t.YellowBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))

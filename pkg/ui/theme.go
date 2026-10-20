@@ -807,12 +807,6 @@ func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string,
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
-	// Player Status Bar (if player initialized)
-	if pSnap.Name != "" {
-		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-		sb.WriteByte('\n')
-	}
-
 	sb.WriteLine(t.formatRainbowHeader("Color Themes", termWidth))
 
 	activeNorm := NormalizeThemeName(activeTheme)

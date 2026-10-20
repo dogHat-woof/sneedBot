@@ -8,18 +8,23 @@ import (
 	"strings"
 
 	"sneeder/pkg/player"
-	"sneeder/pkg/renderer"
 	"sneeder/pkg/zone"
 )
 
 // FormatZoneMenu returns a formatted string block of the world zones menu
-func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo) string {
+// inside the modern framed box styling with interactive arrow navigation and unique thematic borders.
+func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo, optArgs ...int) string {
 	numZones := len(availableZones)
 	var travelKey string
 	if numZones == 1 {
 		travelKey = "1"
 	} else if numZones > 1 {
 		travelKey = fmt.Sprintf("1-%d", numZones)
+	}
+
+	selectedIdx := -1
+	if len(optArgs) > 0 {
+		selectedIdx = optArgs[0]
 	}
 
 	var keys []string
@@ -40,25 +45,24 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
-	// Player Status Bar
-	if pSnap.Name != "" {
-		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-		sb.WriteByte('\n')
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
 	}
 
-	// Zones Section Header
-	sb.WriteLine(t.formatRainbowHeader("🗺️ World Zones", termWidth))
-	sb.WriteByte('\n')
-
-	type zoneRow struct {
-		titleLine string
-		descLine  string
-		progLine  string
-	}
-	var rows []zoneRow
-	maxWidth := 0
-
+	var zoneLines []string
 	for i, z := range availableZones {
+		cursor := "  "
+		actionTag := ""
+		if i == selectedIdx {
+			cursor = t.LightBlueBold.Sprint("► ")
+			if z.ID == pSnap.CurrentZone {
+				actionTag = " " + t.Success.Sprint("[ Active ]")
+			} else {
+				actionTag = " " + t.LightBlueBold.Sprint("[ Travel → ]")
+			}
+		}
+
 		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
 		nameBadge := t.TextBold.Sprint(z.Name)
 		lvlBadge := t.Hint.Sprintf("(Lvl %d+)", z.MinLevel)
@@ -68,7 +72,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 			activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
 		}
 
-		titleLine := fmt.Sprintf("%s %s %s%s", keyBadge, nameBadge, lvlBadge, activeBadge)
+		titleLine := fmt.Sprintf("%s%s %s %s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
 		descLine := "    " + t.TextItalic.Sprint(z.Description)
 
 		prog := pSnap.GetZoneProgress(z.ID)
@@ -102,27 +106,19 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 			)
 		}
 
-		visTitle := renderer.VisibleLen(titleLine)
-		visDesc := renderer.VisibleLen(descLine)
-		visProg := renderer.VisibleLen(progLine)
-		maxWidth = max(maxWidth, visTitle, visDesc, visProg)
-
-		rows = append(rows, zoneRow{titleLine: titleLine, descLine: descLine, progLine: progLine})
+		zoneLines = append(zoneLines, titleLine, descLine, progLine)
+		if i < len(availableZones)-1 {
+			zoneLines = append(zoneLines, "")
+		}
 	}
 
-	// Calculate left indent for center alignment
-	leftPaddingLen := max(0, (termWidth-maxWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
+	if len(zoneLines) == 0 {
+		zoneLines = []string{t.Hint.Sprint("No zones currently available.")}
+	}
 
-	if len(rows) == 0 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("No zones currently available."), termWidth))
-	} else {
-		for _, r := range rows {
-			sb.WriteLine(leftIndent + r.titleLine)
-			sb.WriteLine(leftIndent + r.descLine)
-			sb.WriteLine(leftIndent + r.progLine)
-			sb.WriteByte('\n')
-		}
+	card := t.FrameBlock("🗺️ World Zones", zoneLines, boxWidth, len(zoneLines)+2, t.LightBlueBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))

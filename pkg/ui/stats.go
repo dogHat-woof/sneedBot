@@ -103,9 +103,9 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
 	var parts []string
 	for _, tab := range tabs {
 		if tab.num == activeTab {
-			parts = append(parts, t.Highlight.Sprintf("[%d] %s (Active)", tab.num, tab.name))
+			parts = append(parts, t.LavenderBold.Sprintf("[%d] %s (Active)", tab.num, tab.name))
 		} else {
-			parts = append(parts, t.Hint.Sprintf("[%d] %s", tab.num, tab.name))
+			parts = append(parts, t.Lavender.Sprintf("[%d] %s", tab.num, tab.name))
 		}
 	}
 
@@ -166,15 +166,15 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(progLabel), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	// 4. Page Items
-	if len(entries) == 0 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("No zones unlocked yet."), termWidth))
-	} else {
-		maxWidth := termWidth - 4
-		if maxWidth < 20 {
-			maxWidth = termWidth
-		}
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
 
+	var bestiaryLines []string
+	if len(entries) == 0 {
+		bestiaryLines = []string{t.Hint.Sprint("No zones unlocked yet.")}
+	} else {
 		for i := startIndex; i < endIndex; i++ {
 			entry := entries[i]
 			zoneTag := t.AltTextBold.Sprintf("[%s]", entry.ZoneName)
@@ -190,12 +190,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 			}
 
 			headerLine := fmt.Sprintf("  %s %s", zoneTag, nameTag)
-			if renderer.VisibleLen(headerLine) > maxWidth {
-				sb.WriteLine(fmt.Sprintf("  %s", zoneTag))
-				sb.WriteLine(fmt.Sprintf("    %s", nameTag))
-			} else {
-				sb.WriteLine(headerLine)
-			}
+			bestiaryLines = append(bestiaryLines, headerLine)
 
 			var items []string
 			if entry.Discovered {
@@ -219,10 +214,17 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 				}
 			}
 
-			for _, dl := range formatBulletItems("    ", items, maxWidth) {
-				sb.WriteLine(dl)
+			bulletLines := formatBulletItems("    ", items, boxWidth-4)
+			bestiaryLines = append(bestiaryLines, bulletLines...)
+			if i < endIndex-1 {
+				bestiaryLines = append(bestiaryLines, "")
 			}
 		}
+	}
+
+	card := t.FrameBlock("📖 Bestiary Compendium", bestiaryLines, boxWidth, len(bestiaryLines)+2, t.LavenderBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	// 5. Controls Footer
@@ -241,9 +243,9 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -517,23 +519,31 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		}
 	}
 
-	leftPaddingLen := max(2, (termWidth-maxBlockWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
 
+	var recordLines []string
 	for _, r := range rendered {
 		if !r.isTwoLines {
-			sb.WriteLine(leftIndent + r.line1)
+			recordLines = append(recordLines, r.line1)
 		} else {
-			sb.WriteLine(leftIndent + r.line1)
-			if renderer.VisibleLen(r.line2) > termWidth-leftPaddingLen-2 && termWidth > 20 {
-				wrapped := t.WrapStatusMessage(strings.TrimSpace(r.line2), termWidth-leftPaddingLen-2)
+			recordLines = append(recordLines, r.line1)
+			if renderer.VisibleLen(r.line2) > boxWidth-6 && boxWidth > 20 {
+				wrapped := t.WrapStatusMessage(strings.TrimSpace(r.line2), boxWidth-6)
 				for wl := range strings.SplitSeq(wrapped, "\n") {
-					sb.WriteLine(leftIndent + "      " + wl)
+					recordLines = append(recordLines, "      "+wl)
 				}
 			} else {
-				sb.WriteLine(leftIndent + r.line2)
+				recordLines = append(recordLines, r.line2)
 			}
 		}
+	}
+
+	card := t.FrameBlock("📜 Hero Lifetime Records", recordLines, boxWidth, len(recordLines)+2, t.LavenderBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	// 5. Controls Footer
@@ -552,9 +562,9 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -624,7 +634,13 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	// 4. Achievement Items
-	contentWidth := max(20, termWidth-4)
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
+	contentWidth := max(20, boxWidth-4)
+
+	var achLines []string
 	for i := startIndex; i < endIndex; i++ {
 		st := statuses[i]
 
@@ -638,20 +654,20 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		bonusDesc := t.Success.Sprint(st.FormatBonus())
 		titleLine := fmt.Sprintf("  %s %s %s   %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
 		if renderer.VisibleLen(titleLine) > contentWidth && termWidth < 70 {
-			sb.WriteLine(fmt.Sprintf("  %s %s %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge))
-			sb.WriteLine(fmt.Sprintf("      %s", bonusDesc))
+			achLines = append(achLines, fmt.Sprintf("  %s %s %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge))
+			achLines = append(achLines, fmt.Sprintf("      %s", bonusDesc))
 		} else {
-			sb.WriteLine(titleLine)
+			achLines = append(achLines, titleLine)
 		}
 
 		descLine := fmt.Sprintf("    %s", t.TextItalic.Sprint(st.Description))
 		if renderer.VisibleLen(descLine) > contentWidth {
 			descLine = "    " + t.WrapStatusMessage(st.Description, contentWidth-4)
 		}
-		sb.WriteLine(descLine)
+		achLines = append(achLines, descLine)
 
 		// Visual progress bar
-		barWidth := min(20, max(8, termWidth-45))
+		barWidth := min(20, max(8, boxWidth-45))
 		barStr := renderProgressBar(st.ProgressPct, barWidth)
 		var progText string
 		if st.IsMaxed {
@@ -665,8 +681,15 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
 				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, math.Max(0, st.NextLevelReq-st.CurrentValue))
 		}
-		sb.WriteLine("    " + progText)
-		sb.WriteByte('\n')
+		achLines = append(achLines, "    "+progText)
+		if i < endIndex-1 {
+			achLines = append(achLines, "")
+		}
+	}
+
+	card := t.FrameBlock("🎖️ Hero Lifetime Milestones", achLines, boxWidth, len(achLines)+2, t.LavenderBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	// 5. Controls Footer
@@ -685,9 +708,9 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
@@ -729,29 +752,34 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(pageTitle), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
+	boxWidth := min(termWidth-4, 84)
+	if boxWidth < 24 {
+		boxWidth = termWidth
+	}
+	contentWidth := max(20, boxWidth-4)
 	leftPad := "  "
-	contentWidth := max(20, termWidth-4)
 
+	var attrLines []string
 	renderAttributeRow := func(icon, label, value, breakdown string) {
 		valStyled := t.TextBold.Sprint(value)
 		header := fmt.Sprintf("%s%s %-18s %s", leftPad, icon, t.Highlight.Sprint(label+":"), valStyled)
-		sb.WriteLine(header)
+		attrLines = append(attrLines, header)
 		if breakdown != "" {
 			bd := fmt.Sprintf("%s    %s %s", leftPad, t.Hint.Sprint("Breakdown:"), t.TextItalic.Sprint(breakdown))
-			if renderer.VisibleLen(bd) > contentWidth && termWidth > 25 {
+			if renderer.VisibleLen(bd) > contentWidth && boxWidth > 25 {
 				wrapped := t.WrapStatusMessage(bd, contentWidth)
 				for wl := range strings.SplitSeq(wrapped, "\n") {
-					sb.WriteLine(wl)
+					attrLines = append(attrLines, wl)
 				}
 			} else {
-				sb.WriteLine(bd)
+				attrLines = append(attrLines, bd)
 			}
 		}
 	}
 
 	if totalPages == 1 || page == 0 {
 		// Section A: Offense
-		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("⚔️ OFFENSIVE COMBAT ATTRIBUTES"), termWidth))
+		attrLines = append(attrLines, t.AltTextBold.Sprint("  ⚔️ OFFENSIVE COMBAT ATTRIBUTES"))
 
 		// Attack Power (Hit)
 		hitVal := fmt.Sprintf("%d DMG", eff.Hit)
@@ -787,10 +815,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
 		renderAttributeRow("⚡", "Double Strike", doubleVal, doubleBd)
 
-		sb.WriteByte('\n')
+		attrLines = append(attrLines, "")
 
 		// Section B: Defense & Sustain
-		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🛡️ DEFENSE & SUSTAIN ATTRIBUTES"), termWidth))
+		attrLines = append(attrLines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
 
 		// Max Health
 		hpVal := fmt.Sprintf("%d / %d HP", eff.CurrentHP, eff.MaxHP)
@@ -814,13 +842,13 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		renderAttributeRow("🩹", "Auto-Healer", healerVal, healerBd)
 
 		if totalPages == 1 {
-			sb.WriteByte('\n')
+			attrLines = append(attrLines, "")
 		}
 	}
 
 	if totalPages == 1 || page == 1 {
 		// Section C: Companion
-		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🐾 ACTIVE COMPANION DETAILS"), termWidth))
+		attrLines = append(attrLines, t.AltTextBold.Sprint("  🐾 ACTIVE COMPANION DETAILS"))
 		if eff.PetName != "" {
 			petHeader := fmt.Sprintf("%s (Level %d)", eff.PetName, eff.PetLevel)
 			petAtk := fmt.Sprintf("%d DMG every %v", eff.PetAttack, eff.PetInterval)
@@ -831,10 +859,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			renderAttributeRow("🐾", "Companion", "None Equipped", "Summon and equip pets in [P] Pets menu")
 		}
 
-		sb.WriteByte('\n')
+		attrLines = append(attrLines, "")
 
 		// Section D: Economy & World Multipliers
-		sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("🗺️ WORLD & ECONOMY MULTIPLIERS"), termWidth))
+		attrLines = append(attrLines, t.AltTextBold.Sprint("  🗺️ WORLD & ECONOMY MULTIPLIERS"))
 
 		// Zone Mastery
 		zInfo, _ := zone.GetZoneInfo(pSnap.CurrentZone)
@@ -859,6 +887,11 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		renderAttributeRow("✨", "Experience Gain", xpVal, xpBd)
 	}
 
+	card := t.FrameBlock("⚔️ Comprehensive Combat Attributes", attrLines, boxWidth, len(attrLines)+2, t.LavenderBold)
+	for _, l := range card {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
+
 	// 5. Controls Footer
 	sb.WriteLine(t.formatDelim(termWidth))
 	keys := []string{"1-4"}
@@ -875,9 +908,9 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

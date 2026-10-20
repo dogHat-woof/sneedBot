@@ -118,9 +118,6 @@ func (t *Theme) FormatGameHomeMenu(version string, termWidth int, statusMsg stri
 
 	// Player Status Bar (if player initialized)
 	if pSnap.Name != "" {
-		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
-		sb.WriteByte('\n')
-
 		zInfo, ok := zone.GetZoneInfo(pSnap.CurrentZone)
 		zoneName := "Unknown Zone"
 		if ok {

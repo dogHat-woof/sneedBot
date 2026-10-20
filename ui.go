@@ -659,12 +659,6 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		snap := nf.Player.Snapshot()
 		filters = snap.LogFilters()
 
-		summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
-		summaryLineCount := strings.Count(summaryBlock, "\n")
-		if summaryLineCount > 0 {
-			summaryLineCount++ // For spacing newline
-		}
-
 		// 1. Calculate safe buffer for rolling logs
 		logBufferCap := max(50, termHeight*2)
 
@@ -791,14 +785,9 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		// Handle mouse click if any
 		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
-			summaryLineCount := 0
-			if snap.Name != "" {
-				summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
-				summaryLineCount = strings.Count(summaryBlock, "\n") + 1
-			}
-			topOverhead := 8 + summaryLineCount
+			topOverhead := 13 // 8 logo/header + 5 treasury box
 			if termHeight < 32 && termHeight > 0 {
-				topOverhead = 3 + summaryLineCount
+				topOverhead = 7 // 2 header + 5 treasury box
 			}
 			firstUpgradeRow := topOverhead + 1
 			if row >= firstUpgradeRow && row < firstUpgradeRow+len(upgradeTypes) {
@@ -966,17 +955,43 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
-	var status statusBanner
+	var (
+		status          statusBanner
+		selectedZoneIdx int
+	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
 		availableZones := zone.GetAvailableZones(snap.Level)
+		if selectedZoneIdx >= len(availableZones) {
+			selectedZoneIdx = max(0, len(availableZones)-1)
+		}
+
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones)
+		frame := nf.Theme.FormatZoneMenu(Version, termWidth, statusMsg, snap, availableZones, selectedZoneIdx)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
 			return false
+		}
+
+		// Handle mouse click if any
+		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			zoneStartRow := 8
+			if row >= zoneStartRow && row < zoneStartRow+(len(availableZones)*4) {
+				idx := (row - zoneStartRow) / 4
+				if idx >= 0 && idx < len(availableZones) {
+					selectedZoneIdx = idx
+					targetZone := availableZones[idx]
+					ok, msg := nf.Player.SetZone(targetZone.ID)
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+					return false
+				}
+			}
 		}
 
 		choice, quit := nf.processInputString(rawInput)
@@ -993,13 +1008,44 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
+		// Arrow navigation
+		if rawInput == "\x1b[A" { // Up
+			if selectedZoneIdx > 0 {
+				selectedZoneIdx--
+			} else {
+				selectedZoneIdx = max(0, len(availableZones)-1)
+			}
+			return false
+		}
+		if rawInput == "\x1b[B" { // Down
+			if selectedZoneIdx < len(availableZones)-1 {
+				selectedZoneIdx++
+			} else {
+				selectedZoneIdx = 0
+			}
+			return false
+		}
+		if rawInput == "\x1b[C" || rawInput == "\r" || rawInput == "\n" { // Right / Enter -> travel to selected
+			if selectedZoneIdx >= 0 && selectedZoneIdx < len(availableZones) {
+				targetZone := availableZones[selectedZoneIdx]
+				ok, msg := nf.Player.SetZone(targetZone.ID)
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+				return false
+			}
+		}
+
 		idx, err := strconv.Atoi(choice)
 		if err != nil || idx < 1 || idx > len(availableZones) {
-			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, or [Esc] Back to Logs.", len(availableZones)))
+			status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose 1-%d, [↑/↓] select, [→/Enter] travel, or [Esc] Back to Logs.", len(availableZones)))
 			return false
 		}
 
-		targetZone := availableZones[idx-1]
+		selectedZoneIdx = idx - 1
+		targetZone := availableZones[selectedZoneIdx]
 		ok, msg := nf.Player.SetZone(targetZone.ID)
 		if ok {
 			status.Set(nf.Theme.Success.Sprint("✔ " + msg))
@@ -1045,6 +1091,21 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
+		// Handle mouse click on Tab bar
+		if col, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			tabRow := 8
+			if row >= tabRow-1 && row <= tabRow+1 {
+				fourth := max(1, termWidth/4)
+				newTab := min(4, max(1, (col/fourth)+1))
+				if newTab != currentTab {
+					currentTab = newTab
+					page = 0
+					status.Clear()
+					return false
+				}
+			}
+		}
+
 		choice, quit := nf.processInputString(rawInput)
 		if quit {
 			quitGame = true
@@ -1054,9 +1115,23 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
 			return false
 		}
-		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") {
 			nextView = viewLogs
 			return true
+		}
+
+		// Universal Tab navigation (Tab / Shift+Tab / Brackets)
+		if rawInput == "\t" || choice == "]" {
+			currentTab = (currentTab % 4) + 1
+			page = 0
+			status.Clear()
+			return false
+		}
+		if rawInput == "\x1b[Z" || choice == "[" {
+			currentTab = (currentTab - 2 + 4) % 4 + 1
+			page = 0
+			status.Clear()
+			return false
 		}
 
 		switch {
@@ -1214,14 +1289,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 
 		// Handle mouse click if any
 		if col, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
-			summaryLineCount := 0
-			if snap.Name != "" {
-				summaryBlock := nf.Theme.FormatPlayerSummaryBlock(snap, termWidth)
-				summaryLineCount = strings.Count(summaryBlock, "\n") + 1
-			}
-
-			// Tab bar row is roughly at 8 + summaryLineCount
-			tabRow := 8 + summaryLineCount
+			tabRow := 8
 			if row >= tabRow-1 && row <= tabRow+1 {
 				third := max(1, termWidth/3)
 				if col < third {
@@ -1289,9 +1357,14 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		// Tab navigation via Tab key
-		if rawInput == "\t" {
+		// Universal Tab navigation (Tab / Shift+Tab / Brackets)
+		if rawInput == "\t" || choice == "]" {
 			currentTab = (currentTab % 3) + 1
+			status.Clear()
+			return false
+		}
+		if rawInput == "\x1b[Z" || choice == "[" {
+			currentTab = (currentTab - 2 + 3) % 3 + 1
 			status.Clear()
 			return false
 		}
@@ -1581,7 +1654,10 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
-	var status statusBanner
+	var (
+		status         statusBanner
+		selectedPetIdx = 0
+	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
@@ -1590,11 +1666,76 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 		bestiaryPct := snap.BestiaryCompletionPct(totalEnemies)
 
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatPetMenu(Version, termWidth, statusMsg, snap, allPets, bestiaryPct)
+		frame := nf.Theme.FormatPetMenu(Version, termWidth, statusMsg, snap, allPets, bestiaryPct, selectedPetIdx, termHeight)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
 			return false
+		}
+
+		// Arrow navigation
+		if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+			selectedPetIdx = max(0, selectedPetIdx-1)
+			return false
+		}
+		if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+			selectedPetIdx = min(len(allPets)-1, selectedPetIdx+1)
+			return false
+		}
+
+		// Right arrow or Enter equips or toggles unequip
+		if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+			if selectedPetIdx >= 0 && selectedPetIdx < len(allPets) {
+				targetPet := allPets[selectedPetIdx]
+				if snap.EquippedPet == targetPet.ID {
+					ok, msg := nf.Player.UnequipPet()
+					if ok {
+						status.Set(nf.Theme.Notify.Sprintf("✔ Unequipped %s.", targetPet.Name))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				} else {
+					ok, msg := nf.Player.EquipPet(targetPet.ID, bestiaryPct)
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				}
+			}
+			return false
+		}
+
+		// Mouse click
+		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
+			topOverhead := 8
+			if termHeight < 32 && termHeight > 0 {
+				topOverhead = 3
+			}
+			firstPetRow := topOverhead + 4 + 1
+			if row >= firstPetRow && row < firstPetRow+len(allPets)*5 {
+				idx := (row - firstPetRow) / 5
+				if idx >= 0 && idx < len(allPets) {
+					selectedPetIdx = idx
+					targetPet := allPets[idx]
+					if snap.EquippedPet == targetPet.ID {
+						ok, msg := nf.Player.UnequipPet()
+						if ok {
+							status.Set(nf.Theme.Notify.Sprintf("✔ Unequipped %s.", targetPet.Name))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					} else {
+						ok, msg := nf.Player.EquipPet(targetPet.ID, bestiaryPct)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					}
+					return false
+				}
+			}
 		}
 
 		choice, quit := nf.processInputString(rawInput)
@@ -1629,7 +1770,8 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		targetPet := allPets[idx-1]
+		selectedPetIdx = idx - 1
+		targetPet := allPets[selectedPetIdx]
 		if snap.EquippedPet == targetPet.ID {
 			// Toggle unequip if already equipped
 			ok, msg := nf.Player.UnequipPet()

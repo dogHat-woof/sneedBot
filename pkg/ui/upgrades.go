@@ -81,9 +81,40 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 
-	// Player Status Bar
+	boxWidth := min(termWidth, 76)
+	if boxWidth < 40 {
+		boxWidth = termWidth
+	}
+	innerWidth := boxWidth - 4
+
+	// Treasury & Status Card (unique box format for upgrades menu)
 	if pSnap.Name != "" {
-		sb.WriteString(t.FormatPlayerSummaryBlock(pSnap, termWidth))
+		reqXP := int64(player.RequiredXP(pSnap.Level))
+		line1 := fmt.Sprintf("%s  •  %s  •  %s",
+			t.TextBold.Sprintf("Lvl %d", pSnap.Level),
+			t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP),
+			t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP),
+		)
+		var line2 string
+		if innerWidth < 68 {
+			line2 = fmt.Sprintf("%s  %s  %s  %s",
+				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
+				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
+				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
+				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
+			)
+		} else {
+			line2 = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
+				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
+				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
+				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
+			)
+		}
+		treasuryCard := t.FrameBlock("💰 Available Currencies & Vigor", []string{line1, line2}, boxWidth, 4, t.GoldBold)
+		for _, l := range treasuryCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 		sb.WriteByte('\n')
 	}
 
@@ -170,12 +201,6 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		}
 	}
 
-	boxWidth := min(termWidth, 76)
-	if boxWidth < 40 {
-		boxWidth = termWidth
-	}
-	innerWidth := boxWidth - 4
-
 	var upgradeRows []string
 	for i, it := range items {
 		cursor := "  "
@@ -221,7 +246,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		upgradeRows = append(upgradeRows, row)
 	}
 
-	upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2)
+	upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
 	for _, l := range upgradeCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
@@ -250,7 +275,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	)
 	ticketLine2 := t.AltText.Sprint("1-5 Upgrades (5 is rare)")
 
-	ticketCard := t.FrameBlock("🎟️ Lucky Ticket Redemption", []string{ticketLine1, ticketLine2}, boxWidth, 4)
+	ticketCard := t.FrameBlock("🎟️ Lucky Ticket Redemption", []string{ticketLine1, ticketLine2}, boxWidth, 4, t.GoldBold)
 	for _, l := range ticketCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
