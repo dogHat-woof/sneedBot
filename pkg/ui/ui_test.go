@@ -1828,13 +1828,47 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
-	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Midas Touch", "High Roller", "Bestiary Scholar"} {
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Bestiary Scholar"} {
 		if !strings.Contains(frame60, expected) {
 			t.Errorf("Tall achievements frame missing %q", expected)
 		}
 	}
 	if strings.Contains(frame60, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
+	}
+}
+
+func TestBestiaryScholarProgressBarNonEmpty(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("ScholarVisualTester")
+	// Discover 5 unique species
+	p.RecordEnemyDefeat("piglet")
+	p.RecordEnemyDefeat("bird")
+	p.RecordEnemyDefeat("snake")
+	p.RecordEnemyDefeat("hedgehog")
+	p.RecordEnemyDefeat("fox")
+	snap := p.Snapshot()
+
+	frame, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
+	lines := strings.Split(frame, "\n")
+
+	foundScholarProgress := false
+	for _, l := range lines {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "5/6 species") || strings.Contains(clean, "5 / 6 species") {
+			foundScholarProgress = true
+			if !strings.Contains(clean, "█") {
+				t.Errorf("Expected filled progress blocks (█) for 5/6 species, got empty bar: %s", clean)
+			}
+			// With 20 bar width, 5/6 (83.3%) should have ~17 filled blocks
+			filledCount := strings.Count(clean, "█")
+			if filledCount < 10 {
+				t.Errorf("Expected at least 10 filled blocks for 5/6 species, got %d in: %s", filledCount, clean)
+			}
+		}
+	}
+	if !foundScholarProgress {
+		t.Fatalf("Did not find Bestiary Scholar 5/6 progress line in achievements menu:\n%s", frame)
 	}
 }
 
@@ -1949,6 +1983,88 @@ func TestFormatPlayerAttributesMenu(t *testing.T) {
 	frameP1, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 1, "", snap)
 	if !strings.Contains(frameP1, "WORLD & ECONOMY MULTIPLIERS") {
 		t.Errorf("Expected World Multipliers on Page 1")
+	}
+}
+
+func TestPlayerAttributesBreakdownWrappingNoLeftPush(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("BreakdownTester")
+	// Buy upgrades so breakdowns are long and detailed
+	p.AddXP(5000)
+	p.AddIron(5000)
+	p.BuyUpgrade(player.UpgradeCritChance)
+	p.BuyUpgrade(player.UpgradeCritDamage)
+	p.BuyUpgrade(player.UpgradeDoubleHit)
+	p.BuyUpgrade(player.UpgradeHitChance)
+	snap := p.Snapshot()
+
+	widths := []int{80, 70, 60}
+	for _, w := range widths {
+		frame, _ := thm.FormatPlayerAttributesMenu("v1.0.0", w, 40, 0, "", snap)
+		lines := strings.Split(frame, "\n")
+		for lineIdx, line := range lines {
+			clean := ansiPattern.ReplaceAllString(line, "")
+			// If this line is part of a box border row containing "│"
+			trimmed := strings.TrimSpace(clean)
+			if strings.HasPrefix(trimmed, "│") && strings.HasSuffix(trimmed, "│") {
+				// Trim the outer box vertical bars safely with UTF-8 rune trimming
+				inner := strings.TrimPrefix(trimmed, "│")
+				inner = strings.TrimSuffix(inner, "│")
+
+				// Verify no content touches the left vertical border directly
+				if len(inner) > 0 && inner[0] != ' ' {
+					t.Errorf("[Width %d] Line %d touches left box border: %q", w, lineIdx, line)
+				}
+				// Verify that any line mentioning "Breakdown" has at least 4 leading spaces of padding
+				if strings.Contains(inner, "Breakdown:") {
+					leadingSpaces := len(inner) - len(strings.TrimLeft(inner, " "))
+					if leadingSpaces < 4 {
+						t.Errorf("[Width %d] Breakdown line %d has insufficient left indent (%d < 4): %q", w, lineIdx, leadingSpaces, line)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestBestiaryPaginationStandardHeight(t *testing.T) {
+	thm := NewTheme("pastel")
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	p := player.NewPlayer("MidgameHunter")
+	p.AddXP(5000) // Unlocks higher zones
+	snap := p.Snapshot()
+
+	// In standard laptop terminal height (~40-48 lines), 15+ enemies must paginate cleanly
+	frame44, totalPages44 := thm.FormatBestiaryMenu("v1.0.0", 80, 44, 0, "", snap, eCache)
+	if totalPages44 <= 1 {
+		t.Errorf("Expected multiple pages on 44-height terminal for level 5 bestiary, got %d", totalPages44)
+	}
+	if !strings.Contains(frame44, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination control on 44-height bestiary frame")
+	}
+
+	// Bottom frame border and controls footer must be present
+	lines := strings.Split(frame44, "\n")
+	hasBottomBorder := false
+	hasFooterControls := false
+	for _, l := range lines {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "└─") && strings.Contains(clean, "─┘") {
+			hasBottomBorder = true
+		}
+		if strings.Contains(clean, "Tabs [1-4]") && strings.Contains(clean, "Quit [qa]") {
+			hasFooterControls = true
+		}
+	}
+	if !hasBottomBorder {
+		t.Errorf("44-height bestiary frame missing bottom box border")
+	}
+	if !hasFooterControls {
+		t.Errorf("44-height bestiary frame missing footer controls")
 	}
 }
 

@@ -66,7 +66,13 @@ type EffectiveStats struct {
 	ZoneLevel                int64         `json:"zone_level"`
 	ZoneBonusPct             float64       `json:"zone_bonus_pct"`
 	DropAchievementPct       float64       `json:"drop_achievement_pct"`
+	IronAchievementPct       float64       `json:"iron_achievement_pct"`
+	SilverAchievementPct     float64       `json:"silver_achievement_pct"`
+	GoldAchievementPct       float64       `json:"gold_achievement_pct"`
 	TotalDropMultiplier      float64       `json:"total_drop_multiplier"`
+	TotalIronMultiplier      float64       `json:"total_iron_multiplier"`
+	TotalSilverMultiplier    float64       `json:"total_silver_multiplier"`
+	TotalGoldMultiplier      float64       `json:"total_gold_multiplier"`
 
 	XPAchievementPct         float64       `json:"xp_achievement_pct"`
 	TotalXPMultiplier        float64       `json:"total_xp_multiplier"`
@@ -119,6 +125,9 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.AchCritChance = snap.AchievementBonuses.CritChance
 	es.AchDoubleHit = snap.AchievementBonuses.DoubleHit
 	es.DropAchievementPct = snap.AchievementBonuses.DropBonusPct
+	es.IronAchievementPct = snap.AchievementBonuses.IronBonusPct
+	es.SilverAchievementPct = snap.AchievementBonuses.SilverBonusPct
+	es.GoldAchievementPct = snap.AchievementBonuses.GoldBonusPct
 	es.XPAchievementPct = snap.AchievementBonuses.XPBonusPct
 
 	// Base MaxHP and Hit back-calculated
@@ -143,6 +152,9 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	zp := snap.GetZoneProgress(snap.CurrentZone)
 	es.ZoneLevel = zp.Level
 	es.ZoneBonusPct = ZoneBonusPercent(zp.Level)
+	es.TotalIronMultiplier = 1.0 + es.ZoneBonusPct + es.IronAchievementPct
+	es.TotalSilverMultiplier = 1.0 + es.ZoneBonusPct + es.SilverAchievementPct
+	es.TotalGoldMultiplier = 1.0 + es.ZoneBonusPct + es.GoldAchievementPct
 	es.TotalDropMultiplier = 1.0 + es.ZoneBonusPct + es.DropAchievementPct
 	es.TotalXPMultiplier = 1.0 + es.ZoneBonusPct + es.XPAchievementPct
 

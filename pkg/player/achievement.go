@@ -20,7 +20,11 @@ const (
 	AchievementTitan AchievementID = "titan"
 	// AchievementArtisan boosts Critical Strike Chance based on TotalUpgradesPurchased.
 	AchievementArtisan AchievementID = "artisan"
-	// AchievementMidas boosts Resource Drops based on GoldGained.
+	// AchievementIron boosts Iron Drops based on IronGained.
+	AchievementIron AchievementID = "iron"
+	// AchievementSilver boosts Silver Drops based on SilverGained.
+	AchievementSilver AchievementID = "silver"
+	// AchievementMidas boosts Gold Drops based on GoldGained.
 	AchievementMidas AchievementID = "midas"
 	// AchievementHighRoller boosts Double Hit Chance based on TicketsRedeemed.
 	AchievementHighRoller AchievementID = "high_roller"
@@ -122,12 +126,56 @@ var AllAchievements = []Achievement{
 		},
 	},
 	{
+		ID:          AchievementIron,
+		Name:        "Iron Prospector",
+		Icon:        "⛏️",
+		Category:    "Industry",
+		Description: "Gather and haul raw iron ore from defeated foes to refine your metallurgy.",
+		BuffDesc:    "+0.5% Iron Drops per level",
+		MetricName:  "Lifetime Iron Gained",
+		Unit:        "Iron",
+		MaxLevel:    MaxAchievementLevel,
+		ReqFunc: func(l int) float64 {
+			return intSum(l, func(i int) int {
+				return 15 + 10*i + 2*i*i
+			})
+		},
+		BonusFunc: func(l int) float64 {
+			return float64(l) * 0.005
+		},
+		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
+			return float64(meta.IronGained)
+		},
+	},
+	{
+		ID:          AchievementSilver,
+		Name:        "Silver Merchant",
+		Icon:        "🪙",
+		Category:    "Commerce",
+		Description: "Acquire precious silver coin to grease the wheels of marketplace trade.",
+		BuffDesc:    "+0.5% Silver Drops per level",
+		MetricName:  "Lifetime Silver Gained",
+		Unit:        "Silver",
+		MaxLevel:    MaxAchievementLevel,
+		ReqFunc: func(l int) float64 {
+			return intSum(l, func(i int) int {
+				return 5 + 4*i + (i*i)/2
+			})
+		},
+		BonusFunc: func(l int) float64 {
+			return float64(l) * 0.005
+		},
+		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
+			return float64(meta.SilverGained)
+		},
+	},
+	{
 		ID:          AchievementMidas,
 		Name:        "Midas Touch",
 		Icon:        "👑",
 		Category:    "Economy",
 		Description: "Amass royal gold wealth to unlock richer resource discovery rates.",
-		BuffDesc:    "+0.25% Resource Drops per level (Iron, Silver, Gold)",
+		BuffDesc:    "+0.5% Gold Drops per level",
 		MetricName:  "Lifetime Gold Gained",
 		Unit:        "Gold",
 		MaxLevel:    MaxAchievementLevel,
@@ -137,7 +185,7 @@ var AllAchievements = []Achievement{
 			})
 		},
 		BonusFunc: func(l int) float64 {
-			return float64(l) * 0.0025
+			return float64(l) * 0.005
 		},
 		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
 			return float64(meta.GoldGained)
@@ -244,8 +292,12 @@ func (as AchievementStatus) FormatBonus() string {
 		return fmt.Sprintf("+%.1f%% Max Health", as.CurrentBonus*100.0)
 	case AchievementArtisan:
 		return fmt.Sprintf("+%.2f%% Crit Chance", as.CurrentBonus*100.0)
+	case AchievementIron:
+		return fmt.Sprintf("+%.1f%% Iron Drops", as.CurrentBonus*100.0)
+	case AchievementSilver:
+		return fmt.Sprintf("+%.1f%% Silver Drops", as.CurrentBonus*100.0)
 	case AchievementMidas:
-		return fmt.Sprintf("+%.2f%% Resource Drops", as.CurrentBonus*100.0)
+		return fmt.Sprintf("+%.1f%% Gold Drops", as.CurrentBonus*100.0)
 	case AchievementHighRoller:
 		return fmt.Sprintf("+%.2f%% Double Hit", as.CurrentBonus*100.0)
 	case AchievementScholar:
@@ -257,12 +309,15 @@ func (as AchievementStatus) FormatBonus() string {
 
 // AchievementBonuses aggregates all percentage-based combat and economic multipliers granted by achievements.
 type AchievementBonuses struct {
-	AttackPct    float64 // Multiplicative Attack bonus (e.g. 0.15 = +15% Hit)
-	HPPct        float64 // Multiplicative MaxHP bonus (e.g. 0.12 = +12% MaxHP)
-	CritChance   float64 // Additive Crit Chance bonus (e.g. 0.02 = +2.0% Crit)
-	DropBonusPct float64 // Additive Drop multiplier bonus (e.g. 0.05 = +5.0% Drops)
-	DoubleHit    float64 // Additive Double Hit chance bonus (e.g. 0.01 = +1.0% Double)
-	XPBonusPct   float64 // Additive Experience gain bonus (e.g. 0.05 = +5.0% XP)
+	AttackPct      float64 // Multiplicative Attack bonus (e.g. 0.15 = +15% Hit)
+	HPPct          float64 // Multiplicative MaxHP bonus (e.g. 0.12 = +12% MaxHP)
+	CritChance     float64 // Additive Crit Chance bonus (e.g. 0.02 = +2.0% Crit)
+	DropBonusPct   float64 // Additive combined Drop multiplier bonus
+	IronBonusPct   float64 // Additive Iron drop bonus (e.g. 0.05 = +5.0% Iron)
+	SilverBonusPct float64 // Additive Silver drop bonus (e.g. 0.05 = +5.0% Silver)
+	GoldBonusPct   float64 // Additive Gold drop bonus (e.g. 0.05 = +5.0% Gold)
+	DoubleHit      float64 // Additive Double Hit chance bonus (e.g. 0.01 = +1.0% Double)
+	XPBonusPct     float64 // Additive Experience gain bonus (e.g. 0.05 = +5.0% XP)
 }
 
 // EvaluateAchievements evaluates all achievements against the provided meta statistics and snapshot.
@@ -278,22 +333,19 @@ func EvaluateAchievements(meta MetaStats, snap Snapshot) ([]AchievementStatus, A
 		var progPct float64
 		isMaxed := lvl >= ach.MaxLevel
 
-		if lvl == 0 {
-			prevReq = 0
-			nextReq = ach.ReqFunc(1)
-			if nextReq > 0 {
-				progPct = math.Min(1.0, math.Max(0.0, val/nextReq))
-			}
-		} else if isMaxed {
+		if isMaxed {
 			prevReq = ach.ReqFunc(ach.MaxLevel)
 			nextReq = prevReq
 			progPct = 1.0
 		} else {
-			prevReq = ach.ReqFunc(lvl)
+			if lvl == 0 {
+				prevReq = 0
+			} else {
+				prevReq = ach.ReqFunc(lvl)
+			}
 			nextReq = ach.ReqFunc(lvl + 1)
-			span := nextReq - prevReq
-			if span > 0 {
-				progPct = math.Min(1.0, math.Max(0.0, (val-prevReq)/span))
+			if nextReq > 0 {
+				progPct = math.Min(1.0, math.Max(0.0, val/nextReq))
 			}
 		}
 
@@ -323,7 +375,14 @@ func EvaluateAchievements(meta MetaStats, snap Snapshot) ([]AchievementStatus, A
 			bonuses.HPPct += curBonus
 		case AchievementArtisan:
 			bonuses.CritChance += curBonus
+		case AchievementIron:
+			bonuses.IronBonusPct += curBonus
+			bonuses.DropBonusPct += curBonus
+		case AchievementSilver:
+			bonuses.SilverBonusPct += curBonus
+			bonuses.DropBonusPct += curBonus
 		case AchievementMidas:
+			bonuses.GoldBonusPct += curBonus
 			bonuses.DropBonusPct += curBonus
 		case AchievementHighRoller:
 			bonuses.DoubleHit += curBonus

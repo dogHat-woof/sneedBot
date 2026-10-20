@@ -147,7 +147,10 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	curZone := s.Player.CurrentZone()
 	zoneBonus := s.Player.ZoneBonus(curZone)
 	xpMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.XPBonusPct
-	dropMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.DropBonusPct
+
+	ironMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.IronBonusPct
+	silverMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.SilverBonusPct
+	goldMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.GoldBonusPct
 
 	// Base XP goes to current zone mastery
 	zoneLeveledUp, _, newZoneLvl := s.Player.AddZoneXP(curZone, eSnap.XP)
@@ -160,15 +163,15 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	s.Player.AddXP(playerXP)
 
 	if eSnap.Iron > 0 {
-		iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*dropMultiplier)))
+		iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*ironMultiplier)))
 		s.Player.AddIron(iron)
 	}
 	if eSnap.Silver > 0 {
-		silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*dropMultiplier)))
+		silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*silverMultiplier)))
 		s.Player.AddSilver(silver)
 	}
 	if eSnap.Gold > 0 {
-		gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*dropMultiplier)))
+		gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*goldMultiplier)))
 		s.Player.AddGold(gold)
 	}
 	if eSnap.Ticket > 0 {

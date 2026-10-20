@@ -9,8 +9,8 @@ import (
 )
 
 func TestAllAchievementsRegistered(t *testing.T) {
-	if len(player.AllAchievements) != 6 {
-		t.Fatalf("Expected 6 achievements, got %d", len(player.AllAchievements))
+	if len(player.AllAchievements) != 8 {
+		t.Fatalf("Expected 8 achievements, got %d", len(player.AllAchievements))
 	}
 
 	for _, ach := range player.AllAchievements {
@@ -94,12 +94,28 @@ func TestEvaluateAchievementsMilestones(t *testing.T) {
 		t.Errorf("Expected MaxHP to be boosted by Titan's Vigor, got %d", snap2.MaxHP)
 	}
 
+	// 2b. Iron Gained -> Iron Prospector
+	p.AddIron(500)
+	snap2b := p.Snapshot()
+	_, bonuses2b := player.EvaluateAchievements(snap2b.Meta, snap2b)
+	if bonuses2b.IronBonusPct <= 0 {
+		t.Errorf("Expected Iron Prospector IronBonusPct > 0 after 500 Iron")
+	}
+
+	// 2c. Silver Gained -> Silver Merchant
+	p.AddSilver(200)
+	snap2c := p.Snapshot()
+	_, bonuses2c := player.EvaluateAchievements(snap2c.Meta, snap2c)
+	if bonuses2c.SilverBonusPct <= 0 {
+		t.Errorf("Expected Silver Merchant SilverBonusPct > 0 after 200 Silver")
+	}
+
 	// 3. Gold Gained -> Midas Touch
 	p.AddGold(100)
 	snap3 := p.Snapshot()
 	_, bonuses3 := player.EvaluateAchievements(snap3.Meta, snap3)
-	if bonuses3.DropBonusPct <= 0 {
-		t.Errorf("Expected Midas Touch DropBonusPct > 0 after 100 Gold")
+	if bonuses3.GoldBonusPct <= 0 || bonuses3.DropBonusPct <= 0 {
+		t.Errorf("Expected Midas Touch GoldBonusPct > 0 after 100 Gold")
 	}
 
 	// 4. Tickets Redeemed -> High Roller
@@ -118,6 +134,38 @@ func TestEvaluateAchievementsMilestones(t *testing.T) {
 	_, bonuses5 := player.EvaluateAchievements(snap5.Meta, snap5)
 	if bonuses5.XPBonusPct != 0.015 { // 3 unique species * 0.5% = 1.5%
 		t.Errorf("Expected 3 species = 1.5%% XP bonus, got %f", bonuses5.XPBonusPct)
+	}
+}
+
+func TestAchievementProgressPctCumulative(t *testing.T) {
+	p := player.NewPlayer("ScholarTester")
+	// Defeat 5 unique species
+	p.RecordEnemyDefeat("piglet")
+	p.RecordEnemyDefeat("bird")
+	p.RecordEnemyDefeat("snake")
+	p.RecordEnemyDefeat("hedgehog")
+	p.RecordEnemyDefeat("fox")
+
+	snap := p.Snapshot()
+	statuses, _ := player.EvaluateAchievements(snap.Meta, snap)
+
+	var scholarStatus player.AchievementStatus
+	for _, st := range statuses {
+		if st.ID == player.AchievementScholar {
+			scholarStatus = st
+			break
+		}
+	}
+
+	if scholarStatus.CurrentLevel != 5 {
+		t.Errorf("Expected Bestiary Scholar level 5, got %d", scholarStatus.CurrentLevel)
+	}
+	if scholarStatus.NextLevelReq != 6 {
+		t.Errorf("Expected Bestiary Scholar nextReq 6, got %f", scholarStatus.NextLevelReq)
+	}
+	expectedPct := 5.0 / 6.0
+	if math.Abs(scholarStatus.ProgressPct-expectedPct) > 0.001 {
+		t.Errorf("Expected ProgressPct ~%.3f (5/6), got %.3f", expectedPct, scholarStatus.ProgressPct)
 	}
 }
 

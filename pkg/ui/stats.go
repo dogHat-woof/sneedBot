@@ -137,13 +137,17 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		completionPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
 	}
 
-	// Overhead: Header (logo/banner/title/tabs ~8 lines), Footer (controls/prompts ~4 lines), Margin ~2
-	const overheadLines = 14
-	linesPerItem := 2
-	if termWidth < 60 {
-		linesPerItem = 3
+	// Overhead: Header (logo/banner/title/tabs/progress/delim ~14 lines), Box borders (2 lines), Footer (5 lines) = 21 lines
+	const overheadLines = 21
+	linesPerItem := 3
+	if termWidth < 70 {
+		linesPerItem = 4
 	}
-	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
+	avail := termHeight - overheadLines
+	itemsPerPage := 5
+	if avail >= linesPerItem*2 {
+		itemsPerPage = max(4, avail/linesPerItem)
+	}
 
 	totalPages := 1
 	if len(entries) > 0 {
@@ -339,6 +343,40 @@ func formatLeaderDots(label string, targetWidth int, dotColor *color.Color) stri
 		return label + " " + dotColor.Sprint(dots) + " "
 	}
 	return label + " " + dots + " "
+}
+
+// wrapWords breaks a plain text string into word-wrapped lines at spaces,
+// guaranteeing no line's visible length exceeds maxWidth cells.
+func wrapWords(text string, maxWidth int) []string {
+	if maxWidth <= 0 {
+		return []string{text}
+	}
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+
+	var lines []string
+	var curLine strings.Builder
+
+	for _, w := range words {
+		if curLine.Len() == 0 {
+			curLine.WriteString(w)
+			continue
+		}
+		if renderer.VisibleLen(curLine.String())+1+renderer.VisibleLen(w) <= maxWidth {
+			curLine.WriteByte(' ')
+			curLine.WriteString(w)
+		} else {
+			lines = append(lines, curLine.String())
+			curLine.Reset()
+			curLine.WriteString(w)
+		}
+	}
+	if curLine.Len() > 0 {
+		lines = append(lines, curLine.String())
+	}
+	return lines
 }
 
 // BuildPlayerStats compiles all lifetime meta statistics into an ordered list.
@@ -599,12 +637,13 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		totalRanks += st.CurrentLevel
 	}
 
-	const overheadLines = 14
+	// Overhead: Header (logo/banner/title/tabs/progress/delim ~14 lines), Box borders (2 lines), Footer (5 lines) = 21 lines
+	const overheadLines = 21
 	linesPerItem := 4
 	if termWidth < 65 {
 		linesPerItem = 5
 	}
-	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
+	itemsPerPage := max(4, (termHeight-overheadLines)/linesPerItem)
 
 	totalPages := 1
 	if len(statuses) > 0 {
@@ -736,7 +775,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	eff := player.CalculateEffectiveStats(pSnap)
 
 	totalPages := 1
-	if termHeight < 36 {
+	if termHeight > 0 && termHeight < 56 {
 		totalPages = 2
 	}
 	page = max(0, min(page, totalPages-1))
@@ -779,15 +818,35 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		valStyled := t.TextBold.Sprint(value)
 		header := fmt.Sprintf("%s%s %-18s %s", leftPad, icon, t.Highlight.Sprint(label+":"), valStyled)
 		attrLines = append(attrLines, header)
-		if breakdown != "" {
-			bd := fmt.Sprintf("%s    %s %s", leftPad, t.Hint.Sprint("Breakdown:"), t.TextItalic.Sprint(breakdown))
-			if renderer.VisibleLen(bd) > contentWidth && boxWidth > 25 {
-				wrapped := t.WrapStatusMessage(bd, contentWidth)
-				for wl := range strings.SplitSeq(wrapped, "\n") {
-					attrLines = append(attrLines, wl)
+		if breakdown == "" {
+			return
+		}
+
+		prefixStr := fmt.Sprintf("%s    %s ", leftPad, t.Hint.Sprint("Breakdown:"))
+		prefixVis := renderer.VisibleLen(prefixStr)
+
+		if prefixVis+renderer.VisibleLen(breakdown) <= contentWidth {
+			attrLines = append(attrLines, prefixStr+t.TextItalic.Sprint(breakdown))
+		} else if contentWidth > prefixVis+20 {
+			// Hanging indent aligned with breakdown text, maintaining full card indentation
+			availWidth := contentWidth - prefixVis
+			words := wrapWords(breakdown, availWidth)
+			hangIndent := strings.Repeat(" ", prefixVis)
+			for i, wLine := range words {
+				if i == 0 {
+					attrLines = append(attrLines, prefixStr+t.TextItalic.Sprint(wLine))
+				} else {
+					attrLines = append(attrLines, hangIndent+t.TextItalic.Sprint(wLine))
 				}
-			} else {
-				attrLines = append(attrLines, bd)
+			}
+		} else {
+			// Narrow width: Breakdown label on its own line, content indented below
+			attrLines = append(attrLines, fmt.Sprintf("%s    %s", leftPad, t.Hint.Sprint("Breakdown:")))
+			subIndent := leftPad + "      "
+			subAvail := max(15, contentWidth-renderer.VisibleLen(subIndent))
+			words := wrapWords(breakdown, subAvail)
+			for _, wLine := range words {
+				attrLines = append(attrLines, subIndent+t.TextItalic.Sprint(wLine))
 			}
 		}
 	}
@@ -890,9 +949,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		renderAttributeRow("🗺️", "Zone Mastery", zoneVal, zoneBd)
 
 		// Drop Multiplier
-		dropVal := fmt.Sprintf("%.2fx multiplier (+%.1f%%)", eff.TotalDropMultiplier, (eff.TotalDropMultiplier-1.0)*100.0)
-		dropBd := fmt.Sprintf("Zone Mastery (+%.1f%%) + Midas Touch (+%.2f%%)",
-			eff.ZoneBonusPct*100.0, eff.DropAchievementPct*100.0)
+		dropVal := fmt.Sprintf("Iron %.2fx • Silver %.2fx • Gold %.2fx",
+			eff.TotalIronMultiplier, eff.TotalSilverMultiplier, eff.TotalGoldMultiplier)
+		dropBd := fmt.Sprintf("Zone Mastery (+%.1f%%) | Iron (+%.1f%%), Silver (+%.1f%%), Gold (+%.1f%%)",
+			eff.ZoneBonusPct*100.0, eff.IronAchievementPct*100.0, eff.SilverAchievementPct*100.0, eff.GoldAchievementPct*100.0)
 		renderAttributeRow("💰", "Resource Drops", dropVal, dropBd)
 
 		// XP Multiplier

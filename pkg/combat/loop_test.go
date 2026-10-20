@@ -940,5 +940,71 @@ func TestTreasureRatDefeatDropsTicketAndReward(t *testing.T) {
 	}
 }
 
+func TestResourceMasteryDropMultipliers(t *testing.T) {
+	p := player.NewPlayer("MasteryCombatTester")
+	// Give high lifetime iron, silver, gold to unlock mastery levels
+	p.AddIron(100000)
+	p.AddSilver(50000)
+	p.AddGold(1000)
+
+	saveData := p.SaveData()
+	saveData.Stats.Interval = 5 * time.Millisecond
+	saveData.Stats.Hit = 100
+	fastPlayer := player.NewPlayerFromSave(saveData)
+
+	snapBefore := fastPlayer.Snapshot()
+	if snapBefore.AchievementBonuses.IronBonusPct <= 0 ||
+		snapBefore.AchievementBonuses.SilverBonusPct <= 0 ||
+		snapBefore.AchievementBonuses.GoldBonusPct <= 0 {
+		t.Fatalf("Expected positive mastery bonuses, got Iron: %f, Silver: %f, Gold: %f",
+			snapBefore.AchievementBonuses.IronBonusPct,
+			snapBefore.AchievementBonuses.SilverBonusPct,
+			snapBefore.AchievementBonuses.GoldBonusPct)
+	}
+
+	enemyTmpl := &enemy.Enemy{
+		ID:       "loot_goblin",
+		Name:     "Loot Goblin",
+		MaxHP:    10,
+		Hit:      1,
+		Chance:   1.0,
+		Iron:     100,
+		Silver:   100,
+		Gold:     100,
+		Interval: 1 * time.Second,
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 20)
+	session := NewSession(fastPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	for evt := range events {
+		if evt.Type == EventVictory {
+			break
+		}
+	}
+
+	snapAfter := fastPlayer.Snapshot()
+	ironGained := snapAfter.Iron - snapBefore.Iron
+	silverGained := snapAfter.Silver - snapBefore.Silver
+	goldGained := snapAfter.Gold - snapBefore.Gold
+
+	// Base was 100 for each. With positive mastery bonuses, gained amounts must be > 100
+	if ironGained <= 100 {
+		t.Errorf("Expected Iron gained > 100 with Iron Mastery, got %d", ironGained)
+	}
+	if silverGained <= 100 {
+		t.Errorf("Expected Silver gained > 100 with Silver Mastery, got %d", silverGained)
+	}
+	if goldGained <= 100 {
+		t.Errorf("Expected Gold gained > 100 with Gold Mastery, got %d", goldGained)
+	}
+}
+
 
 
