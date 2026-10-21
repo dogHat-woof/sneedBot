@@ -146,6 +146,8 @@ func formatLogEvent(evt LogEvent) string {
 		return ce.Message
 	case combat.EventResource:
 		return ce.Message
+	case combat.EventSorcery, combat.EventStatusTick:
+		return ce.Message
 	default:
 		return ""
 	}

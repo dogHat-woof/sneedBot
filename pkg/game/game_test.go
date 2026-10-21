@@ -223,6 +223,32 @@ func TestFormatLogEvent(t *testing.T) {
 	if !strings.Contains(doubleMissStr, "[DOUBLE]") || !strings.Contains(doubleMissStr, "Hero missed!") {
 		t.Errorf("Double hit miss format mismatch: got %q", doubleMissStr)
 	}
+
+	// 6. Combat Sorcery Event
+	sorcEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventSorcery,
+			Message: "💨 [Hero] cast Zephyr Flurry! +35% Speed for 5s!",
+		},
+	}
+	sorcStr := FormatLogEvent(sorcEvt)
+	if sorcStr != "💨 [Hero] cast Zephyr Flurry! +35% Speed for 5s!" {
+		t.Errorf("Sorcery event format mismatch: got %q", sorcStr)
+	}
+
+	// 7. Combat Status Tick Event
+	tickEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventStatusTick,
+			Message: "🌿 [Hero] healed +2 HP from Verdant Growth (100 HP)",
+		},
+	}
+	tickStr := FormatLogEvent(tickEvt)
+	if tickStr != "🌿 [Hero] healed +2 HP from Verdant Growth (100 HP)" {
+		t.Errorf("Status tick format mismatch: got %q", tickStr)
+	}
 }
 
 func TestPassiveRegen(t *testing.T) {

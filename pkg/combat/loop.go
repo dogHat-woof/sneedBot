@@ -160,11 +160,19 @@ func (s *Session) RunBackground(ctx context.Context) {
 		var playerDoT *activeDoT
 		var playerHoT *activeHoT
 		var buffCritBonus float64
+		var buffCritDmgBonus float64
 		var buffCritUntil time.Time
+		var buffSpeedBonus float64
+		var buffSpeedUntil time.Time
+		var curPlayerInterval time.Duration = pSnap.Interval
 
 		for {
 			// Check if pet was equipped/changed dynamically
 			pSnap = s.Player.Snapshot()
+			if buffSpeedBonus <= 0 && pSnap.Interval != curPlayerInterval {
+				curPlayerInterval = pSnap.Interval
+				playerTicker.Reset(curPlayerInterval)
+			}
 			if pSnap.Pet != nil && pSnap.Pet.Interval > 0 {
 				if petTicker == nil {
 					curPetInterval = pSnap.Pet.Interval
@@ -211,7 +219,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 			case <-playerTicker.C:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-				if s.executePlayerAttack(ctx, pSnap, eSnap, false, buffCritBonus) {
+				if s.executePlayerAttack(ctx, pSnap, eSnap, false, buffCritBonus, buffCritDmgBonus) {
 					return
 				}
 
@@ -347,24 +355,65 @@ func (s *Session) RunBackground(ctx context.Context) {
 					}
 				}
 
-				// 5. Temporary Buffs (Wind: crit, speed)
-				if sorc.BuffDuration > 0 && sorc.BuffCritChance > 0 {
-					buffCritBonus = sorc.BuffCritChance
-					buffCritUntil = time.Now().Add(sorc.BuffDuration)
+				// 5. Temporary Speed Buff (Wind Zephyr Flurry)
+				if sorc.BuffDuration > 0 && sorc.BuffSpeed > 0 {
+					buffSpeedBonus = sorc.BuffSpeed
+					buffSpeedUntil = time.Now().Add(sorc.BuffDuration)
+					targetInterval := time.Duration(float64(pSnap.Interval) * (1.0 - buffSpeedBonus))
+					if targetInterval < 50*time.Millisecond {
+						targetInterval = 50 * time.Millisecond
+					}
+					curPlayerInterval = targetInterval
+					playerTicker.Reset(curPlayerInterval)
+
 					select {
 					case <-ctx.Done():
 						return
 					case s.Events <- CombatEvent{
 						Type: EventSorcery,
-						Message: fmt.Sprintf("%s [%s] cast %s! +%.0f%% Crit for %v!",
-							sorc.Icon, pSnap.Name, sorc.Name, sorc.BuffCritChance*100, sorc.BuffDuration),
+						Message: fmt.Sprintf("%s [%s] cast %s! +%.0f%% Speed for %v!",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.BuffSpeed*100, sorc.BuffDuration),
 						SorceryData: &SorceryContext{
 							CasterName: pSnap.Name,
 							TargetName: pSnap.Name,
 							SpellName:  sorc.Name,
 							School:     sorc.School,
 							Icon:       sorc.Icon,
-							BuffDesc:   fmt.Sprintf("+%.0f%% Crit", sorc.BuffCritChance*100),
+							BuffDesc:   fmt.Sprintf("+%.0f%% Speed", sorc.BuffSpeed*100),
+						},
+					}:
+					}
+				}
+
+				// 6. Temporary Crit Buff (Wind Tailwind Surge)
+				if sorc.BuffDuration > 0 && (sorc.BuffCritChance > 0 || sorc.BuffCritDamage > 0) {
+					buffCritBonus = sorc.BuffCritChance
+					buffCritDmgBonus = sorc.BuffCritDamage
+					buffCritUntil = time.Now().Add(sorc.BuffDuration)
+
+					var buffParts []string
+					if sorc.BuffCritChance > 0 {
+						buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit", sorc.BuffCritChance*100))
+					}
+					if sorc.BuffCritDamage > 0 {
+						buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit Dmg", sorc.BuffCritDamage*100))
+					}
+					buffDesc := strings.Join(buffParts, " / ")
+
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! %s for %v!",
+							sorc.Icon, pSnap.Name, sorc.Name, buffDesc, sorc.BuffDuration),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							BuffDesc:   buffDesc,
 						},
 					}:
 					}
@@ -431,7 +480,14 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// Check expired buffs
 				if !buffCritUntil.IsZero() && time.Now().After(buffCritUntil) {
 					buffCritBonus = 0
+					buffCritDmgBonus = 0
 					buffCritUntil = time.Time{}
+				}
+				if !buffSpeedUntil.IsZero() && time.Now().After(buffSpeedUntil) {
+					buffSpeedBonus = 0
+					buffSpeedUntil = time.Time{}
+					curPlayerInterval = pSnap.Interval
+					playerTicker.Reset(curPlayerInterval)
 				}
 
 				// Tick HoT on player
@@ -726,8 +782,12 @@ func awardGem(g *player.Gems, el sorcery.Element, count int64) {
 
 func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool, extraCrit ...float64) bool {
 	critChance := pSnap.CritChance
+	critDamage := pSnap.CritDamage
 	if len(extraCrit) > 0 {
 		critChance = min(1.0, critChance+extraCrit[0])
+	}
+	if len(extraCrit) > 1 {
+		critDamage += extraCrit[1]
 	}
 	hitCtx := &HitContext{
 		AttackerName: pSnap.Name,
@@ -735,7 +795,7 @@ func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot
 		BaseHit:      pSnap.Hit,
 		Chance:       pSnap.Chance,
 		CritChance:   critChance,
-		CritDamage:   pSnap.CritDamage,
+		CritDamage:   critDamage,
 		LifestealPct: pSnap.Lifesteal,
 		DoubleHit:    pSnap.DoubleHit,
 		IsDoubleHit:  isDouble,

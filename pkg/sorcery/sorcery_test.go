@@ -1,6 +1,7 @@
 package sorcery
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -123,5 +124,126 @@ func TestSorceryEffectsScaling(t *testing.T) {
 	summary := pyro.EffectSummary(10)
 	if summary == "" {
 		t.Errorf("Expected non-empty effect summary")
+	}
+}
+
+func TestAllDefaultSpellsEffectsAndPrintouts(t *testing.T) {
+	cache := DefaultCache()
+	spells := cache.All()
+	if len(spells) != 8 {
+		t.Fatalf("Expected 8 default spells, got %d", len(spells))
+	}
+
+	for _, s := range spells {
+		for lvl := int64(1); lvl <= 20; lvl += 5 {
+			snap := s.Snapshot(Progress{Unlocked: true, Level: lvl})
+
+			switch s.ID {
+			case "earth_verdant_growth":
+				if snap.Heal <= 0 || !snap.IsHoT || snap.HealTicks <= 0 {
+					t.Errorf("earth_verdant_growth: expected HoT heal > 0, got %d", snap.Heal)
+				}
+				if snap.Damage != 0 || snap.DoT != 0 || snap.BuffSpeed != 0 || snap.BuffCritChance != 0 || snap.BuffCritDamage != 0 {
+					t.Errorf("earth_verdant_growth: unexpected non-heal effects at lvl %d: %+v", lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Heal") {
+					t.Errorf("earth_verdant_growth: unexpected effect desc %q", snap.EffectDesc)
+				}
+
+			case "earth_toxic_spores":
+				if snap.Damage <= 0 || snap.DoT <= 0 || snap.DoTTicks <= 0 {
+					t.Errorf("earth_toxic_spores: expected damage and DoT > 0")
+				}
+				if snap.Heal != 0 || snap.BuffSpeed != 0 || snap.BuffCritChance != 0 || snap.BuffCritDamage != 0 {
+					t.Errorf("earth_toxic_spores: unexpected non-damage effects at lvl %d: %+v", lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Poison") || !strings.Contains(snap.EffectDesc, "Strike") {
+					t.Errorf("earth_toxic_spores: unexpected effect desc %q", snap.EffectDesc)
+				}
+
+			case "fire_flame_dart", "fire_pyroclasm":
+				if snap.Damage <= 0 || snap.DoT <= 0 || snap.DoTTicks <= 0 {
+					t.Errorf("%s: expected damage and DoT > 0", s.ID)
+				}
+				if snap.Heal != 0 || snap.BuffSpeed != 0 || snap.BuffCritChance != 0 || snap.BuffCritDamage != 0 {
+					t.Errorf("%s: unexpected non-fire effects at lvl %d: %+v", s.ID, lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Burn") || !strings.Contains(snap.EffectDesc, "Strike") {
+					t.Errorf("%s: unexpected effect desc %q", s.ID, snap.EffectDesc)
+				}
+
+			case "water_tidal_surge", "water_ocean_embrace":
+				if snap.Heal <= 0 || snap.IsHoT {
+					t.Errorf("%s: expected burst heal > 0 and IsHoT=false", s.ID)
+				}
+				if snap.Damage != 0 || snap.DoT != 0 || snap.BuffSpeed != 0 || snap.BuffCritChance != 0 || snap.BuffCritDamage != 0 {
+					t.Errorf("%s: unexpected non-heal effects at lvl %d: %+v", s.ID, lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Burst Heal") {
+					t.Errorf("%s: unexpected effect desc %q", s.ID, snap.EffectDesc)
+				}
+
+			case "wind_zephyr_flurry":
+				if snap.BuffSpeed <= 0 || snap.BuffDuration <= 0 {
+					t.Errorf("wind_zephyr_flurry: expected BuffSpeed > 0, got %f", snap.BuffSpeed)
+				}
+				// CRITICAL CHECK: Zephyr Flurry MUST NEVER have crit chance or crit damage!
+				if snap.BuffCritChance != 0 {
+					t.Errorf("wind_zephyr_flurry: expected 0 BuffCritChance at lvl %d, got %f", lvl, snap.BuffCritChance)
+				}
+				if snap.BuffCritDamage != 0 {
+					t.Errorf("wind_zephyr_flurry: expected 0 BuffCritDamage at lvl %d, got %f", lvl, snap.BuffCritDamage)
+				}
+				if snap.Heal != 0 || snap.Damage != 0 || snap.DoT != 0 {
+					t.Errorf("wind_zephyr_flurry: unexpected damage/heal at lvl %d: %+v", lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Speed") || strings.Contains(snap.EffectDesc, "Crit") {
+					t.Errorf("wind_zephyr_flurry: effect desc should mention Speed and NOT Crit, got %q", snap.EffectDesc)
+				}
+
+			case "wind_tailwind_surge":
+				if snap.BuffCritChance <= 0 || snap.BuffCritDamage <= 0 || snap.BuffDuration <= 0 {
+					t.Errorf("wind_tailwind_surge: expected CritChance and CritDamage > 0")
+				}
+				// CRITICAL CHECK: Tailwind Surge MUST NEVER have speed buff!
+				if snap.BuffSpeed != 0 {
+					t.Errorf("wind_tailwind_surge: expected 0 BuffSpeed at lvl %d, got %f", lvl, snap.BuffSpeed)
+				}
+				if snap.Heal != 0 || snap.Damage != 0 || snap.DoT != 0 {
+					t.Errorf("wind_tailwind_surge: unexpected damage/heal at lvl %d: %+v", lvl, snap)
+				}
+				if !strings.Contains(snap.EffectDesc, "Crit") || strings.Contains(snap.EffectDesc, "Speed") {
+					t.Errorf("wind_tailwind_surge: effect desc should mention Crit and NOT Speed, got %q", snap.EffectDesc)
+				}
+			}
+		}
+	}
+}
+
+func TestZeroGuardsOnEffectiveBuffs(t *testing.T) {
+	emptySpell := &Spell{
+		ID:   "blank",
+		Name: "Blank",
+	}
+
+	for lvl := int64(1); lvl <= 50; lvl++ {
+		if emptySpell.EffectiveHeal(lvl) != 0 {
+			t.Errorf("Expected 0 heal at lvl %d, got %d", lvl, emptySpell.EffectiveHeal(lvl))
+		}
+		if emptySpell.EffectiveDamage(lvl) != 0 {
+			t.Errorf("Expected 0 damage at lvl %d, got %d", lvl, emptySpell.EffectiveDamage(lvl))
+		}
+		if emptySpell.EffectiveDoT(lvl) != 0 {
+			t.Errorf("Expected 0 DoT at lvl %d, got %d", lvl, emptySpell.EffectiveDoT(lvl))
+		}
+		if emptySpell.EffectiveBuffSpeed(lvl) != 0 {
+			t.Errorf("Expected 0 BuffSpeed at lvl %d, got %f", lvl, emptySpell.EffectiveBuffSpeed(lvl))
+		}
+		if emptySpell.EffectiveBuffCritChance(lvl) != 0 {
+			t.Errorf("Expected 0 BuffCritChance at lvl %d, got %f", lvl, emptySpell.EffectiveBuffCritChance(lvl))
+		}
+		if emptySpell.EffectiveBuffCritDamage(lvl) != 0 {
+			t.Errorf("Expected 0 BuffCritDamage at lvl %d, got %f", lvl, emptySpell.EffectiveBuffCritDamage(lvl))
+		}
 	}
 }

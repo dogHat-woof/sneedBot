@@ -100,8 +100,10 @@ func (t *Theme) FormatCovertTopMenu(
 
 	// Line 8: Table Header (Reverse Video)
 	colHdr := fmt.Sprintf("%-5s %-12s %5s %5s %7s  %-7s  %s", "PID", "COMMAND", "%CPU", "%MEM", "TIME", "STATE", "ACTION / COMBAT EVENT")
-	if len(colHdr) < termWidth {
-		colHdr += strings.Repeat(" ", termWidth-len(colHdr))
+	if renderer.VisibleLen(colHdr) < termWidth {
+		colHdr += strings.Repeat(" ", termWidth-renderer.VisibleLen(colHdr))
+	} else if renderer.VisibleLen(colHdr) > termWidth {
+		colHdr = truncateToWidth(colHdr, termWidth)
 	}
 	sb.WriteLine("\033[7m" + colHdr + "\033[0m")
 
@@ -195,6 +197,32 @@ func (t *Theme) FormatCovertTopMenu(
 				cpu = 4.0
 				cmd = "pet_daemon"
 				state = "lvl_up"
+			case combat.EventResource:
+				cpu = 0.8
+				cmd = "loot_daemon"
+				state = "drop"
+			case combat.EventSorcery:
+				cpu = 6.5
+				if ce.SorceryData != nil && ce.SorceryData.CasterName != "" {
+					cmd = ce.SorceryData.CasterName
+					if ce.SorceryData.TargetHP > 0 {
+						mem = min(99.9, max(0.1, float64(ce.SorceryData.TargetHP)/float64(max(1, pSnap.MaxHP))*100.0))
+					}
+				} else {
+					cmd = "sorcery_d"
+				}
+				state = "magic"
+			case combat.EventStatusTick:
+				cpu = 2.0
+				if ce.SorceryData != nil && ce.SorceryData.CasterName != "" {
+					cmd = ce.SorceryData.CasterName
+					if ce.SorceryData.TargetHP > 0 {
+						mem = min(99.9, max(0.1, float64(ce.SorceryData.TargetHP)/float64(max(1, pSnap.MaxHP))*100.0))
+					}
+				} else {
+					cmd = "status_d"
+				}
+				state = "tick"
 			}
 		} else {
 			if strings.Contains(evt.SystemMsg, "Auto-Healer") || strings.Contains(evt.SystemMsg, "regen") {
@@ -227,15 +255,12 @@ func truncateToWidth(s string, maxWidth int) string {
 	if renderer.VisibleLen(s) <= maxWidth {
 		return s
 	}
-	var curWidth int
-	var b strings.Builder
-	for _, r := range s {
-		rw := renderer.RuneWidth(r)
-		if curWidth+rw > maxWidth {
-			break
-		}
-		b.WriteRune(r)
-		curWidth += rw
+	if maxWidth <= 3 {
+		return renderer.TruncateVisible(s, maxWidth)
 	}
-	return b.String()
+	truncated := renderer.TruncateVisible(s, maxWidth-3)
+	if strings.HasSuffix(truncated, "\033[0m") {
+		return truncated[:len(truncated)-4] + "..." + "\033[0m"
+	}
+	return truncated + "..."
 }

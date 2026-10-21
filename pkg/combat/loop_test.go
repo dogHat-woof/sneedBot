@@ -1075,6 +1075,129 @@ func TestCombatPlayerSorcerySpellcast(t *testing.T) {
 	}
 }
 
+func TestCombatZephyrFlurrySpeedBuff(t *testing.T) {
+	p := player.NewPlayer("WindRunner")
+	zephyr := &sorcery.Spell{
+		ID:           "wind_zephyr_flurry",
+		Name:         "Zephyr Flurry",
+		School:       sorcery.Wind,
+		Icon:         "💨",
+		Interval:     40 * time.Millisecond,
+		BuffSpeed:    0.35,
+		BuffDuration: 500 * time.Millisecond,
+	}
+	sc := sorcery.NewCache([]*sorcery.Spell{zephyr})
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Wind, 100)
+	p.UnlockSorcery("wind_zephyr_flurry")
+
+	enemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "target_dummy",
+			Name:  "Target Dummy",
+			Zones: []zone.ID{zone.Grasslands},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(p, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var sawZephyrCast bool
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Zephyr Flurry" {
+			sawZephyrCast = true
+			if !strings.Contains(evt.Message, "+35% Speed") {
+				t.Errorf("Expected Zephyr Flurry message to contain '+35%% Speed', got %q", evt.Message)
+			}
+			if strings.Contains(evt.Message, "Crit") {
+				t.Errorf("Zephyr Flurry message must NOT contain 'Crit', got %q", evt.Message)
+			}
+			if evt.SorceryData.BuffDesc != "+35% Speed" {
+				t.Errorf("Expected BuffDesc '+35%% Speed', got %q", evt.SorceryData.BuffDesc)
+			}
+			break
+		}
+	}
+
+	if !sawZephyrCast {
+		t.Errorf("Expected to observe Zephyr Flurry cast event")
+	}
+}
+
+func TestCombatTailwindSurgeCritBuff(t *testing.T) {
+	p := player.NewPlayer("TempestMage")
+	tailwind := &sorcery.Spell{
+		ID:             "wind_tailwind_surge",
+		Name:           "Tailwind Surge",
+		School:         sorcery.Wind,
+		Icon:           "🌪️",
+		Interval:       40 * time.Millisecond,
+		BuffCritChance: 0.15,
+		BuffCritDamage: 0.35,
+		BuffDuration:   500 * time.Millisecond,
+	}
+	sc := sorcery.NewCache([]*sorcery.Spell{tailwind})
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Wind, 100)
+	p.UnlockSorcery("wind_tailwind_surge")
+
+	enemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "target_dummy",
+			Name:  "Target Dummy",
+			Zones: []zone.ID{zone.Grasslands},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:    500,
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+	inst := enemyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(p, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var sawTailwindCast bool
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Tailwind Surge" {
+			sawTailwindCast = true
+			if !strings.Contains(evt.Message, "+15% Crit / +35% Crit Dmg") {
+				t.Errorf("Expected Tailwind Surge message to contain '+15%% Crit / +35%% Crit Dmg', got %q", evt.Message)
+			}
+			if strings.Contains(evt.Message, "Speed") {
+				t.Errorf("Tailwind Surge message must NOT contain 'Speed', got %q", evt.Message)
+			}
+			if evt.SorceryData.BuffDesc != "+15% Crit / +35% Crit Dmg" {
+				t.Errorf("Expected BuffDesc '+15%% Crit / +35%% Crit Dmg', got %q", evt.SorceryData.BuffDesc)
+			}
+			break
+		}
+	}
+
+	if !sawTailwindCast {
+		t.Errorf("Expected to observe Tailwind Surge cast event")
+	}
+}
+
 func TestCombatEnemySpellcastNoHealing(t *testing.T) {
 	p := player.NewPlayer("SturdyHero")
 	enemyTmpl := &enemy.Enemy{

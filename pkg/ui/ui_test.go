@@ -942,6 +942,47 @@ func TestFormatCovertTopMenu(t *testing.T) {
 			},
 		},
 		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type:    combat.EventResource,
+				Message: "Loot: +20 XP  15 Iron",
+				ResourceData: &combat.ResourceContext{
+					XP:   20,
+					Iron: 15,
+				},
+			},
+		},
+		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type:    combat.EventSorcery,
+				Message: "💨 [CovertHero] cast Zephyr Flurry! +35% Speed for 5s!",
+				SorceryData: &combat.SorceryContext{
+					CasterName: "CovertHero",
+					TargetName: "CovertHero",
+					SpellName:  "Zephyr Flurry",
+					Icon:       "💨",
+					BuffDesc:   "+35% Speed",
+				},
+			},
+		},
+		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type:    combat.EventStatusTick,
+				Message: "🌿 [CovertHero] healed +2 HP from Verdant Growth (100 HP)",
+				SorceryData: &combat.SorceryContext{
+					CasterName: "CovertHero",
+					TargetName: "CovertHero",
+					SpellName:  "Verdant Growth",
+					Icon:       "🌿",
+					Heal:       2,
+					TargetHP:   100,
+					IsHoT:      true,
+				},
+			},
+		},
+		{
 			Type:      game.LogSystem,
 			SystemMsg: "Entering Sunken Ruins...",
 		},
@@ -990,6 +1031,37 @@ func TestFormatCovertTopMenu(t *testing.T) {
 	// Verify Log rows mapped to processes
 	if !strings.Contains(frame, "CRIT") || !strings.Contains(frame, "VICTORY") {
 		t.Errorf("Expected combat log events mapped to process entries: %s", frame)
+	}
+
+	// Verify Sorcery & Status Tick events are NOT blank in the top menu ACTION column!
+	if !strings.Contains(frame, "Zephyr Flurry") || !strings.Contains(frame, "magic") {
+		t.Errorf("Expected sorcery cast event with 'magic' state in top menu: %s", frame)
+	}
+	if !strings.Contains(frame, "Verdant Growth") || !strings.Contains(frame, "tick") {
+		t.Errorf("Expected status tick event with 'tick' state in top menu: %s", frame)
+	}
+	if !strings.Contains(frame, "loot_daemon") || !strings.Contains(frame, "drop") {
+		t.Errorf("Expected resource loot event with 'loot_daemon' and 'drop' state: %s", frame)
+	}
+
+	// Verify narrow terminal width truncation with trailing ellipsis '...'
+	narrowWidths := []int{70, 60, 50}
+	for _, nw := range narrowWidths {
+		frameNarrow := thm.FormatCovertTopMenu(nw, 24, snap, recentLogs, activeEnemy)
+		narrowLines := strings.Split(strings.TrimRight(frameNarrow, "\n"), "\n")
+		var sawEllipsis bool
+		for lineIdx, line := range narrowLines {
+			visLen := renderer.VisibleLen(line)
+			if visLen > nw {
+				t.Errorf("At width %d, line %d exceeds terminal width: visLen=%d > %d, line=%q", nw, lineIdx, visLen, nw, line)
+			}
+			if strings.Contains(line, "...") {
+				sawEllipsis = true
+			}
+		}
+		if !sawEllipsis {
+			t.Errorf("Expected at least one line to be cleanly truncated with '...' at width %d", nw)
+		}
 	}
 
 	// 2. Without Active Enemy (Idle Spawner)

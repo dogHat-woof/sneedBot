@@ -134,24 +134,36 @@ func (s *Spell) EffectiveInterval(level int64) time.Duration {
 
 // EffectiveHeal computes the spell's healing output at the specified level.
 func (s *Spell) EffectiveHeal(level int64) int64 {
+	if s.HealBase <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	return s.HealBase + (level-1)*s.HealPerLevel
 }
 
 // EffectiveDamage computes the spell's direct strike damage at the specified level.
 func (s *Spell) EffectiveDamage(level int64) int64 {
+	if s.DamageBase <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	return s.DamageBase + (level-1)*s.DamagePerLevel
 }
 
 // EffectiveDoT computes the spell's damage over time tick value at the specified level.
 func (s *Spell) EffectiveDoT(level int64) int64 {
+	if s.DoTBase <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	return s.DoTBase + (level-1)*s.DoTPerLevel
 }
 
 // EffectiveBuffSpeed computes the spell's attack interval reduction percentage.
 func (s *Spell) EffectiveBuffSpeed(level int64) float64 {
+	if s.BuffSpeed <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	bonus := s.BuffSpeed + float64(level-1)*0.002
 	if bonus > 0.60 {
@@ -162,6 +174,9 @@ func (s *Spell) EffectiveBuffSpeed(level int64) float64 {
 
 // EffectiveBuffCritChance computes temporary bonus critical strike chance.
 func (s *Spell) EffectiveBuffCritChance(level int64) float64 {
+	if s.BuffCritChance <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	bonus := s.BuffCritChance + float64(level-1)*0.002
 	if bonus > 0.40 {
@@ -172,6 +187,9 @@ func (s *Spell) EffectiveBuffCritChance(level int64) float64 {
 
 // EffectiveBuffCritDamage computes temporary bonus critical strike multiplier.
 func (s *Spell) EffectiveBuffCritDamage(level int64) float64 {
+	if s.BuffCritDamage <= 0 {
+		return 0
+	}
 	level = max(1, level)
 	return s.BuffCritDamage + float64(level-1)*0.005
 }
