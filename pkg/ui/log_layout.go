@@ -14,6 +14,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
 
@@ -564,6 +565,302 @@ func (t *Theme) RenderClosestUpgradeBlock(innerWidth int, pSnap player.Snapshot)
 	return []string{line1, line2, line3}
 }
 
+// RenderCombatStatsBlock generates content lines for the real-time Combat Stats block.
+func (t *Theme) RenderCombatStatsBlock(innerWidth int, pSnap player.Snapshot) []string {
+	baseInterval := pSnap.Interval
+	effectiveInterval := baseInterval
+	isSpeedBuffed := false
+	if pSnap.ActiveSpellBuff != nil && pSnap.ActiveSpellBuff.BonusSpeed > 0 {
+		isSpeedBuffed = true
+		target := time.Duration(float64(baseInterval) * (1.0 - pSnap.ActiveSpellBuff.BonusSpeed))
+		if target < 50*time.Millisecond {
+			target = 50 * time.Millisecond
+		}
+		effectiveInterval = target
+	}
+
+	baseCritChance := pSnap.CritChance
+	baseCritDamage := pSnap.CritDamage
+	effectiveCritChance := baseCritChance
+	effectiveCritDamage := baseCritDamage
+	isCritBuffed := false
+	if pSnap.ActiveSpellBuff != nil && (pSnap.ActiveSpellBuff.BonusCrit > 0 || pSnap.ActiveSpellBuff.BonusCritDmg > 0) {
+		isCritBuffed = true
+		effectiveCritChance = min(1.0, baseCritChance+pSnap.ActiveSpellBuff.BonusCrit)
+		effectiveCritDamage = baseCritDamage + pSnap.ActiveSpellBuff.BonusCritDmg
+	}
+
+	// Line 1: Attack Damage & Attack Interval (Speed)
+	dmgBadge := t.Combat.Sprintf("%d Hit", pSnap.Hit)
+	var spdBadge string
+	if isSpeedBuffed {
+		spdBadge = t.YellowBold.Sprintf("%.2fs (⚡+%.0f%%)", effectiveInterval.Seconds(), pSnap.ActiveSpellBuff.BonusSpeed*100)
+	} else {
+		spdBadge = t.TextBold.Sprintf("%.2fs", effectiveInterval.Seconds())
+	}
+
+	var line1 string
+	if isSpeedBuffed {
+		if innerWidth < 42 {
+			line1 = fmt.Sprintf("Atk: %s  •  Interval: %s", dmgBadge, spdBadge)
+		} else {
+			line1 = fmt.Sprintf("Attack: %s  •  Interval: %s", dmgBadge, spdBadge)
+		}
+	} else {
+		if innerWidth < 38 {
+			line1 = fmt.Sprintf("Atk: %s  •  Interval: %s", dmgBadge, spdBadge)
+		} else {
+			line1 = fmt.Sprintf("Attack: %s  •  Interval: %s", dmgBadge, spdBadge)
+		}
+	}
+
+	// Line 2: Crit Chance & Crit Damage + Double Hit
+	critMult := 1.0 + effectiveCritDamage
+	var critBadge string
+	if isCritBuffed {
+		critBadge = t.YellowBold.Sprintf("%.1f%% (x%.2f)", effectiveCritChance*100, critMult)
+	} else {
+		critBadge = t.CritHit.Sprintf("%.1f%% (x%.2f)", effectiveCritChance*100, critMult)
+	}
+	dblBadge := t.DoubleHitBold.Sprintf("%.1f%%", pSnap.DoubleHit*100)
+
+	var line2 string
+	if innerWidth < 34 {
+		line2 = fmt.Sprintf("Crit: %s", critBadge)
+	} else if innerWidth < 38 {
+		line2 = fmt.Sprintf("Crit: %s • Dbl: %s", critBadge, dblBadge)
+	} else {
+		line2 = fmt.Sprintf("Crit: %s  •  Double: %s", critBadge, dblBadge)
+	}
+
+	// Line 3: Current Spell Buff
+	var line3 string
+	if pSnap.ActiveSpellBuff != nil {
+		buff := pSnap.ActiveSpellBuff
+		rem := max(0, time.Until(buff.ExpiresAt).Round(100*time.Millisecond))
+		name := buff.SpellName
+		if innerWidth < 34 {
+			line3 = fmt.Sprintf("Buff: %s %s", buff.Icon, t.YellowBold.Sprint(buff.Description))
+		} else if innerWidth < 46 {
+			line3 = fmt.Sprintf("Buff: %s %s (%.1fs)", buff.Icon, t.YellowBold.Sprint(name), rem.Seconds())
+		} else {
+			line3 = fmt.Sprintf("Buff: %s %s (%s, %.1fs)", buff.Icon, t.YellowBold.Sprint(name), t.TextBold.Sprint(buff.Description), rem.Seconds())
+		}
+	} else {
+		line3 = fmt.Sprintf("Buff: %s", t.Hint.Sprint("None (Ready)"))
+	}
+
+	lines := []string{line1, line2, line3}
+	for i := range lines {
+		if renderer.VisibleLen(lines[i]) > innerWidth {
+			lines[i] = renderer.TruncateVisible(lines[i], innerWidth)
+		}
+	}
+	return lines
+}
+
+// ClosestSpellUpgradeCandidate holds details for the next closest spell upgrade or unlock.
+type ClosestSpellUpgradeCandidate struct {
+	SpellID    string
+	Name       string
+	School     sorcery.Element
+	Icon       string
+	CurrentLvl int64
+	NextLvl    int64
+	Cost       int64
+	PlayerGems int64
+	Pct        float64
+	CanBuy     bool
+	IsUnlock   bool
+}
+
+// FindClosestSpellUpgrade finds the next closest sorcery spell unlock or level upgrade.
+func FindClosestSpellUpgrade(pSnap player.Snapshot) (ClosestSpellUpgradeCandidate, bool) {
+	var spells []*sorcery.Spell
+	if pSnap.SorceryCache != nil {
+		spells = pSnap.SorceryCache.All()
+	} else {
+		spells = sorcery.DefaultSpells()
+	}
+	if len(spells) == 0 {
+		return ClosestSpellUpgradeCandidate{}, false
+	}
+
+	var best ClosestSpellUpgradeCandidate
+	hasBest := false
+
+	for _, s := range spells {
+		prog := pSnap.GetSorceryProgress(s.ID)
+		playerGems := pSnap.Resources.Gems.Get(s.School)
+
+		var cost int64
+		var currentLvl, nextLvl int64
+		var isUnlock bool
+
+		if !prog.Unlocked {
+			isUnlock = true
+			currentLvl = 0
+			nextLvl = 1
+			cost = s.UnlockCost
+		} else {
+			if prog.Level >= sorcery.MaxSpellLevel {
+				continue // Maxed out at 99
+			}
+			isUnlock = false
+			currentLvl = max(1, prog.Level)
+			nextLvl = currentLvl + 1
+			cost = s.UpgradeCost(currentLvl)
+		}
+
+		canBuy := playerGems >= cost
+		pct := 0.0
+		if cost > 0 {
+			if canBuy {
+				pct = 1.0
+			} else {
+				pct = math.Max(0.0, math.Min(0.99, float64(playerGems)/float64(cost)))
+			}
+		}
+
+		c := ClosestSpellUpgradeCandidate{
+			SpellID:    s.ID,
+			Name:       s.Name,
+			School:     s.School,
+			Icon:       s.Icon,
+			CurrentLvl: currentLvl,
+			NextLvl:    nextLvl,
+			Cost:       cost,
+			PlayerGems: playerGems,
+			Pct:        pct,
+			CanBuy:     canBuy,
+			IsUnlock:   isUnlock,
+		}
+
+		if !hasBest {
+			best = c
+			hasBest = true
+			continue
+		}
+
+		better := false
+		if c.CanBuy && !best.CanBuy {
+			better = true
+		} else if c.CanBuy && best.CanBuy {
+			if c.SpellID == pSnap.EquippedSorcery && best.SpellID != pSnap.EquippedSorcery {
+				better = true
+			} else if best.SpellID == pSnap.EquippedSorcery {
+				better = false
+			} else if !c.IsUnlock && best.IsUnlock {
+				better = true
+			} else if c.IsUnlock && !best.IsUnlock {
+				better = false
+			} else if c.Cost < best.Cost {
+				better = true
+			}
+		} else if !c.CanBuy && !best.CanBuy {
+			if c.SpellID == pSnap.EquippedSorcery && c.Pct >= 0.5 && best.SpellID != pSnap.EquippedSorcery {
+				better = true
+			} else if c.Pct > best.Pct {
+				better = true
+			} else if c.Pct == best.Pct && c.Cost < best.Cost {
+				better = true
+			}
+		}
+
+		if better {
+			best = c
+		}
+	}
+
+	return best, hasBest
+}
+
+// RenderSorceryBlock generates content lines for the Equipped Sorcery & Next Upgrade block.
+func (t *Theme) RenderSorceryBlock(innerWidth int, pSnap player.Snapshot) []string {
+	// Line 1: Equipped Spell & Level
+	var line1 string
+	if pSnap.Sorcery != nil {
+		sorc := pSnap.Sorcery
+		lvlBadge := t.GoldBold.Sprintf("Lvl %d/99", sorc.Level)
+		nameBadge := t.TextBold.Sprint(sorc.Name)
+		if innerWidth < 34 {
+			line1 = fmt.Sprintf("Spell: %s %s", sorc.Icon, lvlBadge)
+		} else if innerWidth < 38 {
+			line1 = fmt.Sprintf("Spell: %s %s %s", sorc.Icon, nameBadge, lvlBadge)
+		} else {
+			line1 = fmt.Sprintf("Equipped: %s %s (%s)", sorc.Icon, nameBadge, lvlBadge)
+		}
+	} else {
+		line1 = fmt.Sprintf("Spell: %s", t.Hint.Sprint("None Equipped"))
+	}
+
+	// Line 2: Cooldown Interval & Effect Summary
+	var line2 string
+	if pSnap.Sorcery != nil {
+		sorc := pSnap.Sorcery
+		cdStr := fmt.Sprintf("%.0fs", sorc.Interval.Seconds())
+		effSummary := sorc.EffectDesc
+		if innerWidth < 34 {
+			line2 = fmt.Sprintf("CD: %s • %s", t.LavenderBold.Sprint(cdStr), t.Hint.Sprint(effSummary))
+		} else if innerWidth < 40 {
+			line2 = fmt.Sprintf("CD: %s  •  %s", t.LavenderBold.Sprint(cdStr), t.Hint.Sprint(effSummary))
+		} else {
+			line2 = fmt.Sprintf("Cooldown: %s  •  %s", t.LavenderBold.Sprint(cdStr), t.Hint.Sprint(effSummary))
+		}
+	} else {
+		line2 = t.Hint.Sprint("Equip magic in [U]pgrades -> [Tab] Sorcery")
+	}
+
+	// Line 3: Next Closest Spell Upgrade
+	var line3 string
+	best, ok := FindClosestSpellUpgrade(pSnap)
+	if !ok {
+		line3 = t.GoldBold.Sprint("★ All Sorcery Spells Maxed (99/99)!")
+	} else {
+		barWidth := max(4, min(8, (innerWidth-22)/2))
+		var gaugeColor *color.Color
+		if best.CanBuy {
+			gaugeColor = t.GreenBold
+		} else if best.Pct > 0.5 {
+			gaugeColor = t.YellowBold
+		} else {
+			gaugeColor = t.LightPurpleBold
+		}
+		gauge := t.renderProgressBar(best.Pct, barWidth, gaugeColor, t.Grey)
+
+		gemIcon := best.School.Icon()
+		if best.CanBuy {
+			tag := t.Success.Sprint("★READY")
+			if best.IsUnlock {
+				tag = t.Success.Sprint("★UNLOCK")
+			}
+			if innerWidth < 34 {
+				line3 = fmt.Sprintf("Next: %s L%d %s", best.Icon, best.NextLvl, tag)
+			} else if innerWidth < 40 {
+				line3 = fmt.Sprintf("Next: %s L%d %s (%d%s)", best.Icon, best.NextLvl, tag, best.Cost, gemIcon)
+			} else {
+				line3 = fmt.Sprintf("Next: %s %s %s (%d %s Gems)", best.Icon, t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), tag, best.Cost, gemIcon)
+			}
+		} else {
+			if innerWidth < 34 {
+				line3 = fmt.Sprintf("Next: %s L%d [%s] %d%%", best.Icon, best.NextLvl, gauge, int(best.Pct*100))
+			} else if innerWidth < 40 {
+				line3 = fmt.Sprintf("Next: %s L%d [%s] %d%% (%d/%d%s)", best.Icon, best.NextLvl, gauge, int(best.Pct*100), best.PlayerGems, best.Cost, gemIcon)
+			} else {
+				line3 = fmt.Sprintf("Next: %s %s [%s] %d%% (%d/%d %s)", best.Icon, t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), gauge, int(best.Pct*100), best.PlayerGems, best.Cost, gemIcon)
+			}
+		}
+	}
+
+	lines := []string{line1, line2, line3}
+	for i := range lines {
+		if renderer.VisibleLen(lines[i]) > innerWidth {
+			lines[i] = renderer.TruncateVisible(lines[i], innerWidth)
+		}
+	}
+	return lines
+}
+
 // RenderLogsBlock formats the live combat logs inside a framed container.
 func (t *Theme) RenderLogsBlock(targetWidth int, targetHeight int, logs []string) []string {
 	contentHeight := max(1, targetHeight-2)
@@ -584,6 +881,8 @@ func (t *Theme) RenderLogsBlock(targetWidth int, targetHeight int, logs []string
 func isCompactBlock(id string) bool {
 	return id == player.BlockBars ||
 		id == player.BlockLocation ||
+		id == player.BlockCombatStats ||
+		id == player.BlockSorcery ||
 		id == player.BlockAchievements ||
 		id == player.BlockSession ||
 		id == player.BlockResources ||
@@ -597,6 +896,10 @@ func blockTitle(id string) string {
 		return "📊 Vitality & Combat"
 	case player.BlockLocation:
 		return "🧭 Current Location"
+	case player.BlockCombatStats:
+		return "⚔️ Combat Stats"
+	case player.BlockSorcery:
+		return "🔮 Elemental Sorcery"
 	case player.BlockAchievements:
 		return "🏆 Closest Achievements"
 	case player.BlockSession:
@@ -733,6 +1036,10 @@ func (t *Theme) FormatModularLogViewer(
 			return blockTitle(id), t.RenderBarsBlock(innerW, pSnap, activeEnemy)
 		case player.BlockLocation:
 			return blockTitle(id), t.RenderLocationBlock(innerW, pSnap)
+		case player.BlockCombatStats:
+			return blockTitle(id), t.RenderCombatStatsBlock(innerW, pSnap)
+		case player.BlockSorcery:
+			return blockTitle(id), t.RenderSorceryBlock(innerW, pSnap)
 		case player.BlockAchievements:
 			return blockTitle(id), t.RenderAchievementsBlock(innerW, pSnap)
 		case player.BlockSession:

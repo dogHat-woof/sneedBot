@@ -99,6 +99,9 @@ func NewSession(p *player.Player, e *enemy.Instance, events chan CombatEvent) *S
 func (s *Session) RunBackground(ctx context.Context) {
 	go func() {
 		defer close(s.Events)
+		if s.Player != nil {
+			defer s.Player.ClearActiveSpellBuff()
+		}
 
 		// 1. Initial snapshots to initialize tickers safely
 		pSnap := s.Player.Snapshot()
@@ -359,6 +362,16 @@ func (s *Session) RunBackground(ctx context.Context) {
 				if sorc.BuffDuration > 0 && sorc.BuffSpeed > 0 {
 					buffSpeedBonus = sorc.BuffSpeed
 					buffSpeedUntil = time.Now().Add(sorc.BuffDuration)
+					if s.Player != nil {
+						s.Player.SetActiveSpellBuff(player.ActiveSpellBuff{
+							SpellID:     sorc.ID,
+							SpellName:   sorc.Name,
+							Icon:        sorc.Icon,
+							Description: fmt.Sprintf("+%.0f%% Speed", sorc.BuffSpeed*100),
+							BonusSpeed:  sorc.BuffSpeed,
+							ExpiresAt:   buffSpeedUntil,
+						})
+					}
 					targetInterval := time.Duration(float64(pSnap.Interval) * (1.0 - buffSpeedBonus))
 					if targetInterval < 50*time.Millisecond {
 						targetInterval = 50 * time.Millisecond
@@ -399,6 +412,18 @@ func (s *Session) RunBackground(ctx context.Context) {
 						buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit Dmg", sorc.BuffCritDamage*100))
 					}
 					buffDesc := strings.Join(buffParts, " / ")
+
+					if s.Player != nil {
+						s.Player.SetActiveSpellBuff(player.ActiveSpellBuff{
+							SpellID:      sorc.ID,
+							SpellName:    sorc.Name,
+							Icon:         sorc.Icon,
+							Description:  buffDesc,
+							BonusCrit:    sorc.BuffCritChance,
+							BonusCritDmg: sorc.BuffCritDamage,
+							ExpiresAt:    buffCritUntil,
+						})
+					}
 
 					select {
 					case <-ctx.Done():
@@ -482,12 +507,18 @@ func (s *Session) RunBackground(ctx context.Context) {
 					buffCritBonus = 0
 					buffCritDmgBonus = 0
 					buffCritUntil = time.Time{}
+					if s.Player != nil && (buffSpeedUntil.IsZero() || time.Now().After(buffSpeedUntil)) {
+						s.Player.ClearActiveSpellBuff()
+					}
 				}
 				if !buffSpeedUntil.IsZero() && time.Now().After(buffSpeedUntil) {
 					buffSpeedBonus = 0
 					buffSpeedUntil = time.Time{}
 					curPlayerInterval = pSnap.Interval
 					playerTicker.Reset(curPlayerInterval)
+					if s.Player != nil && (buffCritUntil.IsZero() || time.Now().After(buffCritUntil)) {
+						s.Player.ClearActiveSpellBuff()
+					}
 				}
 
 				// Tick HoT on player

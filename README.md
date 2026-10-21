@@ -183,17 +183,21 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
     - `6`: **Resource Gain Logs** (loot dropped from defeats: Iron, Silver, Gold, Tickets & Gems)
     - `7`: **System & Recovery** (Auto-Healer passive HP regeneration ticks and revival countdowns)
 - **Modular Log Viewer Blocks (Tab 3 / `[B]`)**:
-  - Customize, toggle on/off, and reorder the 5 modular data blocks stacked in the Live Combat Log Viewer.
-  - Interactive ordering & controls: support both mouse clicking (on block rows, toggle badges, up/down buttons, layout mode button) and keyboard controls (`1`–`5` toggle, `j`/`k`/arrows to select, `u`/`d` or `+`/`-` or `[`/`]` to move, `m` to cycle layout mode between Auto and Stacked, `r` to reset to defaults).
+  - Customize, toggle on/off, and reorder the 9 modular data blocks stacked in the Live Combat Log Viewer.
+  - Interactive ordering & controls: support both mouse clicking (on block rows, toggle badges, up/down buttons, layout mode button) and keyboard controls (`1`–`9` toggle, `j`/`k`/arrows to select, `u`/`d` or `+`/`-` or `[`/`]` to move, `m` to cycle layout mode between Auto and Stacked, `e` to toggle terminal emoji cell width, `r` to reset to defaults).
   - Live sample stack preview showing real-time paired or stacked card layout.
 
 ### 🖥️ Custom Terminal UI & Modular Layout Engine
-- **Modular Stacked Log Viewer**: The central Live Combat Log Viewer (`[L]`) features customizable, stackable data blocks:
+- **Modular Stacked Log Viewer**: The central Live Combat Log Viewer features customizable, stackable data blocks:
   - 📊 **Vitality & Combat Bars**: Player HP bar with color-coded safety thresholds, Player XP gauge to next level, and active enemy HP bar with name and status.
   - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
+  - ⚔️ **Live Combat Stats**: Real-time attack damage, attack interval / attack speed, critical strike chance, critical damage multiplier, double hit chance, and current active temporary spell buffs with live countdowns.
+  - 🔮 **Equipped Sorcery & Magic**: Currently equipped elemental spell, level (`Lvl X/99`), cooldown interval, spell combat effect summary, and progress towards the next closest spell unlock or level upgrade.
   - 📜 **Live Combat Logs**: Real-time combat actions, hits, crits, double hits, loot drops, and celebratory level-ups.
   - 🏆 **Closest Achievements**: Top closest achievements to their next milestone, featuring percentage progress gauges and target levels.
   - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet name and companion status).
+  - 💰 **Total Resources**: Inventory totals for Iron, Silver, Gold, Tickets, and Elemental Gems (`🪨`, `🔥`, `💧`, `🌪️`).
+  - ⚡ **Closest Upgrade**: The nearest permanent character stat upgrade to purchase with progress gauge and readiness indicator.
 - **Responsive Adaptive Layout Engine**:
   - **Wide Displays ($\ge 78$ columns)**: Compact cards automatically pair side-by-side in dual columns to maximize horizontal density, while full-width blocks (like Live Combat Logs) span the entire screen width.
   - **Narrow Displays ($< 78$ columns)**: Cards automatically stack 1-on-1 vertically with visual truncation to eliminate horizontal wrapping or line overflow.

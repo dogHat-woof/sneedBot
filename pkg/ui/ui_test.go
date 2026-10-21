@@ -3308,6 +3308,18 @@ func TestModularBlockAlignmentAcrossAllCards(t *testing.T) {
 				t.Errorf("[Width %d] Res+Upgrade row %d visible length = %d, want %d", termW, i, vLen, termW)
 			}
 		}
+
+		// Test row 4: Combat Stats + Equipped Sorcery
+		combatStatsLines := thm.RenderCombatStatsBlock(wA-4, snap)
+		sorcLines := thm.RenderSorceryBlock(wB-4, snap)
+		cardCombatStats := thm.FrameBlock("⚔️ Combat Stats", combatStatsLines, wA, 5)
+		cardSorcery := thm.FrameBlock("🔮 Equipped Sorcery", sorcLines, wB, 5)
+		for i := 0; i < 5; i++ {
+			row := cardCombatStats[i] + "  " + cardSorcery[i]
+			if vLen := renderer.VisibleLen(row); vLen != termW {
+				t.Errorf("[Width %d] CombatStats+Sorcery row %d visible length = %d, want %d", termW, i, vLen, termW)
+			}
+		}
 	}
 }
 
@@ -3719,6 +3731,184 @@ func TestRenderResourcesBlockWithGems(t *testing.T) {
 	}
 	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") {
 		t.Errorf("Expected gem counts in line 3, got: %s", lines[2])
+	}
+}
+
+func TestRenderCombatStatsBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("CombatHero")
+	p.Snapshot() // prime stats
+
+	// 1. Unbuffed combat stats
+	snap := p.Snapshot()
+	lines := thm.RenderCombatStatsBlock(40, snap)
+	if len(lines) != 3 {
+		t.Fatalf("Expected 3 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[0], "15 Hit") || !strings.Contains(lines[0], "Interval") {
+		t.Errorf("Expected base hit and interval in line 1, got %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "Crit:") || !strings.Contains(lines[1], "Double:") {
+		t.Errorf("Expected crit and double hit in line 2, got %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "Buff: None") {
+		t.Errorf("Expected unbuffed line 3 to show 'Buff: None', got %q", lines[2])
+	}
+
+	// 2. Active Speed Buff (Zephyr Flurry)
+	p.SetActiveSpellBuff(player.ActiveSpellBuff{
+		SpellID:     "wind_zephyr_flurry",
+		SpellName:   "Zephyr Flurry",
+		Icon:        "💨",
+		Description: "+35% Speed",
+		BonusSpeed:  0.35,
+		ExpiresAt:   time.Now().Add(5 * time.Second),
+	})
+	snapBuffed := p.Snapshot()
+	buffedLines := thm.RenderCombatStatsBlock(40, snapBuffed)
+	if !strings.Contains(buffedLines[0], "+35%") || !strings.Contains(buffedLines[0], "⚡") {
+		t.Errorf("Expected hastened attack interval with +35%% in line 1, got %q", buffedLines[0])
+	}
+	if !strings.Contains(buffedLines[2], "Zephyr Flurry") || !strings.Contains(buffedLines[2], "💨") {
+		t.Errorf("Expected active Zephyr Flurry buff in line 3, got %q", buffedLines[2])
+	}
+
+	// 3. Active Crit Buff (Tailwind Surge)
+	p.SetActiveSpellBuff(player.ActiveSpellBuff{
+		SpellID:      "wind_tailwind_surge",
+		SpellName:    "Tailwind Surge",
+		Icon:         "🌪️",
+		Description:  "+15% Crit / +35% Crit Dmg",
+		BonusCrit:    0.15,
+		BonusCritDmg: 0.35,
+		ExpiresAt:    time.Now().Add(5 * time.Second),
+	})
+	snapCritBuffed := p.Snapshot()
+	critBuffedLines := thm.RenderCombatStatsBlock(40, snapCritBuffed)
+	// Base crit is 0.0%, with +15% it should be 15.0%
+	if !strings.Contains(critBuffedLines[1], "15.0%") {
+		t.Errorf("Expected 15.0%% crit chance in line 2, got %q", critBuffedLines[1])
+	}
+	if !strings.Contains(critBuffedLines[2], "Tailwind Surge") || !strings.Contains(critBuffedLines[2], "🌪️") {
+		t.Errorf("Expected active Tailwind Surge buff in line 3, got %q", critBuffedLines[2])
+	}
+
+	// 4. Narrow width verification
+	for _, w := range []int{30, 34, 38} {
+		narrowLines := thm.RenderCombatStatsBlock(w, snapCritBuffed)
+		for idx, l := range narrowLines {
+			if vis := renderer.VisibleLen(l); vis > w {
+				t.Errorf("[Width %d] Line %d visible length %d exceeds width %d: %q", w, idx, vis, w, l)
+			}
+		}
+	}
+}
+
+func TestRenderSorceryBlockAndClosestUpgrade(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("MageHero")
+	sc := sorcery.DefaultCache()
+	p.SetSorceryCache(sc)
+
+	// 1. No spell equipped initially
+	snap := p.Snapshot()
+	lines := thm.RenderSorceryBlock(40, snap)
+	if len(lines) != 3 {
+		t.Fatalf("Expected 3 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[0], "None Equipped") {
+		t.Errorf("Expected 'None Equipped' in line 1, got %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "Equip magic in [U]pgrades") {
+		t.Errorf("Expected equip hint in line 2, got %q", lines[1])
+	}
+	// Next upgrade should suggest an unlockable spell (e.g. Verdant Growth)
+	if !strings.Contains(lines[2], "Next:") {
+		t.Errorf("Expected next upgrade suggestion in line 3, got %q", lines[2])
+	}
+
+	// 2. Unlock & Equip Verdant Growth
+	p.AddGemsByElement(sorcery.Earth, 100)
+	ok, msg := p.UnlockSorcery("earth_verdant_growth")
+	if !ok {
+		t.Fatalf("Failed to unlock Verdant Growth: %s", msg)
+	}
+	p.EquipSorcery("earth_verdant_growth")
+
+	snapEquipped := p.Snapshot()
+	equippedLines := thm.RenderSorceryBlock(40, snapEquipped)
+	if !strings.Contains(equippedLines[0], "Verdant Growth") || !strings.Contains(equippedLines[0], "Lvl 1/99") {
+		t.Errorf("Expected equipped Verdant Growth Lvl 1/99 in line 1, got %q", equippedLines[0])
+	}
+	if !strings.Contains(equippedLines[1], "Cooldown:") && !strings.Contains(equippedLines[1], "CD:") {
+		t.Errorf("Expected cooldown in line 2, got %q", equippedLines[1])
+	}
+	// Since we gave 100 Earth gems, upgrade to Lvl 2 should be READY!
+	if !strings.Contains(equippedLines[2], "★READY") {
+		t.Errorf("Expected ★READY in line 3 for Verdant Growth upgrade, got %q", equippedLines[2])
+	}
+
+	// 3. Narrow width verification
+	for _, w := range []int{30, 34, 38} {
+		narrowLines := thm.RenderSorceryBlock(w, snapEquipped)
+		for idx, l := range narrowLines {
+			if vis := renderer.VisibleLen(l); vis > w {
+				t.Errorf("[Width %d] Line %d visible length %d exceeds width %d: %q", w, idx, vis, w, l)
+			}
+		}
+	}
+}
+
+func TestFormatModularLogViewerWithCombatStatsAndSorcery(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("CompleteHero")
+	sc := sorcery.DefaultCache()
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Earth, 50)
+	p.UnlockSorcery("earth_verdant_growth")
+	p.EquipSorcery("earth_verdant_growth")
+
+	p.SetActiveSpellBuff(player.ActiveSpellBuff{
+		SpellID:     "wind_zephyr_flurry",
+		SpellName:   "Zephyr Flurry",
+		Icon:        "💨",
+		Description: "+35% Speed",
+		BonusSpeed:  0.35,
+		ExpiresAt:   time.Now().Add(5 * time.Second),
+	})
+
+	snap := p.Snapshot()
+	logs := []string{"[Combat] Encounter started"}
+	sess := player.SessionStats{}
+
+	// 1. Tall screen (height 55): all blocks must render
+	outTall := thm.FormatModularLogViewer("v1.0.0", 90, 55, logs, snap, nil, sess)
+	if !strings.Contains(outTall, "Combat Stats") {
+		t.Errorf("Expected Combat Stats block in tall view: %s", outTall)
+	}
+	if !strings.Contains(outTall, "Elemental Sorcery") {
+		t.Errorf("Expected Elemental Sorcery block in tall view: %s", outTall)
+	}
+	if !strings.Contains(outTall, "Zephyr Flurry") {
+		t.Errorf("Expected active buff in Combat Stats block: %s", outTall)
+	}
+	if !strings.Contains(outTall, "Verdant Growth") {
+		t.Errorf("Expected equipped spell in Elemental Sorcery block: %s", outTall)
+	}
+
+	// 2. Reorder blocks so Combat Stats and Sorcery are at top
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true)
+	p.MoveLogViewerBlock(player.BlockCombatStats, true) // now at index 0
+
+	snapMoved := p.Snapshot()
+	outMoved := thm.FormatModularLogViewer("v1.0.0", 90, 35, logs, snapMoved, nil, sess)
+	if !strings.Contains(outMoved, "Combat Stats") {
+		t.Errorf("Expected moved Combat Stats block to render at 35 height: %s", outMoved)
 	}
 }
 

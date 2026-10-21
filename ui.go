@@ -1680,9 +1680,9 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		// Direct 1-7 selection/toggle
+		// Direct 1-9 selection/toggle
 		switch choice {
-		case "1", "2", "3", "4", "5", "6", "7":
+		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 			idx := int(choice[0] - '1')
 			if idx < len(cfg.Order) {
 				selectedBlockIdx = idx

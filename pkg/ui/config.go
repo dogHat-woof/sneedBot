@@ -42,7 +42,7 @@ var (
 	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
 	configThemeLabels = []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
 
-	configBlocksKeys   = []string{"1-5", "U/D", "M", "R", "Esc", "qa"}
+	configBlocksKeys   = []string{"1-9", "U/D", "M", "R", "Esc", "qa"}
 	configBlocksLabels = []string{"Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
 )
 
@@ -290,6 +290,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}{
 		player.BlockBars:         {"Vitality & Combat Bars", "📊"},
 		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
+		player.BlockCombatStats:  {"Live Combat Stats", "⚔️"},
+		player.BlockSorcery:      {"Equipped Sorcery & Magic", "🔮"},
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
 		player.BlockSession:      {"Current Session Overview", "🕒"},
@@ -360,6 +362,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	blockPreviewName := map[string]string{
 		player.BlockBars:         "📊 Vitality & Combat",
 		player.BlockLocation:     "🧭 Location & Mastery",
+		player.BlockCombatStats:  "⚔️ Live Combat Stats",
+		player.BlockSorcery:      "🔮 Equipped Sorcery",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "🕒 Session Overview",
@@ -432,7 +436,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-7] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-9] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 

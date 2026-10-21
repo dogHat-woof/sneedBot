@@ -46,6 +46,8 @@ type LogViewerBlock = string
 const (
 	BlockBars         LogViewerBlock = "bars"
 	BlockLocation     LogViewerBlock = "location"
+	BlockCombatStats  LogViewerBlock = "combat_stats"
+	BlockSorcery      LogViewerBlock = "sorcery"
 	BlockLogs         LogViewerBlock = "logs"
 	BlockAchievements LogViewerBlock = "achievements"
 	BlockSession      LogViewerBlock = "session"
@@ -62,6 +64,8 @@ var AllLogViewerBlocks = []string{
 	BlockSession,
 	BlockResources,
 	BlockUpgrades,
+	BlockCombatStats,
+	BlockSorcery,
 }
 
 // LogViewerConfig controls the layout and ordering of modular blocks in the live combat Log Viewer.
@@ -82,6 +86,8 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockSession,
 			BlockResources,
 			BlockUpgrades,
+			BlockCombatStats,
+			BlockSorcery,
 		},
 		Enabled: map[string]bool{
 			BlockBars:         true,
@@ -91,6 +97,8 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockSession:      true,
 			BlockResources:    true,
 			BlockUpgrades:     true,
+			BlockCombatStats:  true,
+			BlockSorcery:      true,
 		},
 		LayoutMode: "auto",
 	}
@@ -547,6 +555,20 @@ type Snapshot struct {
 	Sorcery            *sorcery.Snapshot
 	Achievements       []AchievementStatus
 	AchievementBonuses AchievementBonuses
+	ActiveSpellBuff    *ActiveSpellBuff
+	SorceryCache       *sorcery.Cache
+}
+
+// ActiveSpellBuff captures an ephemeral temporary elemental buff during combat.
+type ActiveSpellBuff struct {
+	SpellID      string        `json:"spell_id"`
+	SpellName    string        `json:"spell_name"`
+	Icon         string        `json:"icon"`
+	Description  string        `json:"description"`
+	BonusCrit    float64       `json:"bonus_crit"`
+	BonusCritDmg float64       `json:"bonus_crit_dmg"`
+	BonusSpeed   float64       `json:"bonus_speed"`
+	ExpiresAt    time.Time     `json:"expires_at"`
 }
 
 // TicketsUntilBonus returns how many ticket redemptions remain until the next guaranteed 3+ bonus roll.
@@ -573,6 +595,7 @@ type Player struct {
 	equippedSorcery string
 	spells          map[string]sorcery.Progress
 	sorceryCache    *sorcery.Cache
+	activeSpellBuff ActiveSpellBuff
 	reviveEnd       time.Time
 }
 
@@ -935,6 +958,12 @@ func (p *Player) Snapshot() Snapshot {
 		baseCopy.LogViewer = &def
 	}
 
+	var activeBuff *ActiveSpellBuff
+	if p.activeSpellBuff.SpellID != "" && time.Now().Before(p.activeSpellBuff.ExpiresAt) {
+		cpy := p.activeSpellBuff
+		activeBuff = &cpy
+	}
+
 	return Snapshot{
 		BaseStats:          baseCopy,
 		CombatStats:        stats,
@@ -952,6 +981,8 @@ func (p *Player) Snapshot() Snapshot {
 		Sorcery:            sorcerySnap,
 		Achievements:       achStatuses,
 		AchievementBonuses: achBonuses,
+		ActiveSpellBuff:    activeBuff,
+		SorceryCache:       p.sorceryCache,
 	}
 }
 
@@ -1889,6 +1920,31 @@ func (p *Player) UpgradeSorcery(spellID string) (bool, string) {
 	p.spells[spellID] = prog
 
 	return true, fmt.Sprintf("Upgraded %s to Lv %d!", spell.Name, prog.Level)
+}
+
+// SetActiveSpellBuff applies an active temporary spell buff to the player during combat.
+func (p *Player) SetActiveSpellBuff(buff ActiveSpellBuff) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.activeSpellBuff = buff
+}
+
+// ClearActiveSpellBuff removes any active temporary spell buff from the player.
+func (p *Player) ClearActiveSpellBuff() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.activeSpellBuff = ActiveSpellBuff{}
+}
+
+// ActiveSpellBuff returns a copy of the active spell buff if still active, or nil if none/expired.
+func (p *Player) ActiveSpellBuff() *ActiveSpellBuff {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.activeSpellBuff.SpellID != "" && time.Now().Before(p.activeSpellBuff.ExpiresAt) {
+		cpy := p.activeSpellBuff
+		return &cpy
+	}
+	return nil
 }
 
 // BestiaryCompletionPct calculates the ratio of unique discovered foes to total known foes.
