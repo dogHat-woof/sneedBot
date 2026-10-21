@@ -19,15 +19,45 @@
 ## Features
 
 ### ⚔️ Asynchronous Combat Engine
-- **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running even while you browse menus or idle.
+- **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running smoothly even while you browse menus or idle.
 - **Realistic Pacing & Early-Game Tension**: Characters start with a realistic 100 HP, 15 Hit, and a methodical 5.00s attack interval, allowing combat logs to trickle in at a deliberate, readable pace.
 - **Dynamic Zone Monster Pooling**: Monsters are dynamically selected each encounter from the enemy pool of the player's active zone, supporting monsters belonging to multiple zones.
+- **Elemental Sorcery Spellcasting**: Players can equip an active elemental focus (Earth, Fire, Water, Wind) that automatically casts on an independent cooldown interval during combat, delivering direct strike damage, damage over time (DoTs), burst heals, healing over time (HoTs), or temporary stat buffs.
+- **Enemy & Boss Spellcasting**: Rare foes and zone bosses cast thematic damage spells with custom combat log callouts. Enemies strictly deal damage and never heal, avoiding stalled or soft-locked encounters.
 - **Lifesteal Abilities (Player & Monsters)**: Dynamic lifesteal enables both the player and specific monsters (e.g. Shadow Bat 25%, Sprout Treant 10%, Arena Champion 15%) to siphon health on landed attacks.
 - **Double Hit Ability (Player & Monsters)**: Roll double strikes on successful landed attacks to immediately deliver a second independent attack roll within the same combat interval. Scaled via permanent upgrades (capped at 15.0% at Level 99) and featured on monsters (e.g. Dire Wolf 10%, Gladiator 10%, Arena Champion 15%). Visualized in logs with themed `⚔️ DOUBLE!` highlights.
 - **Auto-Healer Recovery & Passive Regen**: On defeat, combat pauses while awaiting the Auto-Healer to revive the character before starting the next encounter, streaming live countdown progress every 5 seconds until revival. The Auto-Healer also passively restores health during combat.
 - **Critical Strike System**: Roll critical hits based on `CritChance` and deal amplified damage scaled by `CritDamage`. Visualized in logs with themed `⚡ CRIT!` highlights.
-- **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, and lifesteal.
-- **Data-Driven Seeds**: Monster templates (health, hit, interval, accuracy, crit stats, lifesteal, and loot drops) are embedded directly into the binary via JSON seeds.
+- **Unique Victory Theming & Resource Drop Logs**: Combat victories stream celebratory gold-bordered banners and granular `💰 Loot:` notices detailing currency, tickets, and elemental gems gained.
+- **Dynamic Action Pipeline**: Extensible handler pipeline supporting basic attacks, damage variance floors, accuracy checks, lifesteal, status effect ticks, and sorcery.
+- **Data-Driven Seeds**: Monster, pet companion, and sorcery templates are embedded directly into the binary via JSON seeds.
+
+### 🔮 Elemental Sorcery & Spellbook System (`[U]` Tab 2)
+Enter the tabbed **Upgrades Menu** and press `[Tab]` to open the **Sorcery Spellbook**:
+- **4 Elemental Magic Schools**: Harness the four primordial elements, each themed with distinct combat mechanics and visual feedback:
+  - 🪨 **Earth**: Sustained health regeneration (HoTs) and lingering virulent toxins.
+  - 🔥 **Fire**: Raw destructive power featuring direct impact damage paired with residual searing burns (DoTs).
+  - 💧 **Water**: Life-giving tidal surges and deep abyssal blessings providing immediate burst healing.
+  - 🌪️ **Wind**: Ferocious tempest gales granting temporary surges to attack speed, critical chance, and critical damage multiplier.
+- **8 Canonical Sorceries**:
+  - 🌿 **Verdant Growth** (Earth): Summons creeping healing vines restoring health over time (16.0s base cooldown, heals 10 HP over 5 ticks at Level 1; scales down to 6.0s cooldown and 500 HP heal at Level 99).
+  - 🍃 **Toxic Spores** (Earth): Releases virulent noxious spores dealing 8 Earth damage and afflicting the foe with 12 Poison damage over 4 ticks (12.0s base cooldown; scales down to 5.0s cooldown).
+  - 🔥 **Flame Dart** (Fire): Hurls a concentrated firebolt dealing 10 Strike damage + 12 Burn damage over 3 ticks (9.0s base cooldown; scales down to 4.0s cooldown).
+  - ☄️ **Pyroclasm** (Fire): Calls down a blazing celestial meteor delivering 24 heavy strike damage + 35 Burn damage over 5 ticks (16.0s base cooldown; scales down to 7.0s cooldown).
+  - 🌊 **Tidal Surge** (Water): Surges a crashing wave of enchanted water for an immediate 25 HP burst heal (14.0s base cooldown; scales down to 6.0s cooldown).
+  - 💧 **Ocean Embrace** (Water): Channels the immense restorative depth of the sunken abyss for a massive 65 HP burst heal (20.0s base cooldown; scales down to 8.0s cooldown).
+  - 💨 **Zephyr Flurry** (Wind): Envelops the hero in brisk swirling winds hastening attack speed by +35.0% for 5s (15.0s base cooldown; scales down to 7.0s cooldown).
+  - 🌪️ **Tailwind Surge** (Wind): Rouses ferocious tempest gales granting +15.0% Crit Chance and +35.0% Crit Damage for 6s (18.0s base cooldown; scales down to 8.0s cooldown).
+- **Single Active Focus**: Equip exactly 1 sorcery at a time to focus your magical energy in combat. Spells cast automatically on their own independent cooldown tickers during battles.
+- **Dynamic Cooldown Scaling (Levels 1–99)**:
+  - Each spell possesses an initial cooldown that scales down smoothly with every level upgrade towards its minimum cooldown floor.
+  - In combat, the spellcast ticker dynamically resets to the updated cooldown the instant an upgrade is purchased.
+- **Elemental Gem Economy**:
+  - Slain monsters drop elemental gems (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`) at low rates, with higher drop rates on elite enemies and Treasure Rats.
+  - World zones possess thematic affinities for specific gem schools (e.g. Verdant regions favor Earth; dungeons and caverns favor Fire/Earth; coastal/sunken regions favor Water; peaks favor Wind).
+  - Use gathered gems to unlock spells (costs 25–75 gems) and upgrade them up to Level 99.
+- **Modern Responsive Spellbook UI**:
+  - Enriched spell rows displaying level completion (`Lvl  0/99` when locked, `Lvl  1/99` when active), status badges (`[ LOCKED ]`, `[ EQUIPPED ]`, `[ READY ]`), active cooldowns (`Cooldown: 16.0s`), and intelligent comma- and word-wrapped multi-line effect summaries that never cut off on narrow displays.
 
 ### 🗺️ World Zones & Exploration
 Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between unlocked regions:
@@ -48,18 +78,27 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
   - Required XP scales smoothly where lower levels require modest XP and higher levels require significantly more.
   - Real-time progress (Mastery Level, Current / Required XP, and active Buff %) is visible on every zone card in the Zones Menu (`[Z]`) and tracked under Player Records in the Stats Menu (`[S]`).
   - Zone level ups emit celebratory combat log announcements (`🌟 ZONE LEVEL UP: <Zone> reached Level <N> (+X.X% XP & Resources)!`).
+- **Zone Gem Affinities**: Zones naturally feature higher drop affinities for themed elemental gems.
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
 ### 📜 Lifetime Statistics & Records Hub (`[S]`)
 Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer to inspect persistent player records across 4 specialized tabs:
-- **Monster Bestiary (Tab 1 / `[B]`)**:
-  - Displays unlocked zones and all enemies residing within them along with defeat counts, spawn weights, and monster combat stats (HP, Hit, Interval, Lifesteal).
-  - Undiscovered monsters in unlocked zones display as `???` until slain at least once, providing a rewarding completionist challenge.
-  - Features real-time Bestiary completion rate tracking (`X / Y discovered (Z.Z%)`).
+- **Calculated Attributes (Tab 1 / `[T]` - Default Landing Tab)**:
+  - Full attribute breakdown calculating total effective stats by combining base values, level progression, permanent upgrades, active pet companion bonuses, and lifetime achievement percentage multipliers.
 - **Player Progression Records (Tab 2 / `[R]`)**:
-  - Comprehensive lifetime career dossier displaying Current Level, XP to Next Level, Total XP Gained, Total Enemies Defeated, Total Times Fallen (Deaths), Total Upgrades Purchased, Bestiary Completion, Total Playtime, and **Last Saved** date/timestamp.
-  - Detailed lifetime resource flow tracking for all four currencies (Total Gained vs. Total Spent for Iron, Silver, Gold, and Tickets).
+  - Organized into 5 clean, distinct subheaders:
+    - **Character**: Hero Name, Current Level, Active Zone, Lifetime Time Played, and **Last Saved** date/timestamp.
+    - **Combat**: Total Enemies Defeated, Total Times Fallen (Deaths), and Encounter K/D Ratio.
+    - **Progression**: Current Level XP, XP Required to Next Level, Active Zone Mastery, and Lifetime Total XP Gained.
+    - **Records & Completion Rates**:
+      - 🏆 **Total Game Completion %**: Calculated as the equal-weighted average (20% each) across all five core game systems:
+        - 📖 **Bestiary Discovery Rate** (`X / Y Unique Foes`)
+        - 🐾 **Pet Discovery Rate** (`X / Y Pets`)
+        - 🔮 **Sorcery Completion Rate** (`X / Y Spell Levels`)
+        - 🎖️ **Achievement Completion Rate** (`X / Y Total Ranks`)
+        - 🔨 **Upgrade Completion Rate** (`X / Y Upgrades`)
+    - **Economy**: Lifetime resource tracking for Iron, Silver, Gold, Tickets (Total Gained vs. Total Spent) and Elemental Gem Pouch totals (Earth, Fire, Water, Wind).
 - **Lifetime Achievements (Tab 3 / `[A]`)**:
   - Unlockable progression milestone achievements scaling from **Levels 1 to 99** that confer permanent percentage-based stat increases:
     - 🗡️ **Slayer's Might**: +1% Hit Damage per scaling monster kill threshold.
@@ -67,42 +106,51 @@ Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer t
     - 💰 **Fortune's Favor**: +1% Currency Drop Rates per scaling resource threshold.
     - ⚡ **Veteran's Focus**: +0.5% Critical Hit Chance per combat victory milestone.
   - Milestone requirements scale progressively so early levels unlock rapidly while master levels require substantial dedication.
-- **Calculated Attributes (Tab 4 / `[T]`)**:
-  - Full attribute breakdown calculating total effective stats by combining base values, level progression, permanent upgrades, active pet companion bonuses, and lifetime achievement percentage multipliers.
+- **Monster Bestiary (Tab 4 / `[B]`)**:
+  - Displays unlocked zones and all enemies residing within them along with defeat counts, spawn weights, and monster combat stats (HP, Hit, Interval, Lifesteal).
+  - Undiscovered monsters in unlocked zones display as `???` until slain at least once, providing a rewarding completionist challenge.
+  - Features real-time Bestiary completion rate tracking (`X / Y discovered (Z.Z%)`).
 - **Dynamic Terminal-Height-Aware Pagination**:
   - Automatically calculates available terminal height to dynamically paginate entries, with smooth page navigation (`[N]` Next, `[P]` Previous) preventing text cutoff on smaller displays.
 - **Permanent Save Persistence**:
   - Statistics and achievement milestones are embedded into the character save structure and protected against tampering via salted HMAC-SHA256 checksums.
 
 ### 💰 Multi-Tiered Resource Economy
-Defeating enemies and progressing levels awards four distinct currencies paced across zone progression:
+Defeating enemies and progressing levels awards currencies and gems paced across zone progression:
 - ⛏️ **Iron**: Essential raw material gathered primarily in early zones (Prospering Grounds, Whispering Grasslands) to fund foundational character upgrades (Levels 0–9).
 - 🪙 **Silver**: Scaled battle currency introduced in mid-tier zones that drops steadily as players advance into tougher encounters.
 - 👑 **Gold**: Valuable rare currency obtained from challenging elite foes in dangerous zones (e.g. Gladiator Arena, Cosmos Canyon).
 - 🎟️ **Tickets**: Prestige tokens awarded upon character level ups, used for high-tier upgrades and bonus ticket rolls.
+- 💎 **Elemental Gems** (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`): Elemental catalysts dropped by monsters and Treasure Rats used to unlock and upgrade sorcery spells in the spellbook.
 
-### 📈 Permanent Upgrades (Level 1–99)
-Enter the dedicated **Upgrades Menu** (`[U]`) from the main menu to spend resources on permanent character enhancements:
+### 📈 Permanent Upgrades & Sorcery Menu (`[U]`)
+Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elemental sorcery via two tabs (`[Tab]` to switch):
+- **Tab 1: Permanent Upgrades**:
+  Spend Iron, Silver, Gold, and Tickets on 9 core character enhancements:
 
-| # | Upgrade | Base Stat | Scaling per Level | Cap |
-|---|---------|-----------|-------------------|-----|
-| **1** | **Max Health** | `100 HP` | `+15 HP` (instantly heals on purchase) | Lvl 99 |
-| **2** | **Hit Damage** | `15 Atk` | `+2 Attack Power` | Lvl 99 |
-| **3** | **Hit Chance** | `75.0%` | `+0.25%` Accuracy | Lvl 99 |
-| **4** | **Attack Speed** | `5.00s` | `-50ms` Attack Interval (min `50ms`) | Lvl 99 |
-| **5** | **Crit Chance** | `0.0%` | `+0.5%` Critical Chance | Lvl 99 |
-| **6** | **Crit Damage** | `+20%` | `+1.0%` Critical Bonus Damage | Lvl 99 |
-| **7** | **Auto-Healer** | `60s int / 1.0% heal` | `-500ms` Interval, `+0.1%` Heal | Lvl 99 |
-| **8** | **Lifesteal** | `0.0%` | `+1.0%` Lifesteal Rate | Lvl 99 |
-| **9** | **Double Hit** | `0.0%` | `+0.15%` Double Hit Chance | Lvl 99 (15.0% cap) |
+  | # | Upgrade | Base Stat | Scaling per Level | Cap |
+  |---|---------|-----------|-------------------|-----|
+  | **1** | **Max Health** | `100 HP` | `+15 HP` (instantly heals on purchase) | Lvl 99 |
+  | **2** | **Hit Damage** | `15 Atk` | `+2 Attack Power` | Lvl 99 |
+  | **3** | **Hit Chance** | `75.0%` | `+0.25%` Accuracy | Lvl 99 |
+  | **4** | **Attack Speed** | `5.00s` | `-50ms` Attack Interval (min `50ms`) | Lvl 99 |
+  | **5** | **Crit Chance** | `0.0%` | `+0.5%` Critical Chance | Lvl 99 |
+  | **6** | **Crit Damage** | `+20%` | `+1.0%` Critical Bonus Damage | Lvl 99 |
+  | **7** | **Auto-Healer** | `60s int / 1.0% heal` | `-500ms` Interval, `+0.1%` Heal | Lvl 99 |
+  | **8** | **Lifesteal** | `0.0%` | `+1.0%` Lifesteal Rate | Lvl 99 |
+  | **9** | **Double Hit** | `0.0%` | `+0.15%` Double Hit Chance | Lvl 99 (15.0% cap) |
 
-#### Tiered Companion Cost Curve
-Costs scale organically across 5 idle progression tiers:
-- **Tier 1 (Lvl 0–9)**: Pure Iron curve (`5` to `194` Iron).
-- **Tier 2 (Lvl 10–24)**: High Iron + initial Silver (`238` Iron, `5` Silver $\to$ `1,400` Iron, `33` Silver).
-- **Tier 3 (Lvl 25–49)**: Heavy Iron + scaling Silver (`1,565` Iron, `50` Silver $\to$ `6,125` Iron, `1,490` Silver).
-- **Tier 4 (Lvl 50–74)**: Silver-dominant + Gold required (`7,100` Iron, `1,654` Silver, `1` Gold $\dots$).
-- **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
+- **Tab 2: Sorcery Spellbook**:
+  Unlock, equip, and upgrade 8 elemental spells across Earth, Fire, Water, and Wind using gathered gems.
+- **Tiered Cost Curve**:
+  Costs scale organically across 5 idle progression tiers:
+  - **Tier 1 (Lvl 0–9)**: Pure Iron curve (`5` to `194` Iron).
+  - **Tier 2 (Lvl 10–24)**: High Iron + initial Silver (`238` Iron, `5` Silver $\to$ `1,400` Iron, `33` Silver).
+  - **Tier 3 (Lvl 25–49)**: Heavy Iron + scaling Silver (`1,565` Iron, `50` Silver $\to$ `6,125` Iron, `1,490` Silver).
+  - **Tier 4 (Lvl 50–74)**: Silver-dominant + Gold required (`7,100` Iron, `1,654` Silver, `1` Gold $\dots$).
+  - **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
+- **Responsive Box Layout**:
+  Modern framed box design with selection cursor `►`, keyboard navigation (`↑`/`↓`, `→` / `1`–`9`), and dynamic column tiering that guarantees cost requirements and buy buttons never cut off on narrow terminal widths.
 
 ### 🐾 Pet Companion System
 Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage and equip combat battle companions:
@@ -126,13 +174,14 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
   - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), and tab switching (`F` for Filters, `B` for Blocks).
   - Terminal-height-aware compact view automatically condenses descriptions on screens smaller than 34 lines.
 - **Live Log Filters (Tab 2 / `[F]`)**:
-  - Granular control over the live combat log stream. Toggle individual event categories on/off (`1`–`6`) or reset all to defaults (`7`):
+  - Granular control over the live combat log stream. Toggle individual event categories on/off (`1`–`7`) or reset all to defaults (`8`):
     - `1`: **Autosave Logs** (toggles periodic background save notices; current save timestamp always visible in Player Records)
     - `2`: **Enemy Attack Logs** (monster strikes, damage taken, monster misses)
     - `3`: **Companion Pet Logs** (pet battle attacks, crits, pet level-up notices)
     - `4`: **Player Attack Logs** (player strikes, critical hits, double hits, misses)
     - `5`: **Rewards & Drops** (encounter victories, ticket drops, zone level-up notices)
-    - `6`: **System & Recovery** (Auto-Healer passive HP regeneration ticks and revival countdowns)
+    - `6`: **Resource Gain Logs** (loot dropped from defeats: Iron, Silver, Gold, Tickets & Gems)
+    - `7`: **System & Recovery** (Auto-Healer passive HP regeneration ticks and revival countdowns)
 - **Modular Log Viewer Blocks (Tab 3 / `[B]`)**:
   - Customize, toggle on/off, and reorder the 5 modular data blocks stacked in the Live Combat Log Viewer.
   - Interactive ordering & controls: support both mouse clicking (on block rows, toggle badges, up/down buttons, layout mode button) and keyboard controls (`1`–`5` toggle, `j`/`k`/arrows to select, `u`/`d` or `+`/`-` or `[`/`]` to move, `m` to cycle layout mode between Auto and Stacked, `r` to reset to defaults).
@@ -144,7 +193,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
   - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
   - 📜 **Live Combat Logs**: Real-time combat actions, hits, crits, double hits, loot drops, and celebratory level-ups.
   - 🏆 **Closest Achievements**: Top closest achievements to their next milestone, featuring percentage progress gauges and target levels.
-  - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet status).
+  - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet name and companion status).
 - **Responsive Adaptive Layout Engine**:
   - **Wide Displays ($\ge 78$ columns)**: Compact cards automatically pair side-by-side in dual columns to maximize horizontal density, while full-width blocks (like Live Combat Logs) span the entire screen width.
   - **Narrow Displays ($< 78$ columns)**: Cards automatically stack 1-on-1 vertically with visual truncation to eliminate horizontal wrapping or line overflow.
@@ -156,7 +205,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
 - **Responsive Paginated Help Guide (`[H]`)**: Interactive guide with automatic word wrapping and height-aware pagination (`[N]` Next, `[P]` Previous) to prevent text truncation on narrow or short terminal windows.
 - **Differential Screen Renderer**: Compares frame buffers and redraws only modified lines via ANSI escape sequences (`\033[H`, `\033[K`), eliminating terminal flicker.
 - **Responsive Status & Currency Bar**:
-  - Dynamically packs character stats (Level, HP, XP to next level) and resource badges into balanced rows.
+  - Dynamically packs character stats (Level, HP, XP to next level), resource badges, and elemental gem counts into balanced rows.
   - Automatically wraps badges onto additional centered lines in narrow terminals (e.g. 80-column or split panes) without cutting off text.
   - Reusable across **Game Home**, **Upgrades Menu**, **Zones Menu**, **Theme Menu**, **Help Menu**, and the **Log Viewer**.
 - **High-Performance Theming Engine**:
@@ -194,7 +243,8 @@ sneedBot/
 │   ├── resources_test.go   # Embedded FS verification tests
 │   └── seeds/
 │       ├── enemy.json      # Monster definitions, loot drops, and stats
-│       └── pet.json        # Pet companion templates, attack speeds, and buffs
+│       ├── pet.json        # Pet companion templates, attack speeds, and buffs
+│       └── sorcery.json    # Elemental spell templates, cooldowns, and costs
 └── pkg/
     ├── bootstrap/          # Seed caching and registry initialization
     ├── combat/             # Combat session, action pipeline, and damage math
@@ -205,6 +255,7 @@ sneedBot/
     ├── player/             # Thread-safe Player actor, upgrades, and progression curves
     ├── renderer/           # Double-buffered differential terminal rendering
     ├── save/               # Atomic slot persistence, backup, and peek scanning
+    ├── sorcery/            # Elemental magic system, spell cache, and scaling
     ├── ui/                 # Menus, responsive badge wrapping, and theme formatting
     └── zone/               # Game world zones and identifiers
 ```
@@ -264,7 +315,7 @@ make build-all
 | | `C` / `Tab` | Cycle UI color theme |
 | | `qa` / `q` then `a` | Quit game (single `q` prompts confirmation) |
 | **Hub Navigation** | `L` | Switch to Live Combat Log Viewer (Central Hub) |
-| | `U` | Switch to Permanent Upgrades Menu |
+| | `U` | Switch to Upgrades & Sorcery Menu |
 | | `Z` | Switch to World Zones Menu |
 | | `S` | Open Lifetime Statistics & Records Hub (Modal) |
 | | `P` | Switch to Pet Companions Menu |
@@ -273,8 +324,14 @@ make build-all
 | | `T` | Toggle Covert Top Disguise |
 | | `Esc` | Universal return to Live Combat Log Viewer |
 | | `qa` / `q` then `a` | Save character and return to Character Select |
-| **Upgrades Menu** | `1` - `9` | Purchase corresponding stat upgrade |
-| | `R` | Spend 1 Ticket for bonus stat roll |
+| **Upgrades & Sorcery** | `Tab` | Switch between Permanent Upgrades (Tab 1) and Sorcery Spellbook (Tab 2) |
+| | `↑` / `↓` | Select upgrade or spell row |
+| | `→` / `1` - `9` | Buy selected / numbered upgrade (Tab 1) |
+| | `R` | Spend 1 Ticket for bonus upgrade roll (Tab 1) |
+| | `Enter` / `→` | Equip / Unequip / Unlock selected spell (Tab 2) |
+| | `1` - `8` | Select spell 1–8 directly (Tab 2) |
+| | `U` | Upgrade selected spell with elemental gems (Tab 2) |
+| | `Esc` | Back to Live Combat Log Viewer |
 | **Zones Menu** | `1` - `N` | Travel to unlocked world zone |
 | **Pet Companions Menu** | `1` - `6` | Equip or toggle companion pet |
 | | `0` | Unequip active companion |
@@ -282,8 +339,8 @@ make build-all
 | | `F` | Switch to Log Filters (Tab 2) |
 | | `B` | Switch to Layout Blocks (Tab 3) |
 | | `1` - `8` | Directly select color theme (Tab 1) |
-| | `1` - `6` | Toggle individual log streams (Tab 2) |
-| | `7` | Reset log stream filters to defaults (Tab 2) |
+| | `1` - `7` | Toggle individual log streams (Tab 2) |
+| | `8` | Reset log stream filters to defaults (Tab 2) |
 | | `1` - `5` | Toggle block on / off (Tab 3) |
 | | `j` / `k` or `↑` / `↓` | Select layout block cursor (Tab 3) |
 | | `u` / `d` or `+` / `-` | Move selected block up / down (Tab 3) |
@@ -291,10 +348,10 @@ make build-all
 | | `R` | Reset layout blocks to default stack (Tab 3) |
 | | Left Mouse Click | Click tabs, block rows, toggles, or move buttons |
 | | `Esc` | Exit configuration and return to Log Viewer |
-| **Statistics & Bestiary** | `1` / `B` | Switch to Monster Bestiary (Tab 1) |
+| **Statistics & Bestiary** | `1` / `T` | Switch to Calculated Attributes (Tab 1 - Default) |
 | | `2` / `R` | Switch to Player Records (Tab 2) |
 | | `3` / `A` | Switch to Lifetime Achievements (Tab 3) |
-| | `4` / `T` | Switch to Calculated Attributes (Tab 4) |
+| | `4` / `B` | Switch to Monster Bestiary (Tab 4) |
 | | `P` | Open Pet Companions Menu |
 | | `N` / `P` | Next / Previous page (if multiple pages available) |
 | | `Esc` | Exit statistics and return to Log Viewer |
