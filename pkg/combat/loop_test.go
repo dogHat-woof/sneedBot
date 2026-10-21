@@ -1302,7 +1302,7 @@ func TestCombatGemDropsAndRatBonus(t *testing.T) {
 		t.Fatalf("Expected Resource event with loot")
 	}
 
-	gemsGained := fastPlayer.Snapshot().Resources.Gems
+	gemsGained := fastPlayer.Snapshot().Gems
 	if gemsGained.Total() < 15 {
 		t.Errorf("Expected Treasure Rat to drop at least 15 gems, got %d", gemsGained.Total())
 	}

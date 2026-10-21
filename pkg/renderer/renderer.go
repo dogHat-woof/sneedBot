@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"io"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,8 +65,6 @@ func NewCustomRenderer(w io.Writer, sizeFn func() (int, int)) *TerminalRenderer 
 	r.lastHeight = height
 	return r
 }
-
-var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
 // isCJK returns true if a rune is an East Asian CJK ideograph, Hangul, Kana, or Fullwidth character
 // that displays across two character cells in monospace terminal emulators.

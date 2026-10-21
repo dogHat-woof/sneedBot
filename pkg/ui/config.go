@@ -12,15 +12,16 @@ import (
 // formatConfigTabBar formats the 3-tab navigation bar for the Configuration menu.
 func (t *Theme) formatConfigTabBar(activeTab int, termWidth int) string {
 	var tab1, tab2, tab3 string
-	if activeTab == 1 {
+	switch activeTab {
+	case 1:
 		tab1 = t.OrangeBold.Sprint("[C] Color Themes (Active)")
 		tab2 = t.Orange.Sprint("[F] Log Filters")
 		tab3 = t.Orange.Sprint("[B] Layout Blocks")
-	} else if activeTab == 2 {
+	case 2:
 		tab1 = t.Orange.Sprint("[C] Color Themes")
 		tab2 = t.OrangeBold.Sprint("[F] Log Filters (Active)")
 		tab3 = t.Orange.Sprint("[B] Layout Blocks")
-	} else {
+	default:
 		tab1 = t.Orange.Sprint("[C] Color Themes")
 		tab2 = t.Orange.Sprint("[F] Log Filters")
 		tab3 = t.OrangeBold.Sprint("[B] Layout Blocks (Active)")
@@ -190,10 +191,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 		boxWidth = termWidth
 	}
 
-	compact := false
-	if len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34 {
-		compact = true
-	}
+	compact := len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34
 
 	var themeLines []string
 	for _, r := range rows {
@@ -271,15 +269,16 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	// Terminal Emoji Spacing line
 	var emojiBadge string
 	curEW := renderer.EmojiWidth()
-	if pSnap.EmojiWidth == 0 {
+	switch pSnap.EmojiWidth {
+	case 0:
 		if curEW == 1 {
 			emojiBadge = t.Success.Sprint("[ Auto: 1-Cell (IDE / Web) ]")
 		} else {
 			emojiBadge = t.Success.Sprint("[ Auto: 2-Cell (macOS / ST) ]")
 		}
-	} else if pSnap.EmojiWidth == 1 {
+	case 1:
 		emojiBadge = t.Highlight.Sprint("[ Manual: 1-Cell (IDE / Web) ]")
-	} else {
+	default:
 		emojiBadge = t.Highlight.Sprint("[ Manual: 2-Cell (macOS / ST) ]")
 	}
 	emojiLine := fmt.Sprintf("  Emoji Spacing: %s   %s", emojiBadge, t.Hint.Sprint("(Press [E] to change)"))

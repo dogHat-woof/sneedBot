@@ -232,15 +232,15 @@ func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) [
 
 	var candidates []achCandidate
 	for _, st := range statuses {
-		if st.CurrentLevel >= st.Achievement.MaxLevel {
+		if st.CurrentLevel >= st.MaxLevel {
 			continue
 		}
 		candidates = append(candidates, achCandidate{
-			name:     st.Achievement.Name,
-			icon:     st.Achievement.Icon,
+			name:     st.Name,
+			icon:     st.Icon,
 			nextLvl:  st.CurrentLevel + 1,
 			pct:      st.ProgressPct,
-			buffDesc: st.Achievement.BuffDesc,
+			buffDesc: st.BuffDesc,
 		})
 	}
 
@@ -312,7 +312,7 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 	mins := int(duration.Minutes())
 	secs := int(duration.Seconds()) % 60
 	hours := mins / 60
-	mins = mins % 60
+	mins %= 60
 
 	timeStr := fmt.Sprintf("%02dm %02ds", mins, secs)
 	if hours > 0 {
@@ -393,13 +393,13 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 		line2 = fmt.Sprintf("%s    •    %s", goldBadge, ticketBadge)
 	}
 
-	gemsTotal := pSnap.Resources.Gems.Total()
+	gemsTotal := pSnap.Gems.Total()
 	if gemsTotal > 0 {
 		line3 = fmt.Sprintf("Gems: %s %s %s %s",
-			t.GreenBold.Sprintf("🪨%d", pSnap.Resources.Gems.Earth),
-			t.RedBold.Sprintf("🔥%d", pSnap.Resources.Gems.Fire),
-			t.LightBlueBold.Sprintf("💧%d", pSnap.Resources.Gems.Water),
-			t.YellowBold.Sprintf("🌪️%d", pSnap.Resources.Gems.Wind),
+			t.GreenBold.Sprintf("🪨%d", pSnap.Gems.Earth),
+			t.RedBold.Sprintf("🔥%d", pSnap.Gems.Fire),
+			t.LightBlueBold.Sprintf("💧%d", pSnap.Gems.Water),
+			t.YellowBold.Sprintf("🌪️%d", pSnap.Gems.Wind),
 		)
 	} else if innerWidth < 36 {
 		line3 = t.Hint.Sprintf("Lifetime Iron: ⛏️ %d", pSnap.Meta.IronGained)
@@ -691,7 +691,7 @@ func FindClosestSpellUpgrade(pSnap player.Snapshot) (ClosestSpellUpgradeCandidat
 
 	for _, s := range spells {
 		prog := pSnap.GetSorceryProgress(s.ID)
-		playerGems := pSnap.Resources.Gems.Get(s.School)
+		playerGems := pSnap.Gems.Get(s.School)
 
 		var cost int64
 		var currentLvl, nextLvl int64

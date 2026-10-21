@@ -1319,8 +1319,8 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 
 	// Add Earth gems
 	p.AddGemsByElement(sorcery.Earth, 200)
-	if p.Snapshot().Resources.Gems.Earth != 200 {
-		t.Errorf("Expected 200 earth gems, got %d", p.Snapshot().Resources.Gems.Earth)
+	if p.Snapshot().Gems.Earth != 200 {
+		t.Errorf("Expected 200 earth gems, got %d", p.Snapshot().Gems.Earth)
 	}
 
 	// Unlock Verdant Growth (cost is 25)
@@ -1331,8 +1331,8 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 	if p.EquippedSorceryID() != "earth_verdant_growth" {
 		t.Errorf("Expected auto-equip of earth_verdant_growth, got %s", p.EquippedSorceryID())
 	}
-	if p.Snapshot().Resources.Gems.Earth != 175 {
-		t.Errorf("Expected 175 earth gems left, got %d", p.Snapshot().Resources.Gems.Earth)
+	if p.Snapshot().Gems.Earth != 175 {
+		t.Errorf("Expected 175 earth gems left, got %d", p.Snapshot().Gems.Earth)
 	}
 
 	// Upgrade Verdant Growth (cost at lv 1 is 5)
@@ -1350,6 +1350,9 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 	totLvl, maxLvl, pct = snap.SorceryCompletion(allSpells)
 	if totLvl != 2 {
 		t.Errorf("Expected 2 total spell levels, got %d", totLvl)
+	}
+	if maxLvl != 8*99 {
+		t.Errorf("Expected maxLvl %d, got %d", 8*99, maxLvl)
 	}
 	expectedPct := float64(2) / float64(8*99) * 100.0
 	if math.Abs(pct-expectedPct) > 0.001 {

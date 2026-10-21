@@ -560,9 +560,9 @@ func (t *Theme) menuRowFormatter(keys, labels []string, menuWidth ...int) string
 	return strings.Join(lines, "\n")
 }
 
-func findBalancedPartition(items []menuItem, sepWidth, maxLineWidth, L int, lineWidth func(int, int) int) ([]int, bool) {
+func findBalancedPartition(items []menuItem, sepWidth, maxLineWidth, lineCount int, lineWidth func(int, int) int) ([]int, bool) {
 	n := len(items)
-	if L == 1 {
+	if lineCount == 1 {
 		if lineWidth(0, n) <= maxLineWidth {
 			return []int{n}, true
 		}
@@ -609,7 +609,7 @@ func findBalancedPartition(items []menuItem, sepWidth, maxLineWidth, L int, line
 		}
 	}
 
-	backtrack(0, L, nil)
+	backtrack(0, lineCount, nil)
 	return bestSplits, found
 }
 

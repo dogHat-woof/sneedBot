@@ -304,17 +304,17 @@ func TestSaveAndLoadSorceryState(t *testing.T) {
 	}
 
 	snap := loadedPlayer.Snapshot()
-	if snap.Resources.Gems.Earth != 125 { // 150 - 25 unlock cost
-		t.Errorf("Expected 125 Earth gems, got %d", snap.Resources.Gems.Earth)
+	if snap.Gems.Earth != 125 { // 150 - 25 unlock cost
+		t.Errorf("Expected 125 Earth gems, got %d", snap.Gems.Earth)
 	}
-	if snap.Resources.Gems.Fire != 80 {
-		t.Errorf("Expected 80 Fire gems, got %d", snap.Resources.Gems.Fire)
+	if snap.Gems.Fire != 80 {
+		t.Errorf("Expected 80 Fire gems, got %d", snap.Gems.Fire)
 	}
-	if snap.Resources.Gems.Water != 40 {
-		t.Errorf("Expected 40 Water gems, got %d", snap.Resources.Gems.Water)
+	if snap.Gems.Water != 40 {
+		t.Errorf("Expected 40 Water gems, got %d", snap.Gems.Water)
 	}
-	if snap.Resources.Gems.Wind != 95 {
-		t.Errorf("Expected 95 Wind gems, got %d", snap.Resources.Gems.Wind)
+	if snap.Gems.Wind != 95 {
+		t.Errorf("Expected 95 Wind gems, got %d", snap.Gems.Wind)
 	}
 	if snap.EquippedSorcery != "earth_verdant_growth" {
 		t.Errorf("Expected equipped sorcery earth_verdant_growth, got %s", snap.EquippedSorcery)

@@ -1,6 +1,6 @@
 # sneedBot
 
-[![Go Tests](https://img.shields.io/badge/Go-1.27.2+-00ADD8?style=flat&logo=go)](https://golang.org)
+[![Go Tests](https://img.shields.io/badge/Go-1.27.3+-00ADD8?style=flat&logo=go)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **sneedBot** (formerly nfSNEED) is an asynchronous terminal idle and incremental companion game written natively in Go. Designed to run smoothly in a terminal split pane or background window, the game simulates fast-paced combat, resource accumulation, and permanent statistical progression with zero external runtime bloat.
@@ -269,7 +269,7 @@ sneedBot/
 ## Building & Running
 
 ### Requirements
-- **Go 1.27.2+** (utilizes standard library `math/rand/v2`)
+- **Go 1.27.3+** (utilizes standard library `math/rand/v2`)
 - A terminal supporting ANSI escape sequences (macOS Terminal / iTerm2, Linux Terminal, Windows Terminal)
 
 ### Build Commands

@@ -120,7 +120,9 @@ func TestEvaluateAchievementsMilestones(t *testing.T) {
 
 	// 4. Tickets Redeemed -> High Roller
 	p.AddTicket(10)
-	p.RedeemTickets(5)
+	if _, err := p.RedeemTickets(5); err != nil {
+		t.Fatalf("unexpected error redeeming tickets: %v", err)
+	}
 	snap4 := p.Snapshot()
 	_, bonuses4 := player.EvaluateAchievements(snap4.Meta, snap4)
 	if bonuses4.DoubleHit <= 0 {

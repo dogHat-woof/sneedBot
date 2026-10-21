@@ -652,14 +652,6 @@ func (nf *Sneed) gameManagerStart(slot int) {
 func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 	var logs []string
 
-	// Height taken up by static UI elements in FormatLogViewerMenu:
-	// - Logo block (~5 lines depending on ascii art)
-	// - Version header (2 lines)
-	// - Top/Bottom Delimiters & Menu options (4 lines)
-	// - Input prompt at the bottom (1 line)
-	// - Safe margins/padding (~2 lines)
-	const staticUIHeight = 14
-
 	filters := nf.Player.LogFilters()
 
 	// Pre-populate with recent logs from history respecting current filters so viewer is never empty upon opening!
@@ -1038,21 +1030,22 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				if selectedSorceryIdx >= 0 && selectedSorceryIdx < len(allSpells) {
 					targetSpell := allSpells[selectedSorceryIdx]
 					prog := snap.GetSorceryProgress(targetSpell.ID)
-					if !prog.Unlocked {
+					switch {
+					case !prog.Unlocked:
 						ok, msg := nf.Player.UnlockSorcery(targetSpell.ID)
 						if ok {
 							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 						} else {
 							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 						}
-					} else if snap.EquippedSorcery == targetSpell.ID {
+					case snap.EquippedSorcery == targetSpell.ID:
 						ok, msg := nf.Player.UnequipSorcery()
 						if ok {
 							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 						} else {
 							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 						}
-					} else {
+					default:
 						ok, msg := nf.Player.EquipSorcery(targetSpell.ID)
 						if ok {
 							status.Set(nf.Theme.Success.Sprint("✔ " + msg))

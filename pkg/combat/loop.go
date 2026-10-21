@@ -167,7 +167,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 		var buffCritUntil time.Time
 		var buffSpeedBonus float64
 		var buffSpeedUntil time.Time
-		var curPlayerInterval time.Duration = pSnap.Interval
+		var curPlayerInterval = pSnap.Interval
 
 		for {
 			// Check if pet was equipped/changed dynamically
@@ -729,22 +729,20 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 		// Bosses drop 6 to 12 gems of their zone's school
 		bossGems := int64(6 + rand.IntN(7))
 		awardGem(&gemsAwarded, primarySchool, bossGems)
-	} else {
+	} else if rand.Float64() < 0.40 {
 		// Standard enemies: low rate (~40% chance), only a few gems (1-3)
-		if rand.Float64() < 0.40 {
-			count := int64(1 + rand.IntN(3))
-			if rand.Float64() < 0.65 {
-				awardGem(&gemsAwarded, primarySchool, count)
-			} else {
-				otherElements := make([]sorcery.Element, 0, len(sorcery.AllElements)-1)
-				for _, el := range sorcery.AllElements {
-					if el != primarySchool {
-						otherElements = append(otherElements, el)
-					}
+		count := int64(1 + rand.IntN(3))
+		if rand.Float64() < 0.65 {
+			awardGem(&gemsAwarded, primarySchool, count)
+		} else {
+			otherElements := make([]sorcery.Element, 0, len(sorcery.AllElements)-1)
+			for _, el := range sorcery.AllElements {
+				if el != primarySchool {
+					otherElements = append(otherElements, el)
 				}
-				rndSchool := otherElements[rand.IntN(len(otherElements))]
-				awardGem(&gemsAwarded, rndSchool, count)
 			}
+			rndSchool := otherElements[rand.IntN(len(otherElements))]
+			awardGem(&gemsAwarded, rndSchool, count)
 		}
 	}
 

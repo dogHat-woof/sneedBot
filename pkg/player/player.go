@@ -1269,10 +1269,10 @@ func (p *Player) CycleLogViewerLayoutMode() LogViewerConfig {
 
 // LogViewerConfig returns the log viewer layout configuration for this snapshot.
 func (s Snapshot) LogViewerConfig() LogViewerConfig {
-	if s.BaseStats.LogViewer == nil {
+	if s.LogViewer == nil {
 		return DefaultLogViewerConfig()
 	}
-	cfg := s.BaseStats.LogViewer.Clone()
+	cfg := s.LogViewer.Clone()
 	cfg.Normalize()
 	return cfg
 }

@@ -449,7 +449,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 
 	// 1. Gem Pouch & Active Focus Card
 	var gemLine, focusLine string
-	gems := pSnap.Resources.Gems
+	gems := pSnap.Gems
 	gemLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
 		t.GreenBold.Sprintf("🪨 %d Earth", gems.Earth),
 		t.RedBold.Sprintf("🔥 %d Fire", gems.Fire),
@@ -535,7 +535,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		if innerWidth < 68 {
 			schoolBadge = schoolColor.Sprint(sp.School.String())
 		} else {
-			schoolBadge = schoolColor.Sprint(padRight(string(sp.School.String()), 6))
+			schoolBadge = schoolColor.Sprint(padRight(sp.School.String(), 6))
 		}
 
 		var statusBadge string

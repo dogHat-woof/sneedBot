@@ -162,7 +162,7 @@ type helpBlock struct {
 	lines          []string
 }
 
-func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader bool, pSnap player.Snapshot, totalPages, page int) string {
+func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader bool, totalPages, page int) string {
 	var sb LineBuilder
 	sb.Grow(4096)
 	if useCompactHeader {
@@ -428,7 +428,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	useCompactHeader := termHeight > 0 && termHeight < 32
 
 	// Measure exact overhead dynamically
-	testHeader := t.buildHelpHeader(version, termWidth, useCompactHeader, pSnap, 2, 0)
+	testHeader := t.buildHelpHeader(version, termWidth, useCompactHeader, 2, 0)
 	testFooter := t.buildHelpFooter(termWidth, 2, statusMsg)
 
 	headerLines := len(strings.Split(strings.TrimRight(testHeader, "\r\n"), "\n"))
@@ -540,7 +540,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	sb.Grow(4096)
 
 	// 1. Header Banner & Title
-	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, pSnap, totalPages, page)
+	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, totalPages, page)
 	sb.WriteString(headerStr)
 
 	// 2. Active Page Content in Framed Box with unique light green border
