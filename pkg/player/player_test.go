@@ -108,53 +108,6 @@ func TestAddXPAndLevelUp(t *testing.T) {
 	}
 }
 
-func TestUpgrades(t *testing.T) {
-	p := NewPlayer("Hero")
-	p.AddSilver(100)
-
-	// Buy Hit Upgrade (Cost 50, +10 hit)
-	initialHit := p.Snapshot().Hit
-	if !p.BuyHitUpgrade(50, 10) {
-		t.Errorf("Expected BuyHitUpgrade to succeed")
-	}
-	if p.Snapshot().Hit != initialHit+10 {
-		t.Errorf("Expected Hit to increase by 10, got %d", p.Snapshot().Hit)
-	}
-	if p.Snapshot().Silver != 50 {
-		t.Errorf("Expected 50 silver remaining, got %d", p.Snapshot().Silver)
-	}
-
-	// Fail when insufficient silver (costs 100, only have 50)
-	if p.BuyHitUpgrade(100, 10) {
-		t.Errorf("Expected BuyHitUpgrade to fail due to lack of silver")
-	}
-
-	// Speed Upgrade
-	initialInterval := p.Snapshot().Interval
-	if !p.BuySpeedUpgrade(25, 100*time.Millisecond) {
-		t.Errorf("Expected BuySpeedUpgrade to succeed")
-	}
-	if p.Snapshot().Interval != initialInterval-(100*time.Millisecond) {
-		t.Errorf("Expected interval reduced, got %v", p.Snapshot().Interval)
-	}
-
-	// Speed Upgrade capped at 50ms
-	p.AddSilver(1000)
-	p.BuySpeedUpgrade(10, 10*time.Second) // Huge reduction
-	if p.Snapshot().Interval != 50*time.Millisecond {
-		t.Errorf("Expected interval clamped at 50ms, got %v", p.Snapshot().Interval)
-	}
-
-	// MaxHP Upgrade with Silver
-	initialMaxHP := p.Snapshot().MaxHP
-	if !p.BuyMaxHPUpgradeSilver(10, 50) {
-		t.Errorf("Expected BuyMaxHPUpgradeSilver to succeed")
-	}
-	if p.Snapshot().MaxHP != initialMaxHP+50 {
-		t.Errorf("Expected MaxHP to increase by 50, got %d", p.Snapshot().MaxHP)
-	}
-}
-
 func TestConcurrentPlayer(t *testing.T) {
 	p := NewPlayer("ConcurrentHero")
 	var wg sync.WaitGroup

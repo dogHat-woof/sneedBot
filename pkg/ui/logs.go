@@ -11,7 +11,6 @@ import (
 
 	"sneeder/pkg/combat"
 	"sneeder/pkg/game"
-	"sneeder/pkg/player"
 	"sneeder/pkg/sorcery"
 )
 
@@ -301,91 +300,4 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 	}
 
 	return t.FormatCombatEvent(evt.CombatEvent)
-}
-
-// FormatOutcomeBlock formats the most recent battle outcome into a reusable themed framed block
-func (t *Theme) FormatOutcomeBlock(outcome *combat.CombatEvent, termWidth int) string {
-	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
-		boxWidth = termWidth
-	}
-
-	var content string
-	if outcome == nil {
-		content = t.Hint.Sprint("⚔️  Auto-combat active... awaiting first encounter")
-	} else {
-		content = t.FormatCombatEvent(outcome)
-	}
-
-	card := t.FrameBlock("Recent Encounter", []string{t.formatTextCenter(content, boxWidth-4)}, boxWidth, 3, t.AltTextBold)
-	var sb LineBuilder
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
-	}
-	return sb.String()
-}
-
-// FormatRecentOutcomesBlock formats a list of recent victory/defeat events into a reusable themed framed block
-func (t *Theme) FormatRecentOutcomesBlock(outcomes []combat.CombatEvent, termWidth int) string {
-	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
-		boxWidth = termWidth
-	}
-
-	var lines []string
-	if len(outcomes) == 0 {
-		lines = []string{t.formatTextCenter(t.Hint.Sprint("⚔️  Auto-combat active... awaiting encounter results"), boxWidth-4)}
-	} else {
-		for _, o := range outcomes {
-			lines = append(lines, t.formatTextCenter(t.FormatCombatEvent(&o), boxWidth-4))
-		}
-	}
-
-	card := t.FrameBlock("Recent Encounters", lines, boxWidth, len(lines)+2, t.AltTextBold)
-	var sb LineBuilder
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
-	}
-	return sb.String()
-}
-
-// FormatLogViewerMenu returns a formatted block padded to fit the terminal height exactly.
-func (t *Theme) FormatLogViewerMenu(version string, termWidth int, logs []string, maxLogs int, pSnap player.Snapshot) string {
-	keys := []string{"U", "Z", "S", "P", "C", "H", "qa"}
-	labels := []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Help", "Quit"}
-
-	var sb LineBuilder
-
-	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
-
-	// Logs Section
-	displayCount := len(logs)
-	if displayCount == 0 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Logs pending... Waiting for combat events"), termWidth))
-		// Pad remaining space
-		for i := 1; i < maxLogs; i++ {
-			sb.WriteByte('\n')
-		}
-	} else {
-		for _, log := range logs {
-			sb.WriteLine(t.formatTextCenter(log, termWidth))
-		}
-		// Pad empty lines if logs haven't filled maxLogs yet
-		for i := displayCount; i < maxLogs; i++ {
-			sb.WriteByte('\n')
-		}
-	}
-
-	// Footer
-	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
-	sb.WriteLine(t.formatDelim(termWidth))
-
-	sb.WriteString(t.inputFormatter(">>"))
-
-	return strings.TrimRight(sb.String(), "\r\n")
 }

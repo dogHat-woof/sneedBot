@@ -139,34 +139,7 @@ func TestPadRight(t *testing.T) {
 func TestFormatMenus(t *testing.T) {
 	thm := NewTheme("pastel")
 
-	// 1. Game Home Menu with outcome and snapshot
-	p := player.NewPlayer("Hero")
-	p.AddSilver(75)
-	p.AddTicket(3)
-	snap := p.Snapshot()
-
-	vicOutcome := &combat.CombatEvent{
-		Type:    combat.EventVictory,
-		Message: "Goblin Scout Defeated!",
-	}
-
-	homeMenu := thm.FormatGameHomeMenu("v1.0.0", 80, "Ready", vicOutcome, snap)
-	if !strings.Contains(homeMenu, "Logs") || !strings.Contains(homeMenu, "Upgrades") || !strings.Contains(homeMenu, "Zones") || !strings.Contains(homeMenu, "Stats") || !strings.Contains(homeMenu, "Themes") || !strings.Contains(homeMenu, "Quit") {
-		t.Errorf("GameHomeMenu missing options")
-	}
-	if !strings.Contains(homeMenu, "Prospering Grounds") {
-		t.Errorf("GameHomeMenu missing current zone name")
-	}
-	if !strings.Contains(homeMenu, "Goblin Scout Defeated!") {
-		t.Errorf("GameHomeMenu missing recent encounter outcome")
-	}
-	// Bracketed stats removed from all menus per user requirement:
-	// "remove the bracketed stats from the top of the pet menu. I would like for that to be removed from all menus."
-	if strings.Contains(homeMenu, "[75 Silver]") || strings.Contains(homeMenu, "[HP 50/50]") {
-		t.Errorf("GameHomeMenu should not have bracketed stats")
-	}
-
-	// 2. Character Selection Menu
+	// 1. Character Selection Menu
 	slots := []save.SaveSlotPreview{
 		{Slot: 1, Exists: true, Name: "Tester", Level: 5, TimePlayed: 10 * time.Minute},
 		{Slot: 2, Exists: false},
@@ -177,18 +150,8 @@ func TestFormatMenus(t *testing.T) {
 		t.Errorf("CharacterSelectionMenu missing slot data")
 	}
 
-	// 3. Log Viewer Menu
-	logs := []string{"Combat started", "Hit goblin for 15 dmg"}
-	logViewer := thm.FormatLogViewerMenu("v1.0.0", 80, logs, 10, snap)
-	if !strings.Contains(logViewer, "Combat started") || !strings.Contains(logViewer, "Hit goblin") {
-		t.Errorf("LogViewerMenu missing log contents")
-	}
-	// Bracketed stats removed from log viewer menu per user requirement
-	if strings.Contains(logViewer, "[75 Silver]") || strings.Contains(logViewer, "[HP 50/50]") {
-		t.Errorf("LogViewerMenu should not have bracketed stats")
-	}
-
-	// 4. Upgrades Menu
+	// 2. Upgrades Menu
+	p := player.NewPlayer("Hero")
 	p.AddIron(100)
 	p.AddGold(5)
 	upgradesMenu := thm.FormatUpgradesMenu("v1.0.0", 80, "Upgrade available", p.Snapshot())
@@ -386,30 +349,6 @@ func TestThemedEventFormatters(t *testing.T) {
 	}
 }
 
-func TestOutcomeBlocks(t *testing.T) {
-	thm := NewTheme("pastel")
-
-	// Nil outcome
-	nilBlock := thm.FormatOutcomeBlock(nil, 80)
-	if !strings.Contains(nilBlock, "Recent Encounter") || !strings.Contains(nilBlock, "awaiting first encounter") {
-		t.Errorf("FormatOutcomeBlock(nil) mismatch, got: %s", nilBlock)
-	}
-
-	// Victory outcome
-	vic := &combat.CombatEvent{Type: combat.EventVictory, Message: "Gladiator Defeated!"}
-	vicBlock := thm.FormatOutcomeBlock(vic, 80)
-	if !strings.Contains(vicBlock, "Gladiator Defeated!") {
-		t.Errorf("FormatOutcomeBlock(vic) mismatch, got: %s", vicBlock)
-	}
-
-	// Recent outcomes block
-	events := []combat.CombatEvent{*vic}
-	recentBlock := thm.FormatRecentOutcomesBlock(events, 80)
-	if !strings.Contains(recentBlock, "Recent Encounters") || !strings.Contains(recentBlock, "Gladiator Defeated!") {
-		t.Errorf("FormatRecentOutcomesBlock mismatch, got: %s", recentBlock)
-	}
-}
-
 func TestFormatCost(t *testing.T) {
 	thm := NewTheme("pastel")
 
@@ -461,73 +400,6 @@ func TestFormatCostCompact(t *testing.T) {
 	if strings.Contains(clean, "Iron") || strings.Contains(clean, "Silver") ||
 		strings.Contains(clean, "Gold") || strings.Contains(clean, "Ticket") {
 		t.Errorf("FormatCostCompact should not contain currency word labels: %s", clean)
-	}
-}
-
-func TestFormatPlayerSummaryBlock(t *testing.T) {
-	thm := NewTheme("pastel")
-
-	p := player.NewPlayer("Hero")
-	p.AddIron(6)
-	p.AddSilver(80)
-	p.AddGold(1)
-	p.AddTicket(2)
-	snap := p.Snapshot()
-
-	// 1. Wide terminal (100 cols): Fits on 1 line
-	wideBlock := thm.FormatPlayerSummaryBlock(snap, 100)
-	wideLines := strings.Split(strings.TrimSpace(wideBlock), "\n")
-	if len(wideLines) != 1 {
-		t.Errorf("Expected 1 line for 100 columns, got %d lines: %v", len(wideLines), wideLines)
-	}
-	if !strings.Contains(wideBlock, "XP 0/100") {
-		t.Errorf("Expected wideBlock to contain XP badge 'XP 0/100', got %q", wideBlock)
-	}
-	// Verify XP is to the right of HP
-	hpIdx := strings.Index(wideBlock, "HP")
-	xpIdx := strings.Index(wideBlock, "XP")
-	if hpIdx == -1 || xpIdx == -1 || xpIdx <= hpIdx {
-		t.Errorf("Expected XP badge to appear to the right of HP badge, got hpIdx=%d, xpIdx=%d", hpIdx, xpIdx)
-	}
-
-	// 2. Standard 80-column terminal: Wraps into 2 lines cleanly without breaking badges
-	stdBlock := thm.FormatPlayerSummaryBlock(snap, 80)
-	stdLines := strings.Split(strings.TrimSpace(stdBlock), "\n")
-	if len(stdLines) != 2 {
-		t.Errorf("Expected 2 lines for 80 columns, got %d lines: %v", len(stdLines), stdLines)
-	}
-	// Verify each line does not exceed 80 columns
-	for i, l := range stdLines {
-		if renderer.VisibleLen(l) > 80 {
-			t.Errorf("Line %d exceeds 80 columns: %d", i, renderer.VisibleLen(l))
-		}
-	}
-	// Line 1 should contain Lvl, HP, and XP
-	if !strings.Contains(stdLines[0], "Lvl 1") || !strings.Contains(stdLines[0], "HP 100/100") || !strings.Contains(stdLines[0], "XP 0/100") {
-		t.Errorf("Expected line 1 to contain Lvl, HP, and XP badges: %q", stdLines[0])
-	}
-
-	// 3. Narrow terminal (50 cols): Wraps into multiple lines cleanly
-	narrowBlock := thm.FormatPlayerSummaryBlock(snap, 50)
-	narrowLines := strings.Split(strings.TrimSpace(narrowBlock), "\n")
-	if len(narrowLines) < 2 {
-		t.Errorf("Expected at least 2 lines for 50 columns, got %d", len(narrowLines))
-	}
-	for i, l := range narrowLines {
-		if renderer.VisibleLen(l) > 50 {
-			t.Errorf("Line %d exceeds 50 columns: %d", i, renderer.VisibleLen(l))
-		}
-	}
-
-	// 4. FormatPlayerSummaryBar compact bar test
-	compactBar := thm.FormatPlayerSummaryBar(snap)
-	if !strings.Contains(compactBar, "XP 0/100") {
-		t.Errorf("Expected FormatPlayerSummaryBar to contain 'XP 0/100', got %q", compactBar)
-	}
-	barHPIdx := strings.Index(compactBar, "HP")
-	barXPIdx := strings.Index(compactBar, "XP")
-	if barHPIdx == -1 || barXPIdx == -1 || barXPIdx <= barHPIdx {
-		t.Errorf("Expected XP badge to appear to the right of HP badge in FormatPlayerSummaryBar, got barHPIdx=%d, barXPIdx=%d", barHPIdx, barXPIdx)
 	}
 }
 
@@ -1079,62 +951,6 @@ func TestFormatCovertTopMenu(t *testing.T) {
 	}
 }
 
-func TestFormatThemeMenu(t *testing.T) {
-	thm := NewTheme("pastel")
-	snap := player.Snapshot{
-		BaseStats: player.BaseStats{
-			Name: "Hero",
-		},
-		CombatStats: player.CombatStats{
-			Level: 10,
-			HP:    150,
-			MaxHP: 150,
-		},
-	}
-
-	// Test with player snapshot
-	frame := thm.FormatThemeMenu("v1.0.0", 80, "Theme switched!", "catppuccin", snap)
-	if !strings.Contains(frame, "Color Themes") {
-		t.Errorf("FormatThemeMenu missing header")
-	}
-	if !strings.Contains(frame, "Pastel") || !strings.Contains(frame, "Neon") ||
-		!strings.Contains(frame, "Catppuccin") || !strings.Contains(frame, "Tokyo Night") ||
-		!strings.Contains(frame, "Gruvbox") || !strings.Contains(frame, "Gotham") ||
-		!strings.Contains(frame, "Panda") || !strings.Contains(frame, "Grayscale") {
-		t.Errorf("FormatThemeMenu missing theme options")
-	}
-	if !strings.Contains(frame, "ACTIVE") {
-		t.Errorf("FormatThemeMenu missing active theme indicator")
-	}
-	if !strings.Contains(frame, "Theme switched!") {
-		t.Errorf("FormatThemeMenu missing status message")
-	}
-	// Bracketed stats removed from theme menu per user requirement
-	if strings.Contains(frame, "[HP 100/100]") {
-		t.Errorf("FormatThemeMenu should not show bracketed stats")
-	}
-	if !strings.Contains(frame, "Select") || !strings.Contains(frame, "Cycle") || !strings.Contains(frame, "Back") {
-		t.Errorf("FormatThemeMenu missing menu controls")
-	}
-
-	// Test without player snapshot (e.g. from title/main menu before character loaded)
-	emptySnap := player.Snapshot{}
-	frameEmpty := thm.FormatThemeMenu("v1.0.0", 80, "", "tokyonight", emptySnap)
-	if !strings.Contains(frameEmpty, "Color Themes") {
-		t.Errorf("FormatThemeMenu missing header when player is empty")
-	}
-
-	// Test narrow terminal width (60) and wide terminal width (120)
-	frameNarrow := thm.FormatThemeMenu("v1.0.0", 60, "", "neon", snap)
-	if !strings.Contains(frameNarrow, "Neon") {
-		t.Errorf("FormatThemeMenu narrow width missing content")
-	}
-	frameWide := thm.FormatThemeMenu("v1.0.0", 120, "", "neon", snap)
-	if !strings.Contains(frameWide, "Neon") {
-		t.Errorf("FormatThemeMenu wide width missing content")
-	}
-}
-
 func TestFormatHelpMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	snap := player.Snapshot{
@@ -1386,7 +1202,7 @@ func TestInputBufferFormatting(t *testing.T) {
 	}
 
 	// Verify menu frame contains input buffer
-	frame := thm.FormatLogViewerMenu("v1.0.0", 80, nil, 5, player.Snapshot{})
+	frame := thm.FormatUpgradesMenu("v1.0.0", 80, "", player.Snapshot{})
 	if !strings.Contains(frame, "q") {
 		t.Errorf("Expected menu frame to include active input buffer 'q'")
 	}

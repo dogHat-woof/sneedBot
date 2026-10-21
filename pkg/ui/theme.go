@@ -3,15 +3,12 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/fatih/color"
 
 	"sneeder/pkg/enemy"
-	"sneeder/pkg/player"
-	"sneeder/pkg/renderer"
 )
 
 // RGB represents an immutable 3-component red, green, blue color tuple.
@@ -796,87 +793,4 @@ func (t *Theme) FormatRarity(r enemy.Rarity) string {
 	default:
 		return t.Hint.Sprint(string(r))
 	}
-}
-
-// FormatThemeMenu returns a formatted string block for the theme switcher menu.
-func (t *Theme) FormatThemeMenu(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot) string {
-	keys := []string{"1-8", "C", "Esc", "qa"}
-	labels := []string{"Select", "Cycle", "Back", "Quit"}
-
-	var sb LineBuilder
-
-	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
-
-	sb.WriteLine(t.formatRainbowHeader("Color Themes", termWidth))
-
-	activeNorm := NormalizeThemeName(activeTheme)
-	themes := AvailableThemes()
-
-	type themeRow struct {
-		titleLine string
-		descLine  string
-	}
-	var rows []themeRow
-	maxWidth := 0
-
-	for i, name := range themes {
-		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
-		dispName := padRight(ThemeDisplayName(name), 12)
-		swatch := t.OpenBracket + ThemeSwatch(name) + t.CloseBracket
-
-		activeIndicator := ""
-		if name == activeNorm {
-			activeIndicator = "  " + t.Success.Sprint("● ACTIVE")
-		}
-
-		titleLine := fmt.Sprintf("%s %s %s%s", keyBadge, t.TextBold.Sprint(dispName), swatch, activeIndicator)
-		descLine := "    " + t.Hint.Sprint(ThemeDescription(name))
-
-		w1 := renderer.VisibleLen(titleLine)
-		w2 := renderer.VisibleLen(descLine)
-		if w1 > maxWidth {
-			maxWidth = w1
-		}
-		if w2 > maxWidth {
-			maxWidth = w2
-		}
-
-		rows = append(rows, themeRow{titleLine: titleLine, descLine: descLine})
-	}
-
-	leftPaddingLen := max(0, (termWidth-maxWidth)/2)
-	leftIndent := strings.Repeat(" ", leftPaddingLen)
-
-	for _, r := range rows {
-		sb.WriteLine(leftIndent + r.titleLine)
-		sb.WriteLine(leftIndent + r.descLine)
-	}
-
-	// Live theme preview
-	sampleTitle := t.AltTextBold.Sprint("Sample Preview: ")
-	sampleBadges := strings.Join([]string{
-		t.OpenBracket + t.TextBold.Sprint("UI Text") + t.CloseBracket,
-		t.OpenBracket + t.Combat.Sprint("142 Dmg") + t.CloseBracket,
-		t.OpenBracket + t.SilverBold.Sprint("🪙 50 Silver") + t.CloseBracket,
-		t.OpenBracket + t.Success.Sprint("Victory!") + t.CloseBracket,
-		t.OpenBracket + t.Error.Sprint("Defeat") + t.CloseBracket,
-	}, " ")
-	sb.WriteLine(t.formatTextCenter(sampleTitle+sampleBadges, termWidth))
-
-	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
-	sb.WriteLine(t.formatDelim(termWidth))
-
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-8 to choose theme, [C] to cycle, or [Esc] Back to Logs"), termWidth))
-	}
-	sb.WriteString(t.inputFormatter(">>"))
-
-	return strings.TrimRight(sb.String(), "\r\n")
 }

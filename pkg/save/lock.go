@@ -40,14 +40,6 @@ type FileLock struct {
 	pid  int
 }
 
-// Path returns the filesystem path of the lockfile.
-func (l *FileLock) Path() string {
-	if l == nil {
-		return ""
-	}
-	return l.path
-}
-
 // PID returns the process ID recorded in the lockfile.
 func (l *FileLock) PID() int {
 	if l == nil {

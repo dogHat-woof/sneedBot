@@ -85,24 +85,6 @@ func NewManager(p *player.Player, data *bootstrap.GameData, saveMgr *save.Manage
 	}
 }
 
-// StartLogViewer consumes log events and maintains the rolling history ring buffer.
-func (m *Manager) StartLogViewer(ctx context.Context) {
-	m.wg.Go(func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case evt := <-m.LogChan:
-				// Format directly before display
-				str := formatLogEvent(evt)
-				if str != "" {
-					fmt.Println(str)
-				}
-			}
-		}
-	})
-}
-
 // Keep formatting logic isolated as a helper
 func formatLogEvent(evt LogEvent) string {
 	if evt.Type == LogSystem {

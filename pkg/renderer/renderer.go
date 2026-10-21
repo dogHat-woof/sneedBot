@@ -298,30 +298,6 @@ func (r *TerminalRenderer) Bounds() (int, int) {
 	return r.width, r.height
 }
 
-// Width returns thread-safe cached terminal width
-func (r *TerminalRenderer) Width() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.width
-}
-
-// Height returns thread-safe cached terminal height
-func (r *TerminalRenderer) Height() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.height
-}
-
-// HideCursor disables the terminal cursor immediately (thread-safe)
-func (r *TerminalRenderer) HideCursor() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.cursorHidden = true
-	_, _ = r.writer.WriteString("\033[?25l")
-	_ = r.writer.Flush()
-}
-
 // ShowCursor enables the terminal cursor immediately (thread-safe)
 func (r *TerminalRenderer) ShowCursor() {
 	r.mu.Lock()
@@ -329,33 +305,6 @@ func (r *TerminalRenderer) ShowCursor() {
 
 	r.cursorHidden = false
 	_, _ = r.writer.WriteString("\033[?25h")
-	_ = r.writer.Flush()
-}
-
-// EnableAltScreen switches to the alternate terminal buffer (thread-safe)
-func (r *TerminalRenderer) EnableAltScreen() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	_, _ = r.writer.WriteString("\033[?1049h")
-	_ = r.writer.Flush()
-}
-
-// DisableAltScreen exits the alternate terminal buffer (thread-safe)
-func (r *TerminalRenderer) DisableAltScreen() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	_, _ = r.writer.WriteString("\033[?1049l")
-	_ = r.writer.Flush()
-}
-
-// SnapCursor saves the cursor position (thread-safe)
-func (r *TerminalRenderer) SnapCursor() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	_, _ = r.writer.WriteString("\0337")
 	_ = r.writer.Flush()
 }
 

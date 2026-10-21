@@ -119,15 +119,6 @@ func (m *Manager) LockInstance() (*FileLock, error) {
 	return AcquireFileLock(m.GetInstanceLockPath())
 }
 
-// IsInstanceLocked checks if another sneedBot process is running in this save directory.
-func (m *Manager) IsInstanceLocked() (bool, int) {
-	locked, pid := CheckFileLocked(m.GetInstanceLockPath())
-	if locked && pid == os.Getpid() {
-		return false, 0
-	}
-	return locked, pid
-}
-
 func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
 	previews := make([]SaveSlotPreview, 0, MaxSaveSlots)
 
@@ -358,23 +349,6 @@ func (m *Manager) LoadFromFile(slot int) (*player.Player, error) {
 		return nil, err
 	}
 	return nil, fmt.Errorf("tampered or corrupt save file in slot %d: no valid backup available", slot)
-}
-
-// RecoverFromBackup explicitly restores a character save from its .bak backup file.
-func (m *Manager) RecoverFromBackup(slot int) (*player.Player, error) {
-	bakPath := m.GetSavePath(slot) + ".bak"
-	data, err := os.ReadFile(bakPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed reading backup file: %w", err)
-	}
-	p, err := m.parseAndVerifySave(data)
-	if err != nil {
-		return nil, fmt.Errorf("backup file is corrupt: %w", err)
-	}
-	if err := m.SaveAtomic(slot, p); err != nil {
-		return nil, fmt.Errorf("failed saving recovered data: %w", err)
-	}
-	return p, nil
 }
 
 func (m *Manager) DeleteSave(slot int) error {

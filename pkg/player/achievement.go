@@ -270,16 +270,6 @@ type AchievementStatus struct {
 	IsMaxed      bool
 }
 
-// FormatProgress returns a formatted string of current progress vs required next milestone.
-func (as AchievementStatus) FormatProgress() string {
-	if as.IsMaxed {
-		return fmt.Sprintf("%.0f %s (MAX LEVEL %d)", as.CurrentValue, as.Unit, as.MaxLevel)
-	}
-	needed := math.Max(0, as.NextLevelReq-as.CurrentValue)
-	return fmt.Sprintf("%.0f / %.0f %s (%.1f%%, %.0f needed)",
-		as.CurrentValue, as.NextLevelReq, as.Unit, as.ProgressPct*100.0, needed)
-}
-
 // FormatBonus returns the human-readable description of the active stat multiplier.
 func (as AchievementStatus) FormatBonus() string {
 	if as.CurrentLevel <= 0 {
