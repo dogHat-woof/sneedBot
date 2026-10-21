@@ -975,11 +975,13 @@ func TestFormatHelpMenu(t *testing.T) {
 	if !strings.Contains(frame, "[L] Logs") || !strings.Contains(frame, "[U] Upgrades") ||
 		!strings.Contains(frame, "[Z] Zones") || !strings.Contains(frame, "[S] Stats") ||
 		!strings.Contains(frame, "[C] Themes") || !strings.Contains(frame, "[H] Help") ||
+		!strings.Contains(frame, "[Tab] Tabs") ||
 		!strings.Contains(frame, "[Esc] Back") || !strings.Contains(frame, "[qa] Quit") {
 		t.Errorf("FormatHelpMenu missing navigation hotkey explanations")
 	}
 	if !strings.Contains(frame, "Auto-Combat") || !strings.Contains(frame, "Upgrades") ||
-		!strings.Contains(frame, "New Zones") || !strings.Contains(frame, "Repeat") {
+		!strings.Contains(frame, "Sorcery") || !strings.Contains(frame, "New Zones") ||
+		!strings.Contains(frame, "Repeat") {
 		t.Errorf("FormatHelpMenu missing core incremental gameplay loop explanations")
 	}
 	// Bracketed stats removed from help menu per user requirement
@@ -1024,9 +1026,13 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 			"Universal Navigation",
 			"[L] Logs",
 			"[U] Upgrades",
+			"[Tab] Tabs",
 			"[R] Roll Tickets",
 			"The Gameplay Loop",
 			"Auto-Combat",
+			"Sorcery",
+			"elemental gems",
+			"Spellbook",
 			"reviving you",
 			"Tickets can be redeemed",
 			"guaranteed!",
@@ -1080,7 +1086,22 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 		t.Errorf("[Width 80] Expected [U] Upgrades description to wrap with '[R] Roll Tickets'")
 	}
 
-	// 3. Verify centered indentation on wide terminal (100 cols)
+	// 3. Verify Sorcery spell details rendered cleanly
+	foundVerdant := false
+	foundToxic := false
+	for _, l := range lines80 {
+		if strings.Contains(l, "Verdant Growth") {
+			foundVerdant = true
+		}
+		if strings.Contains(l, "Toxic Spores") {
+			foundToxic = true
+		}
+	}
+	if !foundVerdant || !foundToxic {
+		t.Errorf("[Width 80] Expected Sorcery Earth spells (Verdant Growth, Toxic Spores) to be visible in Help menu")
+	}
+
+	// 4. Verify centered indentation on wide terminal (100 cols)
 	frame100, _ := thm.FormatHelpMenu("v1.0.0", 100, 0, 0, "", snap)
 	clean100 := ansiPattern.ReplaceAllString(frame100, "")
 	for _, l := range strings.Split(clean100, "\n") {
@@ -1116,7 +1137,7 @@ func TestFormatHelpMenuPaginationAndSmallHeights(t *testing.T) {
 		{width: 80, height: 30, minPages: 2, checkSingle: false},
 		{width: 60, height: 24, minPages: 2, checkSingle: false},
 		{width: 50, height: 20, minPages: 3, checkSingle: false},
-		{width: 100, height: 60, minPages: 1, checkSingle: true},
+		{width: 100, height: 90, minPages: 1, checkSingle: true},
 	}
 
 	for _, tc := range testCases {

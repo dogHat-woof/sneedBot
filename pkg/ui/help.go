@@ -259,13 +259,14 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		desc string
 	}{
 		{tag: "[L] Logs", desc: "Live auto-combat battle feed and primary screen."},
-		{tag: "[U] Upgrades", desc: "Spend Iron, Silver, Gold on 9 permanent stats; [R] Roll Tickets."},
+		{tag: "[U] Upgrades", desc: "Permanent stat upgrades; [R] Roll Tickets; [Tab] Sorcery Spellbook."},
 		{tag: "[Z] Zones", desc: "Travel between unlocked world regions (level-gated)."},
-		{tag: "[S] Stats", desc: "Attributes, Lifetime Records, Achievements, Bestiary."},
+		{tag: "[S] Stats", desc: "Attributes, Lifetime Records, Achievements, Bestiary; [Tab] cycles tabs."},
 		{tag: "[P] Pets", desc: "Battle companions, equip active pet & unlock hero buffs."},
-		{tag: "[C] Themes", desc: "Configuration: Color themes & combat log stream filters."},
+		{tag: "[C] Themes", desc: "Configuration: Themes, log filters, modular layout blocks; [Tab] cycles."},
+		{tag: "[Tab] Tabs", desc: "Switch tabs within Upgrades/Sorcery, Stats, and Configuration."},
 		{tag: "[H] Help", desc: "View this game guide anytime from the base Log Viewer."},
-		{tag: "[T] Top", desc: "Covert Unix top-style disguise monitor."},
+		{tag: "[T] Top", desc: "Covert Unix top-style disguise monitor with live combat ticker."},
 		{tag: "[Esc] Back", desc: "Return to the base battle log viewer from any screen."},
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}
@@ -309,7 +310,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	// ---------------------------------------------------------
 	// Section 2: The Gameplay Loop
 	// ---------------------------------------------------------
-	title2 := "⚔️ The Gameplay Loop (Fight, Upgrade, Travel, Repeat)"
+	title2 := "⚔️ The Gameplay Loop (Fight, Upgrade, Cast, Travel, Repeat)"
 	var title2Lines []string
 	if renderer.VisibleLen(title2) <= sectionContentWidth {
 		title2Lines = []string{t.TextBold.Sprint(title2)}
@@ -333,7 +334,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			title:   "Auto-Combat",
 			summary: t.Text.Sprint("Battles run continuously in the background."),
 			bullets: []string{
-				t.Hint.Sprint("Attacks roll accuracy, critical strikes (") + t.CritHit.Sprint("⚡ CRIT!") + t.Hint.Sprint("), lifesteal (") + t.Heal.Sprint("💚") + t.Hint.Sprint("), and double hits (") + t.DoubleHitBold.Sprint("⚔️ DOUBLE!") + t.Hint.Sprint("). Defeat grants XP and currencies."),
+				t.Hint.Sprint("Attacks roll accuracy, critical strikes (") + t.CritHit.Sprint("⚡ CRIT!") + t.Hint.Sprint("), lifesteal (") + t.Heal.Sprint("💚") + t.Hint.Sprint("), and double hits (") + t.DoubleHitBold.Sprint("⚔️ DOUBLE!") + t.Hint.Sprint("). Defeat grants XP, currencies, and elemental gems."),
 				t.Hint.Sprint("If defeated, Auto-Healer reports countdown ticks every 5s before reviving you."),
 			},
 		},
@@ -344,20 +345,35 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			bullets: []string{
 				t.Hint.Sprint("Costs scale across 5 tiers: Iron → Silver → Gold → Tickets."),
 				t.Hint.Sprint("Tickets can be redeemed [R] for lucky rolls: 1-5 upgrades per ticket (5th ticket: 3+ guaranteed!)."),
+				t.Hint.Sprint("Press [Tab] to flip between Permanent Upgrades and the Sorcery Spellbook."),
 			},
 		},
 		{
 			num:     "3. ",
-			title:   "New Zones",
-			summary: t.Text.Sprint("Level up to unlock higher-tier regions in ") + t.TextBold.Sprint("[Z]") + t.Text.Sprint("."),
+			title:   "Sorcery",
+			summary: t.Text.Sprint("Cast elemental magic from ") + t.TextBold.Sprint("[U]") + t.Text.Sprint(" (press ") + t.TextBold.Sprint("[Tab]") + t.Text.Sprint(" for Spellbook)."),
 			bullets: []string{
-				t.Hint.Sprint("From Prospering Grounds (Lvl 1) to Susurrous Cave (Lvl 30+)."),
-				t.Hint.Sprint("Deeper zones spawn fiercer monsters with exponentially richer rewards."),
-				t.Hint.Sprint("Zone Mastery: battling earns zone XP (up to Lvl 99) for up to +20% XP & drop buffs!"),
+				t.Hint.Sprint("Enemies drop elemental gems: Earth (") + t.GreenBold.Sprint("🪨") + t.Hint.Sprint("), Fire (") + t.RedBold.Sprint("🔥") + t.Hint.Sprint("), Water (") + t.LightBlueBold.Sprint("💧") + t.Hint.Sprint("), Wind (") + t.YellowBold.Sprint("🌪️") + t.Hint.Sprint("). Zones feature elemental affinities."),
+				t.Hint.Sprint("Unlock spells using gems and equip 1 spell at a time for automatic combat casting:"),
+				t.Hint.Sprint("  • Earth: Verdant Growth (healing over time), Toxic Spores (poison damage)."),
+				t.Hint.Sprint("  • Fire: Flame Burst (burst damage), Molten Core (hybrid damage & burn)."),
+				t.Hint.Sprint("  • Water: Cleansing Spring (large instant heal), Tidal Wave (surging damage)."),
+				t.Hint.Sprint("  • Wind: Zephyr Flurry (haste/speed buff), Tailwind Surge (crit chance & damage buff)."),
+				t.Hint.Sprint("Upgrade spells up to Lvl 99 with gems [U] to reduce cooldowns and amplify elemental effects."),
 			},
 		},
 		{
 			num:     "4. ",
+			title:   "New Zones",
+			summary: t.Text.Sprint("Level up to unlock higher-tier regions in ") + t.TextBold.Sprint("[Z]") + t.Text.Sprint("."),
+			bullets: []string{
+				t.Hint.Sprint("From Prospering Grounds (Lvl 1) to Susurrous Cave (Lvl 30+)."),
+				t.Hint.Sprint("Deeper zones spawn fiercer monsters and bosses with elemental affinities and richer gem rewards."),
+				t.Hint.Sprint("Zone Mastery: battling earns zone XP (up to Lvl 99) for up to +20% XP & drop buffs!"),
+			},
+		},
+		{
+			num:     "5. ",
 			title:   "Companions",
 			summary: t.Text.Sprint("Unlock up to 6 battle pets via Bestiary in ") + t.TextBold.Sprint("[P]") + t.Text.Sprint("."),
 			bullets: []string{
@@ -365,9 +381,9 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			},
 		},
 		{
-			num:     "5. ",
+			num:     "6. ",
 			title:   "Repeat",
-			summary: t.Text.Sprint("Strengthen stats, farm rare drops, and fill the Bestiary!"),
+			summary: t.Text.Sprint("Strengthen stats, master sorcery schools, farm rare drops, and fill the Bestiary!"),
 		},
 	}
 
@@ -404,8 +420,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		}
 
 		for _, bullet := range step.bullets {
-			bulletWidth := sectionContentWidth - 3
-			if 3+renderer.VisibleLen(bullet) <= sectionContentWidth {
+			bulletWidth := max(10, sectionContentWidth-5)
+			if 5+renderer.VisibleLen(bullet) <= sectionContentWidth {
 				stepLines = append(stepLines, "     "+bullet)
 			} else {
 				wrapped := wrapStyledLine(bullet, bulletWidth)
