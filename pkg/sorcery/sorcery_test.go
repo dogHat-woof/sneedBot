@@ -62,22 +62,22 @@ func TestEffectiveIntervalCooldownScaling(t *testing.T) {
 	cache := DefaultCache()
 	verdant, _ := cache.Get("earth_verdant_growth")
 
-	// Lvl 1 should be base interval: 16s
+	// Lvl 1 should be base interval: 60s
 	iv1 := verdant.EffectiveInterval(1)
-	if iv1 != 16*time.Second {
-		t.Errorf("Expected level 1 interval 16s, got %v", iv1)
+	if iv1 != 60*time.Second {
+		t.Errorf("Expected level 1 interval 60s, got %v", iv1)
 	}
 
-	// Lvl 50 should be between 16s and 6s
+	// Lvl 50 should be between 60s and 10s
 	iv50 := verdant.EffectiveInterval(50)
-	if iv50 >= 16*time.Second || iv50 <= 6*time.Second {
-		t.Errorf("Expected level 50 interval between 16s and 6s, got %v", iv50)
+	if iv50 >= 60*time.Second || iv50 <= 10*time.Second {
+		t.Errorf("Expected level 50 interval between 60s and 10s, got %v", iv50)
 	}
 
-	// Lvl 99 should reach minimum threshold: 6s
+	// Lvl 99 should reach minimum threshold: 10s
 	iv99 := verdant.EffectiveInterval(99)
-	if iv99 != 6*time.Second {
-		t.Errorf("Expected level 99 interval 6s, got %v", iv99)
+	if iv99 != 10*time.Second {
+		t.Errorf("Expected level 99 interval 10s, got %v", iv99)
 	}
 
 	// Verify cooldown strictly decreases monotonically with level

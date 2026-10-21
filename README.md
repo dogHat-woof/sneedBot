@@ -40,7 +40,7 @@ Enter the tabbed **Upgrades Menu** and press `[Tab]` to open the **Sorcery Spell
   - 💧 **Water**: Life-giving tidal surges and deep abyssal blessings providing immediate burst healing.
   - 🌪️ **Wind**: Ferocious tempest gales granting temporary surges to attack speed, critical chance, and critical damage multiplier.
 - **8 Canonical Sorceries**:
-  - 🌿 **Verdant Growth** (Earth): Summons creeping healing vines restoring health over time (16.0s base cooldown, heals 10 HP over 5 ticks at Level 1; scales down to 6.0s cooldown and 500 HP heal at Level 99).
+  - 🌿 **Verdant Growth** (Earth): Summons creeping healing vines restoring health over time (60.0s base cooldown, heals 10 HP over 5 ticks at Level 1; scales down to 10.0s cooldown and 500 HP heal at Level 99).
   - 🍃 **Toxic Spores** (Earth): Releases virulent noxious spores dealing 8 Earth damage and afflicting the foe with 12 Poison damage over 4 ticks (12.0s base cooldown; scales down to 5.0s cooldown).
   - 🔥 **Flame Dart** (Fire): Hurls a concentrated firebolt dealing 10 Strike damage + 12 Burn damage over 3 ticks (9.0s base cooldown; scales down to 4.0s cooldown).
   - ☄️ **Pyroclasm** (Fire): Calls down a blazing celestial meteor delivering 24 heavy strike damage + 35 Burn damage over 5 ticks (16.0s base cooldown; scales down to 7.0s cooldown).

@@ -3593,12 +3593,12 @@ func TestFormatSorceryMenuDescriptionWrapping(t *testing.T) {
 			t.Errorf("[Width %d] Expected 'Cooldown:' or 'CD:' in spell rows", w)
 		}
 
-		// 3. Verify Verdant Growth updated values: 10 HP heal and 16.0s cooldown
+		// 3. Verify Verdant Growth updated values: 10 HP heal and 60.0s cooldown
 		if !strings.Contains(frame, "Heal 10 HP") || !strings.Contains(frame, "5 ticks") {
 			t.Errorf("[Width %d] Expected rebalanced Verdant Growth heal", w)
 		}
-		if !strings.Contains(frame, "16.0s") {
-			t.Errorf("[Width %d] Expected Verdant Growth 16.0s cooldown", w)
+		if !strings.Contains(frame, "60.0s") {
+			t.Errorf("[Width %d] Expected Verdant Growth 60.0s cooldown", w)
 		}
 
 		// 4. Verify Toxic Spores damage is preserved
