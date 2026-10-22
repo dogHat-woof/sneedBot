@@ -308,6 +308,16 @@ func (r *TerminalRenderer) ShowCursor() {
 	_ = r.writer.Flush()
 }
 
+// HideCursor disables the terminal cursor immediately (thread-safe)
+func (r *TerminalRenderer) HideCursor() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.cursorHidden = true
+	_, _ = r.writer.WriteString("\033[?25l")
+	_ = r.writer.Flush()
+}
+
 // EnterTUIMode enters the alternate screen, hides the cursor, enables mouse reporting,
 // switches stdin to raw mode (if terminal), and provides a cleanup callback to safely restore
 // the primary terminal screen and input mode.
@@ -494,8 +504,8 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 		writeClearDown(r.writer, len(currentLines)+1)
 	}
 
-	// Position cursor at prompt line end
-	if lastLineIdx > 0 {
+	// Position cursor at prompt line end only when cursor is visible
+	if !r.cursorHidden && lastLineIdx > 0 {
 		lastLineStr := currentLines[lastLineIdx-1]
 		cursorCol := VisibleLen(lastLineStr) + 1
 		writeCursorPos(r.writer, lastLineIdx, cursorCol)

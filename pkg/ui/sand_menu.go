@@ -128,7 +128,7 @@ func (t *Theme) FormatSandMenu(
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [R] to Reset sand piles, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

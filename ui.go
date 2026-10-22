@@ -245,7 +245,13 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		slots := nf.Save.ScanSaveSlots()
 
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg)
+		isCreating := currentState == stateCreate
+		if isCreating {
+			nf.Renderer.ShowCursor()
+		} else {
+			nf.Renderer.HideCursor()
+		}
+		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg, isCreating)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -540,6 +546,9 @@ func (nf *Sneed) runGameSession() {
 	currentView := viewLogs
 	nf.clearInputBuffer()
 	nf.pendingQuit = false
+	if nf.Renderer != nil {
+		nf.Renderer.HideCursor()
+	}
 
 	for {
 		nf.clearInputBuffer()

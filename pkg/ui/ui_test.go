@@ -3080,8 +3080,8 @@ func TestFormatModularLogViewerMacOSTerminalDimensions119x48(t *testing.T) {
 			}
 		}
 
-		if !strings.Contains(out, ">>") {
-			t.Errorf("[%dx%d] FormatModularLogViewer missing input prompt >>", termW, termH)
+		if !strings.Contains(out, "Upgrades") || !strings.Contains(out, "Quit") {
+			t.Errorf("[%dx%d] FormatModularLogViewer missing universal footer navigation", termW, termH)
 		}
 	}
 }

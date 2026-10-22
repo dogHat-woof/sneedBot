@@ -1110,8 +1110,7 @@ func (t *Theme) FormatModularLogViewer(
 	sb.WriteLine(t.formatDelim(termWidth))
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(modularLogKeys, modularLogLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
-
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

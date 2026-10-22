@@ -213,7 +213,7 @@ func main() {
 
 	for {
 		nf.Renderer.ClearScreen()
-		nf.Renderer.ShowCursor()
+		nf.Renderer.HideCursor()
 
 		// Character Select
 		quitWholeGame := nf.renderCharacterSelectionMenu()

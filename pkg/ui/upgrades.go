@@ -415,7 +415,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter 1-9 to buy upgrade, [R] to roll ticket, [↑/↓] select, [→] buy, [Tab] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }
@@ -628,7 +628,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-8] or [↑/↓] to select spell, [Enter] Equip/Unlock, [U] Upgrade, [Tab] switch tabs, or [Esc] Back"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

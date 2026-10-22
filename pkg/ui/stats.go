@@ -259,7 +259,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return sb.String(), totalPages
 }
@@ -662,7 +662,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return sb.String(), totalPages
 }
@@ -821,7 +821,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return sb.String(), totalPages
 }
@@ -1040,7 +1040,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return sb.String(), totalPages
 }

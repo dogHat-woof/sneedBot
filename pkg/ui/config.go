@@ -130,7 +130,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-7] toggle, [8] reset, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }
@@ -231,7 +231,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-8] choose theme, [C] to cycle, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }
@@ -447,7 +447,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-9, 0] toggle, [Enter] toggle selected, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

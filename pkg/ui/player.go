@@ -12,7 +12,7 @@ import (
 )
 
 // FormatCharacterSelectionMenu returns a formatted string block of the character selection menu
-func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, version string, termWidth int, statusMsg string) string {
+func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, version string, termWidth int, statusMsg string, isCreating ...bool) string {
 	labels := []string{"Play", "Delete", "Theme", "Quit"}
 	keys := []string{"#", "D", "C", "qa"}
 
@@ -77,7 +77,12 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	} else {
 		sb.WriteByte('\n')
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+
+	if len(isCreating) > 0 && isCreating[0] {
+		sb.WriteString(t.inputFormatter("Name"))
+	} else {
+		sb.WriteByte('\n')
+	}
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

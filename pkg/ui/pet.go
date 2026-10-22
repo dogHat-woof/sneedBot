@@ -155,7 +155,7 @@ func (t *Theme) FormatPetMenu(
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select, [→] or [1-6] to equip/toggle, [0] unequip, [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }

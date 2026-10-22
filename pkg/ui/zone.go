@@ -170,7 +170,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteString(t.inputFormatter(">>"))
+	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
 }
