@@ -16,7 +16,7 @@ func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 
 	if sim == nil {
 		return []string{
-			t.formatTextCenter(t.Hint.Sprint("⏳ Event visualizer standby..."), innerWidth),
+			t.formatTextCenter(t.Hint.Sprint("💥 Clash visualizer standby..."), innerWidth),
 		}
 	}
 
@@ -33,20 +33,20 @@ func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 	var statLine string
 	if innerWidth >= 48 {
 		statLine = fmt.Sprintf("Events: %s  •  Hero: %s  •  Pet: %s  •  Enemy: %s",
-			t.YellowBold.Sprintf("⏳ %d", tot),
+			t.YellowBold.Sprintf("💥 %d", tot),
 			t.LightBlueBold.Sprintf("%d", pG),
 			t.OrangeBold.Sprintf("%d", petG),
 			t.RedBold.Sprintf("%d", eG),
 		)
 	} else if innerWidth >= 32 {
 		statLine = fmt.Sprintf("%s  H:%s  P:%s  E:%s",
-			t.YellowBold.Sprintf("⏳%d", tot),
+			t.YellowBold.Sprintf("💥%d", tot),
 			t.LightBlueBold.Sprintf("%d", pG),
 			t.OrangeBold.Sprintf("%d", petG),
 			t.RedBold.Sprintf("%d", eG),
 		)
 	} else {
-		statLine = t.YellowBold.Sprintf("⏳ Events: %d", tot)
+		statLine = t.YellowBold.Sprintf("💥 Events: %d", tot)
 	}
 
 	var res []string

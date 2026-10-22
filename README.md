@@ -205,7 +205,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
   - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
   - ⚔️ **Live Combat Stats**: Real-time attack damage, attack interval / attack speed, critical strike chance, critical damage multiplier, double hit chance, and current active temporary spell buffs with live countdowns.
   - 🔮 **Equipped Sorcery & Magic**: Currently equipped elemental spell, level (`Lvl X/99`), cooldown interval, spell combat effect summary, and progress towards the next closest spell unlock or level upgrade.
-  - ⏳ **Falling Sand Visualizer**: Compact real-time cellular automata particle stream dropping color-coded sand grains for Hero, Pet, and Enemy combat events.
+  - 💥 **Clash Visualizer**: Real-time competing waveform visualizer displaying color-coded event pulses and center clash ripples between Hero, Pet, and Enemy.
   - 📜 **Live Combat Logs**: Real-time combat actions, hits, crits, double hits, loot drops, and celebratory level-ups.
   - 🏆 **Closest Achievements**: Top closest achievements to their next milestone, featuring percentage progress gauges and target levels.
   - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet name and companion status).

@@ -902,7 +902,7 @@ func blockTitle(id string) string {
 	case player.BlockSorcery:
 		return "🔮 Elemental Sorcery"
 	case player.BlockSand:
-		return "⏳ Sand Visualizer"
+		return "💥 Clash Visualizer"
 	case player.BlockAchievements:
 		return "🏆 Closest Achievements"
 	case player.BlockSession:

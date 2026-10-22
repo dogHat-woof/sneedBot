@@ -3790,7 +3790,7 @@ func TestRenderSandBlock(t *testing.T) {
 	if !strings.Contains(joined, "Hero") || !strings.Contains(joined, "Enemy") {
 		t.Errorf("Expected emitter headers in block, got:\n%s", joined)
 	}
-	if !strings.Contains(joined, "⏳") {
+	if !strings.Contains(joined, "💥") {
 		t.Errorf("Expected stats footer in block, got:\n%s", joined)
 	}
 }
@@ -3877,8 +3877,8 @@ func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
 	sess := player.SessionStats{}
 
 	out := thm.FormatModularLogViewer("v1.0.0", 90, 45, logs, snap, nil, sess)
-	if !strings.Contains(out, "Sand Visualizer") {
-		t.Errorf("Expected Sand Visualizer block in modular log viewer: %s", out)
+	if !strings.Contains(out, "Clash Visualizer") {
+		t.Errorf("Expected Clash Visualizer block in modular log viewer: %s", out)
 	}
 }
 
