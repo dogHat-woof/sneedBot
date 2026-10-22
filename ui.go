@@ -275,7 +275,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			if strings.EqualFold(choice, "c") || choice == "\t" {
 				next := ui.NextTheme(nf.Theme.Name)
-				nf.Theme = ui.NewTheme(next)
+				nf.setTheme(next)
 				nf.Theme.InputBuffer = nf.inputBuffer
 				status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next)))
 				return false
@@ -329,7 +329,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 					}
 				}
 				if loadedPlayer.GetTheme() != "" {
-					nf.Theme = ui.NewTheme(loadedPlayer.GetTheme())
+					nf.setTheme(loadedPlayer.GetTheme())
 				}
 				if loadedPlayer.GetEmojiWidth() > 0 {
 					renderer.SetEmojiWidth(loadedPlayer.GetEmojiWidth())
@@ -723,7 +723,7 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			activeEnemySnap = &eSnap
 		}
 
-		frame := nf.Theme.FormatModularLogViewer(Version, termWidth, termHeight, displayLogs, snap, activeEnemySnap, snap.Session)
+		frame := nf.Theme.FormatModularLogViewer(Version, termWidth, termHeight, displayLogs, snap, activeEnemySnap, snap.Session, nf.Sand)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1560,7 +1560,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			// Cycle theme hotkey
 			if strings.EqualFold(choice, "c") {
 				next := ui.NextTheme(nf.Theme.Name)
-				nf.Theme = ui.NewTheme(next)
+				nf.setTheme(next)
 				nf.Theme.InputBuffer = nf.inputBuffer
 				if nf.Player != nil {
 					nf.Player.SetTheme(next)
@@ -1593,7 +1593,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			nf.Theme = ui.NewTheme(targetTheme)
+			nf.setTheme(targetTheme)
 			nf.Theme.InputBuffer = nf.inputBuffer
 			if nf.Player != nil {
 				nf.Player.SetTheme(targetTheme)
@@ -1697,10 +1697,23 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		// Direct 1-9 selection/toggle
+		// Direct 1-9 and 0 selection/toggle
 		switch choice {
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 			idx := int(choice[0] - '1')
+			if idx < len(cfg.Order) {
+				selectedBlockIdx = idx
+				bID := cfg.Order[idx]
+				updated := nf.Player.ToggleLogViewerBlock(bID)
+				state := "OFF"
+				if updated.Enabled[bID] {
+					state = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
+			}
+			return false
+		case "0":
+			idx := 9
 			if idx < len(cfg.Order) {
 				selectedBlockIdx = idx
 				bID := cfg.Order[idx]
@@ -1750,7 +1763,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
 			}
 			return false
-		case "t", " ":
+		case "t", " ", "\r", "\n", "enter":
 			if selectedBlockIdx < len(cfg.Order) {
 				bID := cfg.Order[selectedBlockIdx]
 				updated := nf.Player.ToggleLogViewerBlock(bID)
@@ -1762,7 +1775,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			}
 			return false
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-5] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-9, 0] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
 			return false
 		}
 	}, 500*time.Millisecond)

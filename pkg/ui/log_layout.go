@@ -14,6 +14,7 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sand"
 	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
@@ -930,9 +931,15 @@ func (t *Theme) FormatModularLogViewer(
 	pSnap player.Snapshot,
 	activeEnemy *enemy.Snapshot,
 	sess player.SessionStats,
+	optSim ...*sand.Simulation,
 ) string {
 	var sb LineBuilder
 	sb.Grow(4096)
+
+	sim := t.SandSim
+	if len(optSim) > 0 && optSim[0] != nil {
+		sim = optSim[0]
+	}
 
 	// Header
 	if termHeight == 0 || termHeight >= 30 {
@@ -1043,7 +1050,7 @@ func (t *Theme) FormatModularLogViewer(
 		case player.BlockSorcery:
 			return blockTitle(id), t.RenderSorceryBlock(innerW, pSnap)
 		case player.BlockSand:
-			return blockTitle(id), t.RenderSandBlock(innerW, t.SandSim)
+			return blockTitle(id), t.RenderSandBlock(innerW, sim)
 		case player.BlockAchievements:
 			return blockTitle(id), t.RenderAchievementsBlock(innerW, pSnap)
 		case player.BlockSession:

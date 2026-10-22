@@ -62,6 +62,13 @@ func (nf *Sneed) setInputBuffer(buf string) {
 	}
 }
 
+func (nf *Sneed) setTheme(themeName string) {
+	nf.Theme = ui.NewTheme(themeName)
+	if nf.Sand != nil {
+		nf.Theme.SandSim = nf.Sand
+	}
+}
+
 func (nf *Sneed) clearInputBuffer() {
 	nf.inputBuffer = ""
 	if nf.Theme != nil {
@@ -131,11 +138,10 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 	} else {
 		renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
 	}
-	// Init Theme
-	nf.Theme = ui.NewTheme(themeName)
 	// Init Sand Simulation
 	nf.Sand = sand.NewSimulation(72, 16)
-	nf.Theme.SandSim = nf.Sand
+	// Init Theme
+	nf.setTheme(themeName)
 	// Init Save Manager
 	nf.Save = save.NewManager(filepath.Join(basePath, "saves"))
 

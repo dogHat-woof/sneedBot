@@ -27,6 +27,7 @@ type Simulation struct {
 	enemyGrains  int64
 	colorCounts  map[GrainColor]int64
 	particleChar rune
+	wave         *WaveVisualizer
 }
 
 // NewSimulation initializes a falling-sand simulation grid with default dimensions.
@@ -48,7 +49,8 @@ func NewSimulation(width, height int) *Simulation {
 		height:       height,
 		grid:         grid,
 		colorCounts:  make(map[GrainColor]int64),
-		particleChar: '■',
+		particleChar: '█',
+		wave:         NewWaveVisualizer(),
 	}
 }
 
@@ -156,6 +158,9 @@ func (s *Simulation) ProcessEvent(evt game.LogEvent) {
 	for _, b := range batches {
 		s.Drop(b.Owner, b.Color, b.Count)
 	}
+	if s.wave != nil {
+		s.wave.AddEvent(batches, s.width)
+	}
 }
 
 // Tick advances the falling sand physics simulation by one step.
@@ -207,6 +212,26 @@ func (s *Simulation) Tick() {
 			}
 		}
 	}
+
+	if s.wave != nil {
+		s.wave.Tick(s.width)
+	}
+}
+
+// RenderWaveLines renders the competing combat waves into target height lines without resizing the sand arena.
+func (s *Simulation) RenderWaveLines(width, height int) []string {
+	if s.wave == nil {
+		return make([]string, height)
+	}
+	return s.wave.RenderWaveLines(width, height)
+}
+
+// IsClashing returns true if Hero and Enemy waves are currently colliding in the center.
+func (s *Simulation) IsClashing() bool {
+	if s.wave == nil {
+		return false
+	}
+	return s.wave.IsClashing()
 }
 
 // Resize adjusts the simulation grid dimensions while preserving existing settled sand piles.

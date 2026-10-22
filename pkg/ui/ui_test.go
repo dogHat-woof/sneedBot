@@ -3782,12 +3782,12 @@ func TestRenderSandBlock(t *testing.T) {
 	sim.Tick()
 
 	lines := thm.RenderSandBlock(40, sim)
-	if len(lines) != 7 { // 1 emitter header + 5 sand rows + 1 stat footer
-		t.Errorf("Expected 7 lines from RenderSandBlock, got %d", len(lines))
+	if len(lines) != 5 { // 1 wave header + 3 wave rows + 1 stat footer
+		t.Errorf("Expected 5 lines from RenderSandBlock, got %d", len(lines))
 	}
 
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "Hero") || !strings.Contains(joined, "Pet") || !strings.Contains(joined, "Enemy") {
+	if !strings.Contains(joined, "Hero") || !strings.Contains(joined, "Enemy") {
 		t.Errorf("Expected emitter headers in block, got:\n%s", joined)
 	}
 	if !strings.Contains(joined, "⏳") {

@@ -136,7 +136,7 @@ func (t *Theme) FormatSandMenu(
 // formatSandLegend builds the color key explaining each event's designated grain color.
 func (t *Theme) formatSandLegend(width int) []string {
 	badge := func(info sand.EventColorInfo) string {
-		dot := sand.AnsiEscape(info.Color) + "■" + "\033[0m"
+		dot := sand.AnsiEscape(info.Color) + "█" + "\033[0m"
 		return fmt.Sprintf("%s %s %s %s", dot, info.Icon, t.TextBold.Sprint(info.Name), t.Hint.Sprint("("+info.ColorHex+")"))
 	}
 

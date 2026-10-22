@@ -8,7 +8,7 @@ import (
 	"sneeder/pkg/sand"
 )
 
-// RenderSandBlock generates a live, compact falling-sand visualizer card for the modular Log Viewer.
+// RenderSandBlock generates a live, compact competing-waves event visualizer card for the modular Log Viewer.
 func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 	if innerWidth < 16 {
 		innerWidth = 16
@@ -16,23 +16,23 @@ func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 
 	if sim == nil {
 		return []string{
-			t.formatTextCenter(t.Hint.Sprint("⏳ Sand visualizer standby..."), innerWidth),
+			t.formatTextCenter(t.Hint.Sprint("⏳ Event visualizer standby..."), innerWidth),
 		}
 	}
 
-	const canvasHeight = 5 // 5 rows of falling sand
+	const canvasHeight = 3 // 3 rows of dynamic competing waves
 
-	// 1. Emitter Header Row
-	emitterLine := t.formatEmitterHeader(innerWidth, sim)
+	// 1. Emitter & Clash Header Row
+	headerLine := t.formatWaveHeader(innerWidth, sim)
 
-	// 2. Sand Canvas Lines
-	sandLines := sim.RenderLines(innerWidth, canvasHeight)
+	// 2. Competing Wave Canvas Lines
+	waveLines := sim.RenderWaveLines(innerWidth, canvasHeight)
 
-	// 3. Status / Grain Counter Footer Row
+	// 3. Status / Event Counter Footer Row
 	tot, pG, petG, eG := sim.Stats()
 	var statLine string
 	if innerWidth >= 48 {
-		statLine = fmt.Sprintf("Grains: %s  •  Hero: %s  •  Pet: %s  •  Enemy: %s",
+		statLine = fmt.Sprintf("Events: %s  •  Hero: %s  •  Pet: %s  •  Enemy: %s",
 			t.YellowBold.Sprintf("⏳ %d", tot),
 			t.LightBlueBold.Sprintf("%d", pG),
 			t.OrangeBold.Sprintf("%d", petG),
@@ -46,18 +46,52 @@ func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 			t.RedBold.Sprintf("%d", eG),
 		)
 	} else {
-		statLine = t.YellowBold.Sprintf("⏳ Grains: %d", tot)
+		statLine = t.YellowBold.Sprintf("⏳ Events: %d", tot)
 	}
 
 	var res []string
-	res = append(res, emitterLine)
-	res = append(res, sandLines...)
+	res = append(res, headerLine)
+	res = append(res, waveLines...)
 	res = append(res, t.formatTextCenter(statLine, innerWidth))
 
 	return res
 }
 
-// formatEmitterHeader builds the top indicator row showing where Player, Pet, and Enemy sand pours.
+// formatWaveHeader builds the top indicator row showing wave flow direction and the center clash zone.
+func (t *Theme) formatWaveHeader(width int, sim *sand.Simulation) string {
+	clashing := sim != nil && sim.IsClashing()
+
+	tagP := t.LightBlueBold.Sprint("Hero ──►")
+	var tagMid string
+	if clashing {
+		tagMid = t.YellowBold.Sprint("💥 CLASH 💥")
+	} else {
+		tagMid = t.Hint.Sprint("⚔️ Clash Zone")
+	}
+	tagE := t.RedBold.Sprint("◄── Enemy")
+
+	lenP := renderer.VisibleLen(tagP)
+	lenMid := renderer.VisibleLen(tagMid)
+	lenE := renderer.VisibleLen(tagE)
+
+	if width < lenP+lenMid+lenE+4 {
+		return t.formatTextCenter(tagP+" "+tagMid+" "+tagE, width)
+	}
+
+	leftGap := (width - lenP - lenMid - lenE) / 2
+	rightGap := width - lenP - lenMid - lenE - leftGap
+
+	var sb strings.Builder
+	sb.WriteString(tagP)
+	sb.WriteString(strings.Repeat(" ", max(1, leftGap)))
+	sb.WriteString(tagMid)
+	sb.WriteString(strings.Repeat(" ", max(1, rightGap)))
+	sb.WriteString(tagE)
+
+	return sb.String()
+}
+
+// formatEmitterHeader builds the top indicator row showing where Player, Pet, and Enemy sand pours in Sand Mode.
 func (t *Theme) formatEmitterHeader(width int, sim *sand.Simulation) string {
 	pX := sim.GetEmitterX(sand.OwnerPlayer)
 	petX := sim.GetEmitterX(sand.OwnerPet)

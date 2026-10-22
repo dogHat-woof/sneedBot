@@ -316,7 +316,15 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	for i, bID := range cfg.Order {
 		meta := blockMeta[bID]
 		enabled := cfg.Enabled[bID]
-		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
+		var keyStr string
+		if i < 9 {
+			keyStr = fmt.Sprintf("%d", i+1)
+		} else if i == 9 {
+			keyStr = "0"
+		} else {
+			keyStr = string(rune('a' + (i - 10)))
+		}
+		keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
 		posBadge := t.Hint.Sprintf("#%d", i+1)
 		statusBadge := formatToggleBadge(enabled, t)
 
@@ -364,6 +372,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLocation:     "🧭 Location & Mastery",
 		player.BlockCombatStats:  "⚔️ Live Combat Stats",
 		player.BlockSorcery:      "🔮 Equipped Sorcery",
+		player.BlockSand:         "⏳ Falling Sand Visualizer",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "🕒 Session Overview",
@@ -436,7 +445,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-9] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-9, 0] toggle, [Enter] toggle selected, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
 	}
 	sb.WriteString(t.inputFormatter(">>"))
 
