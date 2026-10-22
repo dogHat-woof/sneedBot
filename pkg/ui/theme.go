@@ -9,6 +9,7 @@ import (
 	"github.com/fatih/color"
 
 	"sneeder/pkg/enemy"
+	"sneeder/pkg/sand"
 )
 
 // RGB represents an immutable 3-component red, green, blue color tuple.
@@ -407,6 +408,7 @@ type Theme struct {
 	Colon        string
 	Tilde        string
 	InputBuffer  string
+	SandSim      *sand.Simulation
 
 	// Rarities
 	RarityCommon   *color.Color

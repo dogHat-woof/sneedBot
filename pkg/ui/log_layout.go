@@ -900,6 +900,8 @@ func blockTitle(id string) string {
 		return "⚔️ Combat Stats"
 	case player.BlockSorcery:
 		return "🔮 Elemental Sorcery"
+	case player.BlockSand:
+		return "⏳ Sand Visualizer"
 	case player.BlockAchievements:
 		return "🏆 Closest Achievements"
 	case player.BlockSession:
@@ -916,8 +918,8 @@ func blockTitle(id string) string {
 }
 
 var (
-	modularLogKeys   = []string{"U", "Z", "S", "P", "C", "H", "qa"}
-	modularLogLabels = []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Help", "Quit"}
+	modularLogKeys   = []string{"U", "Z", "S", "P", "C", "D", "H", "qa"}
+	modularLogLabels = []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Sand", "Help", "Quit"}
 )
 
 // FormatModularLogViewer renders the complete log viewer with stacked, modular, adaptive data blocks.
@@ -1040,6 +1042,8 @@ func (t *Theme) FormatModularLogViewer(
 			return blockTitle(id), t.RenderCombatStatsBlock(innerW, pSnap)
 		case player.BlockSorcery:
 			return blockTitle(id), t.RenderSorceryBlock(innerW, pSnap)
+		case player.BlockSand:
+			return blockTitle(id), t.RenderSandBlock(innerW, t.SandSim)
 		case player.BlockAchievements:
 			return blockTitle(id), t.RenderAchievementsBlock(innerW, pSnap)
 		case player.BlockSession:

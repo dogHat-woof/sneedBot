@@ -14,6 +14,7 @@ import (
 	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sand"
 	"sneeder/pkg/save"
 	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
@@ -3748,6 +3749,139 @@ func TestFormatModularLogViewerWithCombatStatsAndSorcery(t *testing.T) {
 		t.Errorf("Expected moved Combat Stats block to render at 35 height: %s", outMoved)
 	}
 }
+
+func TestRenderSandBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Nil sim returns standby line
+	nilLines := thm.RenderSandBlock(40, nil)
+	if len(nilLines) != 1 || !strings.Contains(nilLines[0], "standby") {
+		t.Errorf("Expected standby message for nil sand sim, got: %v", nilLines)
+	}
+
+	// Active sim
+	sim := sand.NewSimulation(40, 5)
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{DamageDealt: 25},
+		},
+	})
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 12},
+		},
+	})
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{IsPet: true, DamageDealt: 8},
+		},
+	})
+	sim.Tick()
+
+	lines := thm.RenderSandBlock(40, sim)
+	if len(lines) != 7 { // 1 emitter header + 5 sand rows + 1 stat footer
+		t.Errorf("Expected 7 lines from RenderSandBlock, got %d", len(lines))
+	}
+
+	joined := strings.Join(lines, "\n")
+	if !strings.Contains(joined, "Hero") || !strings.Contains(joined, "Pet") || !strings.Contains(joined, "Enemy") {
+		t.Errorf("Expected emitter headers in block, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "⏳") {
+		t.Errorf("Expected stats footer in block, got:\n%s", joined)
+	}
+}
+
+func TestFormatSandMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("SandHero")
+	pSnap := p.Snapshot()
+	eSnap := enemy.Snapshot{
+		ID:        "dune_beetle",
+		Name:      "Dune Beetle",
+		CurrentHP: 50,
+		MaxHP:     100,
+	}
+
+	sim := sand.NewSimulation(80, 12)
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{IsCrit: true, DamageDealt: 150},
+		},
+	})
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:        combat.EventSorcery,
+			SorceryData: &combat.SorceryContext{School: sorcery.Earth, Heal: 30},
+		},
+	})
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 20},
+		},
+	})
+	sim.Tick()
+
+	// 1. Full height (includes legend)
+	outFull := thm.FormatSandMenu("v1.0.0", 80, 32, "Reset confirmed", sim, pSnap, &eSnap)
+	if !strings.Contains(outFull, "Sand Mode") {
+		t.Errorf("Expected title in sand menu: %s", outFull)
+	}
+	if !strings.Contains(outFull, "SandHero") {
+		t.Errorf("Expected hero snapshot: %s", outFull)
+	}
+	if !strings.Contains(outFull, "Dune Beetle") {
+		t.Errorf("Expected enemy snapshot: %s", outFull)
+	}
+	if !strings.Contains(outFull, "Event Color Key") {
+		t.Errorf("Expected color legend at 32 height: %s", outFull)
+	}
+	if !strings.Contains(outFull, "Reset Sand [R]") {
+		t.Errorf("Expected reset sand hotkey hint: %s", outFull)
+	}
+
+	// 2. Compact height (legend omitted for space)
+	outCompact := thm.FormatSandMenu("v1.0.0", 60, 20, "", sim, pSnap, nil)
+	if !strings.Contains(outCompact, "Sand Mode") {
+		t.Errorf("Expected title in compact sand menu: %s", outCompact)
+	}
+	if strings.Contains(outCompact, "Event Color Key") {
+		t.Errorf("Expected legend omitted at 20 height: %s", outCompact)
+	}
+
+	// 3. Wide terminal
+	outWide := thm.FormatSandMenu("v1.0.0", 120, 35, "", sim, pSnap, &eSnap)
+	if !strings.Contains(outWide, "Hero") || !strings.Contains(outWide, "Enemy") {
+		t.Errorf("Expected emitters in wide sand menu: %s", outWide)
+	}
+}
+
+func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
+	thm := NewTheme("pastel")
+	sim := sand.NewSimulation(80, 6)
+	thm.SandSim = sim
+
+	p := player.NewPlayer("SandHero")
+	// Move BlockSand to top position
+	for i := 0; i < 10; i++ {
+		p.MoveLogViewerBlock(player.BlockSand, true)
+	}
+
+	snap := p.Snapshot()
+	logs := []string{"[Combat] Encounter started"}
+	sess := player.SessionStats{}
+
+	out := thm.FormatModularLogViewer("v1.0.0", 90, 45, logs, snap, nil, sess)
+	if !strings.Contains(out, "Sand Visualizer") {
+		t.Errorf("Expected Sand Visualizer block in modular log viewer: %s", out)
+	}
+}
+
 
 
 

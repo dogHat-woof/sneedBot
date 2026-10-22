@@ -19,6 +19,7 @@ import (
 	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sand"
 	"sneeder/pkg/save"
 	"sneeder/pkg/ui"
 )
@@ -36,6 +37,7 @@ type Sneed struct {
 	Theme    *ui.Theme
 	Manager  *game.Manager
 	Save     *save.Manager
+	Sand     *sand.Simulation
 
 	InputChan chan string
 
@@ -131,6 +133,9 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 	}
 	// Init Theme
 	nf.Theme = ui.NewTheme(themeName)
+	// Init Sand Simulation
+	nf.Sand = sand.NewSimulation(72, 16)
+	nf.Theme.SandSim = nf.Sand
 	// Init Save Manager
 	nf.Save = save.NewManager(filepath.Join(basePath, "saves"))
 

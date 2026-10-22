@@ -167,6 +167,18 @@ Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage an
   - 🐺 **Loyal Wolf** (100% Bestiary): The ultimate battle companion granting **+10 Attack Power, +5.0% Hit Chance, +5.0% Crit Chance, +15.0% Crit Damage, and +5.0% Double Hit Chance**.
 - **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
 
+### 🏖️ Sand Mode & Live Particle Simulation (`[D]`)
+Press `[D]` from the battle logs or covert top monitor to open **Sand Mode**, an old-school falling sand cellular automata simulation:
+- **Event-Driven Cellular Automata**: Every combat event maps to a designated ANSI-colored sand grain dropped from the owner's emitter column into falling sand piles.
+- **Three Separate Sand Piles**:
+  - 🗡️ **Hero Pile (Left)**: Player basic attacks (Cyan), elemental sorcery spells (Earth Forest, Fire Flame, Water Azure, Wind Gold), currency & gem drops (Bright Gold), and player level-ups (Neon Pink).
+  - 🐾 **Pet Pile (Mid-Left)**: Companion attacks (Amber) and companion critical strikes/levels.
+  - 👹 **Enemy Pile (Right)**: Monster attacks (Red), enemy critical strikes, and monster spellcasts.
+- **Dynamic Physics Simulation**: Sand grains fall under gravity, roll diagonally down slopes, settle naturally into sand dunes, and dynamically adjust to terminal width resizing.
+- **Color Legend & Magic Schools**: Dedicated full-screen view for larger terminals displaying a color key across all 12 combat event types and elemental magic schools.
+- **Instant Sand Pile Reset (`[R]`)**: Clear all active sand piles on the fly with a single keystroke while remaining in the view.
+- **Modular Visualizer Card**: Can also be toggled and positioned anywhere in the Live Combat Log Viewer (`[C]` Tab 3) as a compact 5-row live particle stream.
+
 ### ⚙️ Game Configuration & Customization (`[C]`)
 Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 3 tabs:
 - **Color Themes (Tab 1 / `[C]`)**:
@@ -193,6 +205,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
   - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
   - ⚔️ **Live Combat Stats**: Real-time attack damage, attack interval / attack speed, critical strike chance, critical damage multiplier, double hit chance, and current active temporary spell buffs with live countdowns.
   - 🔮 **Equipped Sorcery & Magic**: Currently equipped elemental spell, level (`Lvl X/99`), cooldown interval, spell combat effect summary, and progress towards the next closest spell unlock or level upgrade.
+  - ⏳ **Falling Sand Visualizer**: Compact real-time cellular automata particle stream dropping color-coded sand grains for Hero, Pet, and Enemy combat events.
   - 📜 **Live Combat Logs**: Real-time combat actions, hits, crits, double hits, loot drops, and celebratory level-ups.
   - 🏆 **Closest Achievements**: Top closest achievements to their next milestone, featuring percentage progress gauges and target levels.
   - ⏱️ **Session Overview**: Current play session metrics including duration, enemies defeated, player falls, session resource gains (Iron, Silver, Gold, Tickets), and session XP gained (+ pet name and companion status).

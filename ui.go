@@ -531,6 +531,7 @@ const (
 	viewHelp
 	viewCovertTop
 	viewPets
+	viewSand
 )
 
 // runGameSession manages the active game session with flat universal navigation,
@@ -607,6 +608,14 @@ func (nf *Sneed) runGameSession() {
 				return
 			}
 			currentView = next
+
+		case viewSand:
+			next, quit := nf.renderSandMenu()
+			if quit {
+				nf.stopGame()
+				return
+			}
+			currentView = next
 		}
 	}
 }
@@ -676,6 +685,9 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		for {
 			select {
 			case evt := <-nf.Manager.LogChan:
+				if nf.Sand != nil {
+					nf.Sand.ProcessEvent(evt)
+				}
 				if game.AllowsLog(evt, filters) {
 					msg := nf.Theme.FormatLogEvent(evt)
 					if msg != "" {
@@ -687,6 +699,10 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			}
 		}
 	Drained:
+
+		if nf.Sand != nil {
+			nf.Sand.Tick()
+		}
 
 		// Trim old logs so the slice never grows unbounded
 		if len(logs) > logBufferCap {
@@ -752,6 +768,10 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		}
 		if strings.EqualFold(choice, "t") {
 			nextView = viewCovertTop
+			return true
+		}
+		if strings.EqualFold(choice, "d") {
+			nextView = viewSand
 			return true
 		}
 
@@ -1384,6 +1404,10 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 			nextView = viewHelp
 			return true
 		}
+		if strings.EqualFold(choice, "d") {
+			nextView = viewSand
+			return true
+		}
 		if strings.EqualFold(choice, "c") {
 			nf.Player.ResetSessionStats()
 			return false
@@ -1965,5 +1989,107 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 
 	return nextView, quitGame
 }
+
+// =====================================================================
+// SAND MODE MENU
+// =====================================================================
+
+func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
+	var status statusBanner
+
+	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
+		// Non-blockingly drain pending combat logs to feed the sand simulation
+		for {
+			select {
+			case evt := <-nf.Manager.LogChan:
+				if nf.Sand != nil {
+					nf.Sand.ProcessEvent(evt)
+				}
+			default:
+				goto Drained
+			}
+		}
+	Drained:
+
+		if nf.Sand != nil {
+			nf.Sand.Tick()
+		}
+
+		pSnap := nf.Player.Snapshot()
+		var activeEnemySnap *enemy.Snapshot
+		if ae := nf.Manager.ActiveEnemy(); ae != nil {
+			eSnap := ae.Snapshot()
+			activeEnemySnap = &eSnap
+		}
+
+		statusMsg := status.Get()
+		frame := nf.Theme.FormatSandMenu(Version, termWidth, termHeight, statusMsg, nf.Sand, pSnap, activeEnemySnap)
+		nf.Renderer.RenderFrame(frame)
+
+		if rawInput == "" {
+			return false
+		}
+
+		choice, quit := nf.processInputString(rawInput)
+		if quit {
+			quitGame = true
+			return true
+		}
+		if choice == "q" {
+			return false
+		}
+
+		// R: Reset sand piles
+		if strings.EqualFold(choice, "r") {
+			if nf.Sand != nil {
+				nf.Sand.Reset()
+				status.Set(nf.Theme.Success.Sprint("✔ Sand piles reset!"))
+			}
+			return false
+		}
+
+		// Esc, L, B: Return to Logs
+		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
+			nextView = viewLogs
+			return true
+		}
+
+		// Flat universal navigation
+		if strings.EqualFold(choice, "u") {
+			nextView = viewUpgrades
+			return true
+		}
+		if strings.EqualFold(choice, "z") {
+			nextView = viewZones
+			return true
+		}
+		if strings.EqualFold(choice, "s") {
+			nextView = viewStats
+			return true
+		}
+		if strings.EqualFold(choice, "p") {
+			nextView = viewPets
+			return true
+		}
+		if strings.EqualFold(choice, "c") {
+			nextView = viewThemes
+			return true
+		}
+		if strings.EqualFold(choice, "h") || choice == "?" {
+			nextView = viewHelp
+			return true
+		}
+		if strings.EqualFold(choice, "t") {
+			nextView = viewCovertTop
+			return true
+		}
+
+		status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [R] Reset Sand, or [Esc] Back to Logs."))
+		return false
+	}, 100*time.Millisecond) // Tick at 100ms (10 FPS) for smooth falling sand animation
+
+	return nextView, quitGame
+}
+
 
 

@@ -291,6 +291,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
 		player.BlockCombatStats:  {"Live Combat Stats", "⚔️"},
 		player.BlockSorcery:      {"Equipped Sorcery & Magic", "🔮"},
+		player.BlockSand:         {"Falling Sand Visualizer", "⏳"},
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
 		player.BlockSession:      {"Current Session Overview", "🕒"},

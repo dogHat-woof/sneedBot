@@ -48,6 +48,7 @@ const (
 	BlockLocation     LogViewerBlock = "location"
 	BlockCombatStats  LogViewerBlock = "combat_stats"
 	BlockSorcery      LogViewerBlock = "sorcery"
+	BlockSand         LogViewerBlock = "sand"
 	BlockLogs         LogViewerBlock = "logs"
 	BlockAchievements LogViewerBlock = "achievements"
 	BlockSession      LogViewerBlock = "session"
@@ -66,6 +67,7 @@ var AllLogViewerBlocks = []string{
 	BlockUpgrades,
 	BlockCombatStats,
 	BlockSorcery,
+	BlockSand,
 }
 
 // LogViewerConfig controls the layout and ordering of modular blocks in the live combat Log Viewer.
@@ -88,6 +90,7 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockUpgrades,
 			BlockCombatStats,
 			BlockSorcery,
+			BlockSand,
 		},
 		Enabled: map[string]bool{
 			BlockBars:         true,
@@ -99,6 +102,7 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockUpgrades:     true,
 			BlockCombatStats:  true,
 			BlockSorcery:      true,
+			BlockSand:         true,
 		},
 		LayoutMode: "auto",
 	}
