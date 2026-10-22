@@ -29,7 +29,7 @@ const (
 	ColorDefeat  // Ghostly Purple: Slain monsters or fallen combatants
 )
 
-// ANSI prefix escapes for each sand particle color
+// ANSI prefix escapes for each sand particle color (foreground)
 var ansiColors = map[GrainColor]string{
 	ColorNone:         "",
 	ColorPlayerHit:    "\033[96m",       // Bright Cyan
@@ -48,11 +48,38 @@ var ansiColors = map[GrainColor]string{
 	ColorDefeat:       "\033[38;5;141m", // Spectral Purple
 }
 
+// ansiSolidColors provides combined foreground and background ANSI escapes
+// so solid particles fill the entire terminal character cell edge-to-edge,
+// completely eliminating font leading / line-spacing black bars between rows.
+var ansiSolidColors = map[GrainColor]string{
+	ColorNone:         "",
+	ColorPlayerHit:    "\033[96;106m",
+	ColorPetHit:       "\033[38;5;214;48;5;214m",
+	ColorEnemyHit:     "\033[91;101m",
+	ColorCrit:         "\033[93;103;1m",
+	ColorDoubleHit:    "\033[95;105;1m",
+	ColorHeal:         "\033[92;102;1m",
+	ColorMiss:         "\033[90;100m",
+	ColorSorceryEarth: "\033[38;5;34;48;5;34m",
+	ColorSorceryFire:  "\033[38;5;202;48;5;202m",
+	ColorSorceryWater: "\033[38;5;39;48;5;39m",
+	ColorSorceryWind:  "\033[38;5;226;48;5;226m",
+	ColorLoot:         "\033[38;5;220;48;5;220m",
+	ColorLevelUp:      "\033[38;5;213;48;5;213m",
+	ColorDefeat:       "\033[38;5;141;48;5;141m",
+}
+
 const ansiReset = "\033[0m"
 
 // AnsiEscape returns the ANSI escape string for the given grain color.
 func AnsiEscape(c GrainColor) string {
 	return ansiColors[c]
+}
+
+// AnsiSolidEscape returns combined foreground and background ANSI escape string
+// so that solid particles fill the entire cell with zero vertical or horizontal line gaps.
+func AnsiSolidEscape(c GrainColor) string {
+	return ansiSolidColors[c]
 }
 
 // EventColorInfo provides metadata for the sand mode legend.

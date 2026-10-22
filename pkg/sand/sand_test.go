@@ -183,7 +183,7 @@ func TestSimulationResetAndResize(t *testing.T) {
 
 	hasColoredParticle := false
 	for _, l := range lines {
-		if strings.Contains(l, ansiColors[ColorCrit]) {
+		if strings.Contains(l, AnsiSolidEscape(ColorCrit)) || strings.Contains(l, AnsiEscape(ColorCrit)) {
 			hasColoredParticle = true
 			break
 		}

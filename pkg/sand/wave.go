@@ -201,6 +201,7 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 
 		curColor := ColorNone
 		inColor := false
+		inSolid := false
 
 		for x := 0; x < width; x++ {
 			e := energies[x].val
@@ -229,20 +230,35 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 				if inColor {
 					sb.WriteString(ansiReset)
 					inColor = false
+					inSolid = false
 					curColor = ColorNone
 				}
 				sb.WriteByte(' ')
 			} else {
 				c := energies[x].color
-				if c != curColor {
-					if inColor {
-						sb.WriteString(ansiReset)
+				if ch == '█' {
+					if c != curColor || !inSolid {
+						if inColor {
+							sb.WriteString(ansiReset)
+						}
+						sb.WriteString(AnsiSolidEscape(c))
+						inColor = true
+						inSolid = true
+						curColor = c
 					}
-					sb.WriteString(ansiColors[c])
-					inColor = true
-					curColor = c
+					sb.WriteRune('█')
+				} else {
+					if c != curColor || inSolid {
+						if inColor {
+							sb.WriteString(ansiReset)
+						}
+						sb.WriteString(AnsiEscape(c))
+						inColor = true
+						inSolid = false
+						curColor = c
+					}
+					sb.WriteRune(ch)
 				}
-				sb.WriteRune(ch)
 			}
 		}
 

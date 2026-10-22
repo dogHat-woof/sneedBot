@@ -344,7 +344,7 @@ func (s *Simulation) RenderLines(targetWidth, targetHeight int) []string {
 					if inColor {
 						sb.WriteString(ansiReset)
 					}
-					sb.WriteString(ansiColors[g.Color])
+					sb.WriteString(AnsiSolidEscape(g.Color))
 					inColor = true
 					curColor = g.Color
 				}
