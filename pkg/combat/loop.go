@@ -254,6 +254,9 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// 1. Direct Damage
 				if sorc.Damage > 0 {
 					newEnemyHP := s.Enemy.ModifyHP(-sorc.Damage)
+					if s.Player != nil {
+						s.Player.RecordDamageDealt(sorc.Damage)
+					}
 					select {
 					case <-ctx.Done():
 						return
@@ -552,6 +555,9 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// Tick DoT on enemy
 				if enemyDoT != nil && enemyDoT.ticksLeft > 0 && s.Enemy.HP() > 0 {
 					newEnemyHP := s.Enemy.ModifyHP(-enemyDoT.dmg)
+					if s.Player != nil {
+						s.Player.RecordDamageDealt(enemyDoT.dmg)
+					}
 					select {
 					case <-ctx.Done():
 						return
@@ -836,6 +842,9 @@ func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot
 
 	if !hitCtx.IsMiss {
 		hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
+		if s.Player != nil {
+			s.Player.RecordDamageDealt(hitCtx.DamageDealt)
+		}
 		if hitCtx.Lifesteal > 0 {
 			s.Player.ModifyHP(hitCtx.Lifesteal)
 		}
@@ -881,6 +890,9 @@ func (s *Session) executePetAttack(ctx context.Context, pSnap player.Snapshot, e
 
 	if !hitCtx.IsMiss {
 		hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
+		if s.Player != nil {
+			s.Player.RecordDamageDealt(hitCtx.DamageDealt)
+		}
 	}
 
 	if !s.sendEvent(ctx, hitCtx) {

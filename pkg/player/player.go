@@ -449,6 +449,7 @@ type MetaStats struct {
 	TotalEnemiesDefeated   int64            `json:"total_enemies_defeated"`
 	TotalTimesFallen       int64            `json:"total_times_fallen"`
 	TotalUpgradesPurchased int64            `json:"total_upgrades_purchased"`
+	TotalDamageDealt       int64            `json:"total_damage_dealt"`
 	IronGained             int64            `json:"iron_gained"`
 	IronSpent              int64            `json:"iron_spent"`
 	SilverGained           int64            `json:"silver_gained"`
@@ -938,6 +939,10 @@ func (p *Player) Snapshot() Snapshot {
 	if achBonuses.CritChance > 0 {
 		stats.CritChance = min(1.0, stats.CritChance+achBonuses.CritChance)
 	}
+	if achBonuses.CritDamage > 0 {
+		stats.CritDamage += achBonuses.CritDamage
+		stats.CritDamage = math.Round(stats.CritDamage*10000) / 10000
+	}
 	if achBonuses.DoubleHit > 0 {
 		stats.DoubleHit = min(1.0, stats.DoubleHit+achBonuses.DoubleHit)
 	}
@@ -1313,6 +1318,17 @@ func (p *Player) RecordEnemyDefeat(enemyID string) {
 		p.meta.EnemyDefeats = make(map[string]int64)
 	}
 	p.meta.EnemyDefeats[enemyID]++
+}
+
+// RecordDamageDealt safely increments the player's lifetime total damage dealt
+func (p *Player) RecordDamageDealt(damage int64) {
+	if damage <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.meta.TotalDamageDealt += damage
 }
 
 // RecordPlayerDefeat safely increments the player's total deaths and enters revival state

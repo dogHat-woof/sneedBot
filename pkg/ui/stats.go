@@ -498,6 +498,7 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 	activeZoneRatMult := player.ZoneRatMultiplier(activeZoneProg.Level)
 
 	rows = append(rows,
+		PlayerStatRow{"Combat", "Total Damage Dealt", fmt.Sprintf("%d DMG", pSnap.Meta.TotalDamageDealt)},
 		PlayerStatRow{"Combat", "Total Enemies Defeated", fmt.Sprintf("%d foes", pSnap.Meta.TotalEnemiesDefeated)},
 		PlayerStatRow{"Combat", "Total Times Fallen (Deaths)", fmt.Sprintf("%d deaths", pSnap.Meta.TotalTimesFallen)},
 		PlayerStatRow{"Combat", "Encounter K/D Ratio", kd},
@@ -1035,6 +1036,9 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		critVal := fmt.Sprintf("%.2f%% (%.2fx dmg)", eff.CritChance*100.0, eff.CritDamage)
 		critBd := fmt.Sprintf("Base 0.0%% + Upgrades (+%.1f%%) + Pet (+%.2f%%) + Artisan (+%.2f%%)",
 			eff.UpgradeCritChance*100.0, eff.PetBuffCritChance*100.0, eff.AchCritChance*100.0)
+		if eff.AchCritDamage > 0 {
+			critBd += fmt.Sprintf(" | Dmg: +%.1f%% Devastator", eff.AchCritDamage*100.0)
+		}
 		renderAttributeRow("💥", "Critical Strike", critVal, critBd)
 
 		// Double Strike

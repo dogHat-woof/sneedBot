@@ -89,7 +89,7 @@ Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer t
 - **Player Progression Records (Tab 2 / `[R]`)**:
   - Organized into 5 clean, distinct subheaders:
     - **Character**: Hero Name, Current Level, Active Zone, Lifetime Time Played, and **Last Saved** date/timestamp.
-    - **Combat**: Total Enemies Defeated, Total Times Fallen (Deaths), and Encounter K/D Ratio.
+    - **Combat**: Total Damage Dealt, Total Enemies Defeated, Total Times Fallen (Deaths), and Encounter K/D Ratio.
     - **Progression**: Current Level XP, XP Required to Next Level, Active Zone Mastery, and Lifetime Total XP Gained.
     - **Records & Completion Rates**:
       - 🏆 **Total Game Completion %**: Calculated as the equal-weighted average (20% each) across all five core game systems:
@@ -101,10 +101,13 @@ Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer t
     - **Economy**: Lifetime resource tracking for Iron, Silver, Gold, Tickets (Total Gained vs. Total Spent) and Elemental Gem Pouch totals (Earth, Fire, Water, Wind).
 - **Lifetime Achievements (Tab 3 / `[A]`)**:
   - Unlockable progression milestone achievements scaling from **Levels 1 to 99** that confer permanent percentage-based stat increases:
-    - 🗡️ **Slayer's Might**: +1% Hit Damage per scaling monster kill threshold.
-    - 🛡️ **Titan's Endurance**: +3% Maximum Health per scaling fallen milestone.
-    - 💰 **Fortune's Favor**: +1% Currency Drop Rates per scaling resource threshold.
-    - ⚡ **Veteran's Focus**: +0.5% Critical Hit Chance per combat victory milestone.
+    - ⚔️ **Foe Slayer**: +1% Hit Damage per scaling monster kill threshold.
+    - ❤️ **Titan's Vigor**: +1% Maximum Health per scaling experience threshold.
+    - 🔨 **Master Artisan**: +0.2% Critical Hit Chance per upgrade milestone.
+    - 💥 **Grand Devastator**: +2.0% Critical Strike Damage per damage threshold (up to +200%).
+    - ⛏️ **Iron Prospector**, 🪙 **Silver Merchant**, 👑 **Midas Touch**: +0.5% Resource Drops per threshold.
+    - 🎟️ **High Roller**: +0.1% Double Hit Chance per ticket redemption milestone.
+    - 📖 **Bestiary Scholar**: +0.5% Experience Gain per unique foe discovered.
   - Milestone requirements scale progressively so early levels unlock rapidly while master levels require substantial dedication.
 - **Monster Bestiary (Tab 4 / `[B]`)**:
   - Displays unlocked zones and all enemies residing within them along with defeat counts, spawn weights, and monster combat stats (HP, Hit, Interval, Lifesteal).

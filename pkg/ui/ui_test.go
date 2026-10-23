@@ -602,6 +602,9 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 	if !strings.Contains(frameP0, "StatMaster") {
 		t.Errorf("Expected player name in PlayerStatsMenu")
 	}
+	if !strings.Contains(frameP0, "Total Damage Dealt") {
+		t.Errorf("Expected Total Damage Dealt in PlayerStatsMenu Page 0")
+	}
 	if !strings.Contains(frameP0, "Total Enemies Defeated") {
 		t.Errorf("Expected enemies defeated in PlayerStatsMenu Page 0")
 	}
@@ -1827,7 +1830,7 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	}
 
 	frame24Page1, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 24, 1, "", snap)
-	if !strings.Contains(frame24Page1, "Master Artisan") && !strings.Contains(frame24Page1, "Midas Touch") {
+	if !strings.Contains(frame24Page1, "Grand Devastator") && !strings.Contains(frame24Page1, "Iron Prospector") {
 		t.Errorf("Expected subsequent achievements on Page 1")
 	}
 
@@ -1836,7 +1839,7 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
-	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Bestiary Scholar"} {
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Bestiary Scholar"} {
 		if !strings.Contains(frame60, expected) {
 			t.Errorf("Tall achievements frame missing %q", expected)
 		}
@@ -3282,7 +3285,7 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	// 1. Initial State:
 	// - Bestiary: 0 / 42 (0.0%)
 	// - Pets: Trusty Mouse unlocked at 0% -> 1 / 6 (16.7%)
-	// - Achievements: 0 / 792 (0.0%)
+	// - Achievements: 0 / 891 (0.0%)
 	// - Upgrades: 0 / 891 (0.0%)
 	// - Total Game Completion: (0 + 16.666 + 0 + 0) / 4 = 4.2%
 	rows := BuildPlayerStats(snap, eCache, petCache)
@@ -3334,8 +3337,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	if !strings.Contains(rowMap["Sorcery Completion Rate"], "0 / 792 Spell Levels (0.0%)") {
 		t.Errorf("Expected Sorcery Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Sorcery Completion Rate"])
 	}
-	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 792 Total Ranks (0.0%)") {
-		t.Errorf("Expected Achievement Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
+	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 891 Total Ranks (0.0%)") {
+		t.Errorf("Expected Achievement Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
 	}
 	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 891 Upgrades (0.0%)") {
 		t.Errorf("Expected Upgrade Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])

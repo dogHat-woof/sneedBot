@@ -1188,13 +1188,13 @@ func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
 	p := NewPlayer("CompletionHero")
 	snap := p.Snapshot()
 
-	// 1. Initial Achievement Completion: 8 achievements at lvl 0 -> 0 / 792 (0.0%)
+	// 1. Initial Achievement Completion: 9 achievements at lvl 0 -> 0 / 891 (0.0%)
 	totalRanks, maxRanks, achPct := snap.AchievementCompletion()
 	if totalRanks != 0 {
 		t.Errorf("Expected 0 total ranks initially, got %d", totalRanks)
 	}
-	if maxRanks != 792 {
-		t.Errorf("Expected 792 max ranks (8 * 99), got %d", maxRanks)
+	if maxRanks != 891 {
+		t.Errorf("Expected 891 max ranks (9 * 99), got %d", maxRanks)
 	}
 	if achPct != 0.0 {
 		t.Errorf("Expected 0.0%% achievement completion, got %f", achPct)

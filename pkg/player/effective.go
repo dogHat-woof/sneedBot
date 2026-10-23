@@ -36,6 +36,7 @@ type EffectiveStats struct {
 	BaseCritDamage           float64       `json:"base_crit_damage"`
 	UpgradeCritDamage        float64       `json:"upgrade_crit_damage"`
 	PetBuffCritDamage        float64       `json:"pet_buff_crit_damage"`
+	AchCritDamage            float64       `json:"ach_crit_damage"`
 
 	DoubleHit                float64       `json:"double_hit"`
 	UpgradeDoubleHit         float64       `json:"upgrade_double_hit"`
@@ -124,6 +125,7 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.AttackAchievementPct = snap.AchievementBonuses.AttackPct
 	es.HPAchievementPct = snap.AchievementBonuses.HPPct
 	es.AchCritChance = snap.AchievementBonuses.CritChance
+	es.AchCritDamage = snap.AchievementBonuses.CritDamage
 	es.AchDoubleHit = snap.AchievementBonuses.DoubleHit
 	es.DropAchievementPct = snap.AchievementBonuses.DropBonusPct
 	es.IronAchievementPct = snap.AchievementBonuses.IronBonusPct

@@ -20,6 +20,8 @@ const (
 	AchievementTitan AchievementID = "titan"
 	// AchievementArtisan boosts Critical Strike Chance based on TotalUpgradesPurchased.
 	AchievementArtisan AchievementID = "artisan"
+	// AchievementDevastator boosts Critical Strike Damage based on TotalDamageDealt.
+	AchievementDevastator AchievementID = "devastator"
 	// AchievementIron boosts Iron Drops based on IronGained.
 	AchievementIron AchievementID = "iron"
 	// AchievementSilver boosts Silver Drops based on SilverGained.
@@ -123,6 +125,31 @@ var AllAchievements = []Achievement{
 		},
 		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
 			return float64(meta.TotalUpgradesPurchased)
+		},
+	},
+	{
+		ID:          AchievementDevastator,
+		Name:        "Grand Devastator",
+		Icon:        "💥",
+		Category:    "Combat",
+		Description: "Inflict massive lifetime damage upon enemies in combat to maximize your critical strike power.",
+		BuffDesc:    "+2.0% Critical Damage per level (up to +200%)",
+		MetricName:  "Total Damage Dealt",
+		Unit:        "DMG",
+		MaxLevel:    MaxAchievementLevel,
+		ReqFunc: func(l int) float64 {
+			return intSum(l, func(i int) int {
+				return 100 + 50*i + 5*i*i
+			})
+		},
+		BonusFunc: func(l int) float64 {
+			if l >= MaxAchievementLevel {
+				return 2.0
+			}
+			return (float64(l) / float64(MaxAchievementLevel)) * 2.0
+		},
+		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
+			return float64(meta.TotalDamageDealt)
 		},
 	},
 	{
@@ -282,6 +309,8 @@ func (as AchievementStatus) FormatBonus() string {
 		return fmt.Sprintf("+%.1f%% Max Health", as.CurrentBonus*100.0)
 	case AchievementArtisan:
 		return fmt.Sprintf("+%.2f%% Crit Chance", as.CurrentBonus*100.0)
+	case AchievementDevastator:
+		return fmt.Sprintf("+%.1f%% Crit Damage", as.CurrentBonus*100.0)
 	case AchievementIron:
 		return fmt.Sprintf("+%.1f%% Iron Drops", as.CurrentBonus*100.0)
 	case AchievementSilver:
@@ -302,6 +331,7 @@ type AchievementBonuses struct {
 	AttackPct      float64 // Multiplicative Attack bonus (e.g. 0.15 = +15% Hit)
 	HPPct          float64 // Multiplicative MaxHP bonus (e.g. 0.12 = +12% MaxHP)
 	CritChance     float64 // Additive Crit Chance bonus (e.g. 0.02 = +2.0% Crit)
+	CritDamage     float64 // Additive Crit Damage multiplier bonus (e.g. 0.50 = +50% Crit Damage, up to 2.00 = +200%)
 	DropBonusPct   float64 // Additive combined Drop multiplier bonus
 	IronBonusPct   float64 // Additive Iron drop bonus (e.g. 0.05 = +5.0% Iron)
 	SilverBonusPct float64 // Additive Silver drop bonus (e.g. 0.05 = +5.0% Silver)
@@ -365,6 +395,8 @@ func EvaluateAchievements(meta MetaStats, snap Snapshot) ([]AchievementStatus, A
 			bonuses.HPPct += curBonus
 		case AchievementArtisan:
 			bonuses.CritChance += curBonus
+		case AchievementDevastator:
+			bonuses.CritDamage += curBonus
 		case AchievementIron:
 			bonuses.IronBonusPct += curBonus
 			bonuses.DropBonusPct += curBonus

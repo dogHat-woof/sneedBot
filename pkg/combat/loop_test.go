@@ -94,6 +94,9 @@ func TestSessionVictory(t *testing.T) {
 	if snap.Gold != 2 {
 		t.Errorf("Expected player to receive 2 gold, got %d", snap.Gold)
 	}
+	if snap.Meta.TotalDamageDealt <= 0 {
+		t.Errorf("Expected player TotalDamageDealt > 0 after combat, got %d", snap.Meta.TotalDamageDealt)
+	}
 }
 
 func TestSessionDefeat(t *testing.T) {

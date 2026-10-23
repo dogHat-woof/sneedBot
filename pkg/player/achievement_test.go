@@ -9,8 +9,8 @@ import (
 )
 
 func TestAllAchievementsRegistered(t *testing.T) {
-	if len(player.AllAchievements) != 8 {
-		t.Fatalf("Expected 8 achievements, got %d", len(player.AllAchievements))
+	if len(player.AllAchievements) != 9 {
+		t.Fatalf("Expected 9 achievements, got %d", len(player.AllAchievements))
 	}
 
 	for _, ach := range player.AllAchievements {
@@ -137,6 +137,17 @@ func TestEvaluateAchievementsMilestones(t *testing.T) {
 	if bonuses5.XPBonusPct != 0.015 { // 3 unique species * 0.5% = 1.5%
 		t.Errorf("Expected 3 species = 1.5%% XP bonus, got %f", bonuses5.XPBonusPct)
 	}
+
+	// 6. Total Damage Dealt -> Grand Devastator (Crit Damage)
+	p.RecordDamageDealt(5000)
+	snap6 := p.Snapshot()
+	_, bonuses6 := player.EvaluateAchievements(snap6.Meta, snap6)
+	if bonuses6.CritDamage <= 0 {
+		t.Errorf("Expected Grand Devastator CritDamage > 0 after dealing 5000 damage")
+	}
+	if snap6.CritDamage <= 0.20 {
+		t.Errorf("Expected CritDamage to be boosted above base 0.20, got %f", snap6.CritDamage)
+	}
 }
 
 func TestAchievementProgressPctCumulative(t *testing.T) {
@@ -212,5 +223,48 @@ func TestCalculateEffectiveStatsBreakdown(t *testing.T) {
 	}
 	if eff.TotalXPMultiplier < 1.0 {
 		t.Errorf("Expected TotalXPMultiplier >= 1.0, got %f", eff.TotalXPMultiplier)
+	}
+}
+
+func TestGrandDevastatorAchievementScaling(t *testing.T) {
+	var devastator *player.Achievement
+	for _, ach := range player.AllAchievements {
+		if ach.ID == player.AchievementDevastator {
+			devastator = &ach
+			break
+		}
+	}
+	if devastator == nil {
+		t.Fatalf("AchievementDevastator not found in AllAchievements")
+	}
+
+	if devastator.MaxLevel != player.MaxAchievementLevel {
+		t.Errorf("Expected MaxLevel %d, got %d", player.MaxAchievementLevel, devastator.MaxLevel)
+	}
+
+	// Verify Level 0 bonus is 0%
+	if devastator.BonusFunc(0) != 0.0 {
+		t.Errorf("Expected Level 0 bonus to be 0.0, got %f", devastator.BonusFunc(0))
+	}
+
+	// Verify Level 99 bonus is exactly 2.0 (200% crit damage)
+	bonus99 := devastator.BonusFunc(player.MaxAchievementLevel)
+	if math.Abs(bonus99-2.0) > 1e-6 {
+		t.Errorf("Expected Level 99 bonus to be 2.0 (200%% crit damage), got %f", bonus99)
+	}
+
+	// Verify monotonic progression
+	prevReq := 0.0
+	for lvl := 1; lvl <= player.MaxAchievementLevel; lvl++ {
+		req := devastator.ReqFunc(lvl)
+		if req <= prevReq {
+			t.Errorf("Level %d req (%f) <= Level %d req (%f)", lvl, req, lvl-1, prevReq)
+		}
+		prevReq = req
+
+		bonus := devastator.BonusFunc(lvl)
+		if bonus > 2.0 {
+			t.Errorf("Level %d bonus %f exceeds max 200%% (2.0)", lvl, bonus)
+		}
 	}
 }
