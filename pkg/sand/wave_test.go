@@ -58,3 +58,29 @@ func TestWaveVisualizerLifecycle(t *testing.T) {
 		t.Errorf("Expected clash to trigger when hero and enemy waves cross mid-point")
 	}
 }
+
+func TestWaveVisualizerWideTerminalEnemyRightEdge(t *testing.T) {
+	// Simulation defaults to width 72, while Clash Visualizer on a wide terminal renders at e.g. 140 columns.
+	sim := NewSimulation(72, 16)
+
+	// Case 1: Event arrives before first render at 140 columns, then renders at 140 columns
+	sim.wave.AddEvent([]DropBatch{{Owner: OwnerEnemy, Color: ColorEnemyHit, Count: 1}}, sim.width)
+	_ = sim.RenderWaveLines(140, 3)
+
+	if len(sim.wave.packets) != 1 {
+		t.Fatalf("Expected 1 enemy packet, got %d", len(sim.wave.packets))
+	}
+	if sim.wave.packets[0].X < 138.0 {
+		t.Errorf("Expected enemy wave rescaled to right edge (~139), got X=%f", sim.wave.packets[0].X)
+	}
+
+	// Case 2: Subsequent enemy event spawns directly at right edge (139) of the 140-col visualizer
+	sim.Reset()
+	sim.wave.AddEvent([]DropBatch{{Owner: OwnerEnemy, Color: ColorEnemyHit, Count: 1}}, sim.width)
+	if len(sim.wave.packets) != 1 {
+		t.Fatalf("Expected 1 enemy packet after reset, got %d", len(sim.wave.packets))
+	}
+	if sim.wave.packets[0].X != 139.0 {
+		t.Errorf("Expected enemy wave to spawn at right edge 139.0, got X=%f", sim.wave.packets[0].X)
+	}
+}

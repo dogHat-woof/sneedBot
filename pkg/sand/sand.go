@@ -301,6 +301,9 @@ func (s *Simulation) Reset() {
 	s.petGrains = 0
 	s.enemyGrains = 0
 	clear(s.colorCounts)
+	if s.wave != nil {
+		s.wave.Reset()
+	}
 }
 
 // Stats returns the grain counters for total, player, pet, and enemy piles.

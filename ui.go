@@ -31,7 +31,7 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 	nf.InputChan = make(chan string, 10)
 
 	go func() {
-		buf := make([]byte, 16)
+		buf := make([]byte, 64)
 		for {
 			select {
 			case <-ctx.Done():
@@ -49,8 +49,23 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 						nf.stopGame()
 						os.Exit(0)
 					}
-					// Convert read bytes to string and push to InputChan
-					text := string(buf[:n])
+					// Filter any ANSI CPR emoji-width probe replies from the terminal
+					text, widthUpdated := renderer.ConsumeCPRResponses(string(buf[:n]))
+					if widthUpdated && nf.Renderer != nil {
+						nf.Renderer.ClearScreen()
+						if text == "" {
+							select {
+							case nf.InputChan <- "":
+							case <-ctx.Done():
+								return
+							}
+							continue
+						}
+					}
+					if text == "" {
+						continue
+					}
+					// Push user input to InputChan
 					select {
 					case nf.InputChan <- text:
 					case <-ctx.Done():

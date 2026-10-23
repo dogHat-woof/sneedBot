@@ -22,6 +22,7 @@ type WaveVisualizer struct {
 	packets     []WavePacket
 	clashTimer  int // frames remaining for center clash effect
 	tickCounter int
+	renderWidth int // most recent rendered canvas width for accurate right-edge spawning
 }
 
 // NewWaveVisualizer creates a new wave visualizer.
@@ -31,14 +32,29 @@ func NewWaveVisualizer() *WaveVisualizer {
 	}
 }
 
+// Reset clears active wave packets and clash state.
+func (w *WaveVisualizer) Reset() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.packets = w.packets[:0]
+	w.clashTimer = 0
+}
+
 // AddEvent injects wave pulses for classified event batches.
 func (w *WaveVisualizer) AddEvent(batches []DropBatch, width int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if width < 10 {
-		width = 40
+	if w.renderWidth >= 10 {
+		width = w.renderWidth
+	} else {
+		if width < 10 {
+			width = 40
+		}
+		w.renderWidth = width
 	}
+
+	baseSpeed := max(1.3, float64(width)/36.0)
 
 	for _, b := range batches {
 		switch b.Owner {
@@ -49,7 +65,7 @@ func (w *WaveVisualizer) AddEvent(batches []DropBatch, width int) {
 			}
 			w.packets = append(w.packets, WavePacket{
 				X:         0,
-				Velocity:  1.3,
+				Velocity:  baseSpeed,
 				Color:     b.Color,
 				Intensity: intensity,
 				Decay:     0.04,
@@ -58,7 +74,7 @@ func (w *WaveVisualizer) AddEvent(batches []DropBatch, width int) {
 		case OwnerPet:
 			w.packets = append(w.packets, WavePacket{
 				X:         float64(width) * 0.22,
-				Velocity:  1.1,
+				Velocity:  baseSpeed * 0.85,
 				Color:     b.Color,
 				Intensity: 0.9,
 				Decay:     0.045,
@@ -70,7 +86,7 @@ func (w *WaveVisualizer) AddEvent(batches []DropBatch, width int) {
 			}
 			w.packets = append(w.packets, WavePacket{
 				X:         float64(width - 1),
-				Velocity:  -1.3,
+				Velocity:  -baseSpeed,
 				Color:     b.Color,
 				Intensity: intensity,
 				Decay:     0.04,
@@ -90,7 +106,9 @@ func (w *WaveVisualizer) Tick(width int) {
 		w.clashTimer--
 	}
 
-	if width < 10 {
+	if w.renderWidth >= 10 {
+		width = w.renderWidth
+	} else if width < 10 {
 		width = 40
 	}
 
@@ -98,13 +116,14 @@ func (w *WaveVisualizer) Tick(width int) {
 	hasHeroNearMid := false
 	hasEnemyNearMid := false
 	mid := float64(width) / 2.0
+	clashRadius := max(4.0, float64(width)*0.08)
 
 	for i := range w.packets {
 		p := &w.packets[i]
 		p.X += p.Velocity
 		p.Intensity -= p.Decay
 
-		if math.Abs(p.X-mid) < 4.0 {
+		if math.Abs(p.X-mid) < clashRadius {
 			if p.Velocity > 0 {
 				hasHeroNearMid = true
 			} else {
@@ -144,6 +163,17 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	if w.renderWidth != width {
+		if w.renderWidth > 1 && len(w.packets) > 0 {
+			scale := float64(width-1) / float64(w.renderWidth-1)
+			for i := range w.packets {
+				w.packets[i].X *= scale
+				w.packets[i].Velocity *= scale
+			}
+		}
+		w.renderWidth = width
+	}
+
 	// 1. Calculate energy and dominant color at each column x
 	type cellEnergy struct {
 		val   float64
@@ -152,13 +182,15 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 	energies := make([]cellEnergy, width)
 
 	hasPackets := len(w.packets) > 0
+	spread := max(3.5, float64(width)/18.0)
+	cutoff := max(4.5, math.Sqrt(spread)*2.5)
 
 	for _, p := range w.packets {
 		for x := 0; x < width; x++ {
 			dx := float64(x) - p.X
-			if math.Abs(dx) < 4.5 {
+			if math.Abs(dx) < cutoff {
 				// Bell curve contribution
-				contrib := p.Intensity * math.Exp(-(dx*dx)/3.5)
+				contrib := p.Intensity * math.Exp(-(dx*dx)/spread)
 				if contrib > energies[x].val {
 					energies[x].color = p.Color
 				}

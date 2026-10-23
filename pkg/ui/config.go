@@ -273,6 +273,10 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	case 0:
 		if curEW == 1 {
 			emojiBadge = t.Success.Sprint("[ Auto: 1-Cell (IDE / Web) ]")
+		} else if renderer.VS16EmojiWidth() == 2 {
+			emojiBadge = t.Success.Sprint("[ Auto: 2-Cell (Windows / PS) ]")
+		} else if renderer.ExtAEmojiWidth() == 1 {
+			emojiBadge = t.Success.Sprint("[ Auto: 2-Cell (Tabby / SSH) ]")
 		} else {
 			emojiBadge = t.Success.Sprint("[ Auto: 2-Cell (macOS / ST) ]")
 		}

@@ -2,9 +2,21 @@ package renderer
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
+
+func resetEmojiProbe() {
+	emojiWidthMu.Lock()
+	hasProbedWidths = false
+	cprPartial = ""
+	cprWindowEnd = time.Time{}
+	emojiWidthMu.Unlock()
+	std, vs16, extA := DetectDefaultEmojiProfile()
+	SetEmojiProfile(std, vs16, extA)
+}
 
 func BenchmarkVisibleLen(b *testing.B) {
 	line := "[10:14:15] 🗡️ \x1b[1;34mHero\x1b[0m sneeded \x1b[31mBird\x1b[0m for \x1b[32m10 dmg\x1b[0m (Bird HP: 0/14)"
@@ -94,7 +106,68 @@ func TestVisibleLen(t *testing.T) {
 		})
 	}
 
+	// Mode 3: Tabby (2-cell standard emojis, 1-cell VS16 symbols, 1-cell Extended-A emojis like 🪙 and 🪨)
+	SetEmojiProfile(2, 1, 1)
+	testsTabby := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"Standard emoji", "📊", 2},
+		{"Compass emoji", "🧭", 2},
+		{"Coin Extended-A emoji", "🪙", 1},
+		{"Rock Extended-A emoji", "🪨", 1},
+		{"Crossed swords VS-16", "⚔️", 1},
+		{"Pickaxe VS-16", "⛏️", 1},
+		{"Ticket VS-16", "🎟️", 1},
+		{"Dagger VS-16", "🗡️", 1},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 8},
+		{"Session loot line", "Loot: ⛏️3  🪙1  👑0  🎟️0", 21},
+		{"Sorcery next line with rock", "Next: 🌿 Verdant Growth L1 (0/25 🪨)", 35},
+	}
+
+	for _, tt := range testsTabby {
+		t.Run("Tabby_"+tt.name, func(t *testing.T) {
+			got := VisibleLen(tt.input)
+			if got != tt.want {
+				t.Errorf("VisibleLen(%q) with Tabby profile (2,1,1) = %d, want %d", tt.input, got, tt.want)
+			}
+		})
+	}
+
+	// Mode 4: Windows PowerShell / Windows Terminal (2-cell standard, 2-cell VS-16, 2-cell Extended-A)
+	SetEmojiProfile(2, 2, 2)
+	testsPowerShell := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"Standard emoji", "📊", 2},
+		{"Compass emoji", "🧭", 2},
+		{"Coin Extended-A emoji", "🪙", 2},
+		{"Rock Extended-A emoji", "🪨", 2},
+		{"Crossed swords VS-16", "⚔️", 2},
+		{"Pickaxe VS-16", "⛏️", 2},
+		{"Ticket VS-16", "🎟️", 2},
+		{"Dagger VS-16", "🗡️", 2},
+		{"Heart VS-16", "❤️", 2},
+		{"Resource loot emojis", "⛏️ 🪙 👑 🎟️", 11},
+		{"Combat attack line", "[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)", 58},
+		{"Foe Slayer achievement", "⚔️ Foe Slayer", 13},
+		{"Titan Vigor achievement", "❤️ Titan's Vig", 14},
+	}
+
+	for _, tt := range testsPowerShell {
+		t.Run("PowerShell_"+tt.name, func(t *testing.T) {
+			got := VisibleLen(tt.input)
+			if got != tt.want {
+				t.Errorf("VisibleLen(%q) with PowerShell profile (2,2,2) = %d, want %d", tt.input, got, tt.want)
+			}
+		})
+	}
+
 	// Reset to detected default
+	resetEmojiProbe()
 	SetEmojiWidth(DetectDefaultEmojiWidth())
 }
 
@@ -176,6 +249,86 @@ func TestDetectDefaultEmojiWidth(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_APP_DATA_DIR", "/some/path")
 	if w := DetectDefaultEmojiWidth(); w != 1 {
 		t.Errorf("DetectDefaultEmojiWidth with ANTIGRAVITY_* env = %d, want 1", w)
+	}
+	t.Setenv("ANTIGRAVITY_APP_DATA_DIR", "")
+
+	// 9. Tabby TERM_PROGRAM
+	t.Setenv("TERM_PROGRAM", "Tabby")
+	std, vs16, extA := DetectDefaultEmojiProfile()
+	if std != 2 || vs16 != 1 || extA != 1 {
+		t.Errorf("DetectDefaultEmojiProfile for Tabby = (%d,%d,%d), want (2,1,1)", std, vs16, extA)
+	}
+	t.Setenv("TERM_PROGRAM", "")
+
+	// 10. Windows Terminal (WT_SESSION) / Windows OS
+	t.Setenv("WT_SESSION", "some-guid")
+	std, vs16, extA = DetectDefaultEmojiProfile()
+	if std != 2 || vs16 != 2 || extA != 2 {
+		t.Errorf("DetectDefaultEmojiProfile for WT_SESSION = (%d,%d,%d), want (2,2,2)", std, vs16, extA)
+	}
+	t.Setenv("WT_SESSION", "")
+
+	// Clear any host IDE env vars before testing pure Windows OS fallback
+	for _, env := range os.Environ() {
+		parts := strings.SplitN(env, "=", 2)
+		if len(parts) == 2 {
+			k, v := strings.ToUpper(parts[0]), strings.ToLower(parts[1])
+			if strings.HasPrefix(k, "ANTIGRAVITY_") || strings.HasPrefix(k, "AGY_") || strings.HasPrefix(k, "VSCODE_") ||
+				strings.Contains(v, "antigravity") {
+				t.Setenv(parts[0], "")
+			}
+		}
+	}
+	std, vs16, extA = detectEmojiProfileForOS("windows")
+	if std != 2 || vs16 != 2 || extA != 2 {
+		t.Errorf("detectEmojiProfileForOS(windows) = (%d,%d,%d), want (2,2,2)", std, vs16, extA)
+	}
+}
+
+func TestConsumeCPRResponses(t *testing.T) {
+	defer resetEmojiProbe()
+
+	// Start with standard POSIX profile (2, 1, 2)
+	SetEmojiProfile(2, 1, 2)
+	beginCPRProbeWindow()
+
+	// 1. Simulate Tabby over SSH to Void Linux replying:
+	// Row 1 (📊): col 3 -> width 2
+	// Row 2 (⚔️): col 2 -> width 1
+	// Row 3 (🪙): col 2 -> width 1
+	rem, updated := ConsumeCPRResponses("\x1b[1;3R\x1b[2;2R\x1b[3;2R")
+	if rem != "" {
+		t.Errorf("Expected empty remaining input after CPR consumption, got %q", rem)
+	}
+	if !updated {
+		t.Errorf("Expected updated=true when ExtA width changes from 2 to 1")
+	}
+	if EmojiWidth() != 2 || VS16EmojiWidth() != 1 || ExtAEmojiWidth() != 1 {
+		t.Errorf("Expected Tabby profile (2,1,1), got (%d,%d,%d)", EmojiWidth(), VS16EmojiWidth(), ExtAEmojiWidth())
+	}
+
+	// 2. Simulate split CPR response for Windows PowerShell (2, 2, 2) mixed with user key 'u'
+	beginCPRProbeWindow()
+	rem1, upd1 := ConsumeCPRResponses("\x1b[1;3R\x1b[2;")
+	if rem1 != "" || upd1 {
+		t.Errorf("Expected partial sequence buffered with no update yet, got rem=%q upd=%v", rem1, upd1)
+	}
+	rem2, upd2 := ConsumeCPRResponses("3R\x1b[3;3Ru")
+	if rem2 != "u" {
+		t.Errorf("Expected remaining user key 'u', got %q", rem2)
+	}
+	if !upd2 {
+		t.Errorf("Expected updated=true after completing PowerShell CPR replies")
+	}
+	if EmojiWidth() != 2 || VS16EmojiWidth() != 2 || ExtAEmojiWidth() != 2 {
+		t.Errorf("Expected PowerShell profile (2,2,2), got (%d,%d,%d)", EmojiWidth(), VS16EmojiWidth(), ExtAEmojiWidth())
+	}
+
+	// 3. Normal escape sequences (arrow keys, SGR mouse) must pass through untouched
+	mouseIn := "\x1b[<0;15;22M"
+	remMouse, updMouse := ConsumeCPRResponses(mouseIn)
+	if remMouse != mouseIn || updMouse {
+		t.Errorf("Expected mouse sequence preserved untouched, got %q (upd=%v)", remMouse, updMouse)
 	}
 }
 
