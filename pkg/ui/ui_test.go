@@ -632,6 +632,32 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 	if strings.Contains(frameTall, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
 	}
+
+	// 4. Height boundary verification: standard 24-height terminal fits without overflow
+	p0Lines := len(strings.Split(strings.TrimRight(frameP0, "\r\n"), "\n"))
+	if p0Lines > 24 {
+		t.Errorf("Page 0 of PlayerStatsMenu on 24-height terminal exceeded 24 lines (%d)", p0Lines)
+	}
+	p1Lines := len(strings.Split(strings.TrimRight(frameP1, "\r\n"), "\n"))
+	if p1Lines > 24 {
+		t.Errorf("Page 1 of PlayerStatsMenu on 24-height terminal exceeded 24 lines (%d)", p1Lines)
+	}
+
+	// 5. Short height terminal (20 lines): dynamic pagination creates >= 4 pages, each fitting <= 20 lines
+	frame20, totalPages20 := thm.FormatPlayerStatsMenu("v1.0.0", 80, 20, 0, "", snap, eCache)
+	if totalPages20 < 4 {
+		t.Errorf("Expected at least 4 pages on 20-height terminal, got %d", totalPages20)
+	}
+	lines20 := len(strings.Split(strings.TrimRight(frame20, "\r\n"), "\n"))
+	if lines20 > 20 {
+		t.Errorf("PlayerStatsMenu on 20-height terminal exceeded 20 lines (%d)", lines20)
+	}
+
+	// 6. Unconstrained height (0): fits on single page
+	_, totalPages0 := thm.FormatPlayerStatsMenu("v1.0.0", 80, 0, 0, "", snap, eCache)
+	if totalPages0 != 1 {
+		t.Errorf("Expected 1 page on 0-height terminal, got %d", totalPages0)
+	}
 }
 
 func TestFormatPlayerStatsMenuHorizontalAlignmentAndNarrowDropdown(t *testing.T) {
@@ -1965,6 +1991,16 @@ func TestFormatPlayerAttributesMenu(t *testing.T) {
 	frameP1, _ := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 24, 1, "", snap)
 	if !strings.Contains(frameP1, "WORLD & ECONOMY MULTIPLIERS") {
 		t.Errorf("Expected World Multipliers on Page 1")
+	}
+
+	// 3. Short height terminal (20 lines): Paginated into 4 pages
+	frame20, totalPages20 := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 20, 0, "", snap)
+	if totalPages20 != 4 {
+		t.Errorf("Expected 4 pages on 20-height terminal, got %d", totalPages20)
+	}
+	lines20 := len(strings.Split(strings.TrimRight(frame20, "\r\n"), "\n"))
+	if lines20 > 20 {
+		t.Errorf("PlayerAttributesMenu on 20-height terminal exceeded 20 lines (%d)", lines20)
 	}
 }
 

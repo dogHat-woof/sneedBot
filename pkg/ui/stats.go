@@ -140,16 +140,26 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		completionPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
 	}
 
-	// Overhead: Header (logo/banner/title/tabs/progress/delim ~14 lines), Box borders (2 lines), Footer (5 lines) = 21 lines
-	const overheadLines = 21
+	compactHeader := termHeight > 0 && termHeight < 32
+
+	// Overhead: Header (title/tabs/progress/delim), Box borders (2 lines), Footer (4-5 lines)
+	overheadLines := 21
+	if compactHeader {
+		overheadLines = 11
+		if termWidth < 76 {
+			overheadLines = 12
+		}
+	}
 	linesPerItem := 3
 	if termWidth < 70 {
 		linesPerItem = 4
 	}
 	avail := termHeight - overheadLines
 	itemsPerPage := 5
-	if avail >= linesPerItem*2 {
+	if termHeight > 32 && avail >= linesPerItem*2 {
 		itemsPerPage = max(4, avail/linesPerItem)
+	} else if termHeight > 0 && termHeight < 24 {
+		itemsPerPage = max(2, avail/linesPerItem)
 	}
 
 	totalPages := 1
@@ -166,15 +176,21 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.Grow(4096)
 
 	// 1. Header Banner & Title
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
 	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	// 3. Completion Progress Bar
 	progLabel := fmt.Sprintf("Bestiary Completion: %d / %d Foes Discovered (%.1f%%)  •  Page %d of %d",
@@ -259,7 +275,9 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	return sb.String(), totalPages
 }
@@ -542,9 +560,35 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		linesPerItem = 2
 	}
 
-	// Overhead: Header (~8 lines), Footer (~4 lines), Margin ~2
-	const overheadLines = 14
-	itemsPerPage := max(3, (termHeight-overheadLines)/linesPerItem)
+	compactHeader := termHeight > 0 && termHeight < 32
+	overheadLines := 21
+	if compactHeader {
+		overheadLines = 11
+		if termWidth < 76 {
+			overheadLines = 12
+		}
+	}
+
+	availCardLines := max(3, termHeight-overheadLines)
+
+	var itemsPerPage int
+	if termHeight <= 0 || termHeight >= 50 {
+		itemsPerPage = len(rows)
+	} else if termHeight >= 32 {
+		if termWidth < 74 {
+			itemsPerPage = max(6, (availCardLines-2)/2)
+		} else {
+			itemsPerPage = max(12, availCardLines-3)
+		}
+	} else if termHeight >= 24 {
+		if termWidth < 74 {
+			itemsPerPage = max(4, (availCardLines-2)/2)
+		} else {
+			itemsPerPage = 10
+		}
+	} else {
+		itemsPerPage = max(3, (availCardLines-2)/linesPerItem)
+	}
 
 	totalPages := 1
 	if len(rows) > 0 {
@@ -560,15 +604,21 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.Grow(4096)
 
 	// 1. Header Banner & Title
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
 	sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	// 3. Section Overview & Page Tracker
 	subHeader := fmt.Sprintf("Hero Lifetime Dossier  •  Page %d of %d (Stats %d-%d of %d)",
@@ -601,7 +651,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 		// Section subheader whenever category begins or changes
 		if i == startIndex || row.Category != lastCategory {
-			if i > startIndex {
+			if i > startIndex && !compactHeader {
 				recordLines = append(recordLines, "")
 			}
 			icon, catName := getCategoryHeader(row.Category)
@@ -662,7 +712,9 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	return sb.String(), totalPages
 }
@@ -693,13 +745,21 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		totalRanks += st.CurrentLevel
 	}
 
-	// Overhead: Header (logo/banner/title/tabs/progress/delim ~14 lines), Box borders (2 lines), Footer (5 lines) = 21 lines
-	const overheadLines = 21
+	compactHeader := termHeight > 0 && termHeight < 32
+
+	// Overhead: Header (title/tabs/progress/delim), Box borders (2 lines), Footer (4-5 lines)
+	overheadLines := 21
+	if compactHeader {
+		overheadLines = 11
+		if termWidth < 76 {
+			overheadLines = 12
+		}
+	}
 	linesPerItem := 4
 	if termWidth < 65 {
 		linesPerItem = 5
 	}
-	itemsPerPage := max(4, (termHeight-overheadLines)/linesPerItem)
+	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
 
 	totalPages := 1
 	if len(statuses) > 0 {
@@ -714,15 +774,21 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	sb.Grow(4096)
 
 	// 1. Header Banner & Title
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
 	sb.WriteLine(t.formatLifetimeStatsTabBar(3, termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	// 3. Section Overview & Overall Progress
 	milestonePct := float64(totalRanks) / float64(maxTotalRanks) * 100.0
@@ -821,7 +887,9 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	return sb.String(), totalPages
 }
@@ -830,8 +898,13 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
 	eff := player.CalculateEffectiveStats(pSnap)
 
-	totalPages := 1
-	if termHeight > 0 && termHeight < 56 {
+	var totalPages int
+	switch {
+	case termHeight <= 0 || termHeight >= 56:
+		totalPages = 1
+	case termHeight < 24:
+		totalPages = 4
+	default:
 		totalPages = 2
 	}
 	page = max(0, min(page, totalPages-1))
@@ -839,24 +912,44 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	var sb LineBuilder
 	sb.Grow(4096)
 
+	compactHeader := termHeight > 0 && termHeight < 32
+
 	// 1. Header Banner & Title
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader {
+		sb.WriteByte('\n')
+	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
 	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth))
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	// 3. Section Overview
 	pageTitle := "Comprehensive Combat & Progression Attributes"
-	if totalPages > 1 {
+	switch totalPages {
+	case 2:
 		if page == 0 {
 			pageTitle = "Combat Attributes (Offense & Defense)  •  Page 1 of 2"
 		} else {
 			pageTitle = "Companion & World Multipliers  •  Page 2 of 2"
+		}
+	case 4:
+		switch page {
+		case 0:
+			pageTitle = "Offensive Combat Attributes  •  Page 1 of 4"
+		case 1:
+			pageTitle = "Defense & Sustain Attributes  •  Page 2 of 4"
+		case 2:
+			pageTitle = "Active Companion Details  •  Page 3 of 4"
+		case 3:
+			pageTitle = "World & Economy Multipliers  •  Page 4 of 4"
 		}
 	}
 	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(pageTitle), termWidth))
@@ -874,7 +967,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		valStyled := t.TextBold.Sprint(value)
 		header := fmt.Sprintf("%s%s %-18s %s", leftPad, icon, t.Highlight.Sprint(label+":"), valStyled)
 		attrLines = append(attrLines, header)
-		if breakdown == "" {
+		if breakdown == "" || (termHeight > 0 && termHeight < 24) {
 			return
 		}
 
@@ -907,7 +1000,12 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		}
 	}
 
-	if totalPages == 1 || page == 0 {
+	showOffense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 0)
+	showDefense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 1)
+	showCompanion := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 2)
+	showWorld := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 3)
+
+	if showOffense {
 		// Section A: Offense
 		attrLines = append(attrLines, t.AltTextBold.Sprint("  ⚔️ OFFENSIVE COMBAT ATTRIBUTES"))
 
@@ -945,8 +1043,12 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
 		renderAttributeRow("⚡", "Double Strike", doubleVal, doubleBd)
 
-		attrLines = append(attrLines, "")
+		if showDefense {
+			attrLines = append(attrLines, "")
+		}
+	}
 
+	if showDefense {
 		// Section B: Defense & Sustain
 		attrLines = append(attrLines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
 
@@ -971,12 +1073,12 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		healerBd := "Scales with Auto-Healer level"
 		renderAttributeRow("🩹", "Auto-Healer", healerVal, healerBd)
 
-		if totalPages == 1 {
+		if showCompanion {
 			attrLines = append(attrLines, "")
 		}
 	}
 
-	if totalPages == 1 || page == 1 {
+	if showCompanion {
 		// Section C: Companion
 		attrLines = append(attrLines, t.AltTextBold.Sprint("  🐾 ACTIVE COMPANION DETAILS"))
 		if eff.PetName != "" {
@@ -989,8 +1091,12 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			renderAttributeRow("🐾", "Companion", "None Equipped", "Summon and equip pets in [P] Pets menu")
 		}
 
-		attrLines = append(attrLines, "")
+		if showWorld {
+			attrLines = append(attrLines, "")
+		}
+	}
 
+	if showWorld {
 		// Section D: Economy & World Multipliers
 		attrLines = append(attrLines, t.AltTextBold.Sprint("  🗺️ WORLD & ECONOMY MULTIPLIERS"))
 
@@ -1040,7 +1146,9 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
-	sb.WriteByte('\n')
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
 
 	return sb.String(), totalPages
 }
