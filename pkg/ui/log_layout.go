@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fatih/color"
@@ -17,7 +18,70 @@ import (
 	"sneeder/pkg/sand"
 	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
+	"sneeder/resources"
 )
+
+var (
+	seedEnemyCacheOnce sync.Once
+	seedEnemyCache     *enemy.Cache
+
+	// Static fallback zone enemy lists matching seeds/enemy.json to guarantee discovery
+	// stats are always accurate even without filesystem reads.
+	fallbackZoneEnemies = map[zone.ID][]string{
+		zone.ProsperingGrounds: {"piglet", "bird", "snake", "hedgehog", "fox", "treasure_rat_prospering_grounds", "boss_meadow_colossus"},
+		zone.Grasslands:        {"goblin_scout", "meadow_slime", "dire_wolf", "treasure_rat_grasslands", "boss_grasslands_zephyr_chieftain"},
+		zone.Forest:            {"goblin_scout", "dire_wolf", "forest_bandit", "sprout_treant", "treasure_rat_forest", "boss_forest_ancient"},
+		zone.Dungeon:           {"sprout_treant", "cave_bat", "stone_golem", "skeleton_warrior", "treasure_rat_dungeon", "boss_dungeon_crypt_lord"},
+		zone.Arena:             {"stone_golem", "arena_gladiator", "arena_champion", "treasure_rat_arena", "boss_arena_ignis"},
+		zone.CosmosCanyon:      {"undead_villager", "mean_ghost", "specter", "basilisk", "risen_golem", "treasure_rat_cosmos_canyon", "boss_canyon_stellar_drake"},
+		zone.PolarDesert:       {"dune_dingo", "snow_fox", "ice_wolf", "retired_saluki", "forsaken_bandit", "treasure_rat_polar_desert", "boss_polar_sovereign"},
+		zone.CoralJungle:       {"sea_horse", "sea_pig", "sea_cow", "sea_lion", "october", "treasure_rat_coral_jungle", "boss_coral_abyssal_kraken"},
+		zone.SusurrousCave:     {"wizard", "sage_enjoyer", "stolas_disciple", "treasure_rat_susurrous_cave", "boss_susurrous_archmage"},
+	}
+)
+
+func getSeedEnemyCache() *enemy.Cache {
+	seedEnemyCacheOnce.Do(func() {
+		if ec, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json"); err == nil {
+			seedEnemyCache = ec
+		}
+	})
+	return seedEnemyCache
+}
+
+// GetZoneEnemyDiscovery returns the count of discovered enemies, total enemy species,
+// and percentage discovered for a specific zone.
+func GetZoneEnemyDiscovery(zID zone.ID, enemyDefeats map[string]int64, optCache ...*enemy.Cache) (discovered int, total int, pct float64) {
+	var ec *enemy.Cache
+	if len(optCache) > 0 && optCache[0] != nil {
+		ec = optCache[0]
+	}
+	if ec == nil {
+		ec = getSeedEnemyCache()
+	}
+
+	if ec != nil {
+		zoneEnemies := ec.GetByZone(zID)
+		total = len(zoneEnemies)
+		for _, e := range zoneEnemies {
+			if enemyDefeats != nil && enemyDefeats[e.ID] > 0 {
+				discovered++
+			}
+		}
+	} else if list, ok := fallbackZoneEnemies[zID]; ok {
+		total = len(list)
+		for _, id := range list {
+			if enemyDefeats != nil && enemyDefeats[id] > 0 {
+				discovered++
+			}
+		}
+	}
+
+	if total > 0 {
+		pct = (float64(discovered) / float64(total)) * 100.0
+	}
+	return discovered, total, pct
+}
 
 // renderProgressBar renders a styled visual gauge like [████████░░░░] of target length.
 func (t *Theme) renderProgressBar(pct float64, barWidth int, filledColor *color.Color, emptyColor *color.Color) string {
@@ -188,11 +252,27 @@ func (t *Theme) RenderLocationBlock(innerWidth int, pSnap player.Snapshot) []str
 	if zName == "" {
 		zName = pSnap.CurrentZone.String()
 	}
-	var line1 string
-	if innerWidth < 38 {
-		line1 = fmt.Sprintf("Zone: %s (Lvl %d)", t.TextBold.Sprint(zName), zInfo.MinLevel)
+
+	discovered, total, pct := GetZoneEnemyDiscovery(pSnap.CurrentZone, pSnap.Meta.EnemyDefeats, t.EnemyCache)
+
+	var discTag string
+	if discovered == total && total > 0 {
+		discTag = t.GoldBold.Sprintf("%d/%d 100%%", discovered, total)
+	} else if discovered > 0 {
+		discTag = t.Success.Sprintf("%d/%d %.0f%%", discovered, total, pct)
 	} else {
-		line1 = fmt.Sprintf("Zone: %s (Req. Lvl %d)", t.TextBold.Sprint(zName), zInfo.MinLevel)
+		discTag = t.Hint.Sprintf("%d/%d 0%%", discovered, total)
+	}
+
+	var line1 string
+	if innerWidth < 34 {
+		if discovered == total && total > 0 {
+			line1 = fmt.Sprintf("Zone: %s (%s)", t.TextBold.Sprint(zName), t.GoldBold.Sprintf("%d/%d", discovered, total))
+		} else {
+			line1 = fmt.Sprintf("Zone: %s (%d/%d)", t.TextBold.Sprint(zName), discovered, total)
+		}
+	} else {
+		line1 = fmt.Sprintf("Zone: %s (%s)", t.TextBold.Sprint(zName), discTag)
 	}
 
 	zm := pSnap.GetZoneProgress(pSnap.CurrentZone)

@@ -409,6 +409,7 @@ type Theme struct {
 	Tilde        string
 	InputBuffer  string
 	SandSim      *sand.Simulation
+	EnemyCache   *enemy.Cache
 
 	// Rarities
 	RarityCommon   *color.Color

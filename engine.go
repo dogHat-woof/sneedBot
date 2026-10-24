@@ -67,6 +67,9 @@ func (nf *Sneed) setTheme(themeName string) {
 	if nf.Sand != nil {
 		nf.Theme.SandSim = nf.Sand
 	}
+	if nf.Cache != nil && nf.Cache.Enemies != nil {
+		nf.Theme.EnemyCache = nf.Cache.Enemies
+	}
 }
 
 func (nf *Sneed) clearInputBuffer() {

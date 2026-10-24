@@ -2597,6 +2597,7 @@ func TestRenderLocationBlock(t *testing.T) {
 	p := player.NewPlayer("Hero")
 	snap := p.Snapshot()
 
+	// Initial state (0 defeats): Prospering Grounds has 7 enemies -> 0/7 0%
 	lines := thm.RenderLocationBlock(40, snap)
 	if len(lines) != 3 {
 		t.Fatalf("RenderLocationBlock returned %d lines, want 3", len(lines))
@@ -2604,11 +2605,44 @@ func TestRenderLocationBlock(t *testing.T) {
 	if !strings.Contains(lines[0], "Zone:") {
 		t.Errorf("Line 0 missing Zone: %s", lines[0])
 	}
+	if strings.Contains(lines[0], "Req. Lvl") || strings.Contains(lines[0], "Lvl 1)") {
+		t.Errorf("Line 0 should not contain required level indicator: %s", lines[0])
+	}
+	if !strings.Contains(lines[0], "0/7 0%") {
+		t.Errorf("Line 0 expected discovered enemies indicator '0/7 0%%', got: %s", lines[0])
+	}
 	if !strings.Contains(lines[1], "Mastery:") {
 		t.Errorf("Line 1 missing Mastery: %s", lines[1])
 	}
 	if !strings.Contains(lines[2], "Prog:") {
 		t.Errorf("Line 2 missing Prog gauge: %s", lines[2])
+	}
+
+	// Partial discoveries: defeat 4 enemies in Prospering Grounds -> 4/7 57%
+	p.RecordEnemyDefeat("piglet")
+	p.RecordEnemyDefeat("bird")
+	p.RecordEnemyDefeat("snake")
+	p.RecordEnemyDefeat("fox")
+	snapPartial := p.Snapshot()
+	linesPartial := thm.RenderLocationBlock(40, snapPartial)
+	if !strings.Contains(linesPartial[0], "4/7 57%") {
+		t.Errorf("Line 0 expected '4/7 57%%', got: %s", linesPartial[0])
+	}
+
+	// Test narrow width (< 34)
+	linesNarrow := thm.RenderLocationBlock(30, snapPartial)
+	if !strings.Contains(linesNarrow[0], "4/7") {
+		t.Errorf("Narrow line 0 expected '4/7', got: %s", linesNarrow[0])
+	}
+
+	// Full discovery: all 7 enemies defeated -> 7/7 100%
+	p.RecordEnemyDefeat("hedgehog")
+	p.RecordEnemyDefeat("treasure_rat_prospering_grounds")
+	p.RecordEnemyDefeat("boss_meadow_colossus")
+	snapFull := p.Snapshot()
+	linesFull := thm.RenderLocationBlock(40, snapFull)
+	if !strings.Contains(linesFull[0], "7/7 100%") {
+		t.Errorf("Full line 0 expected '7/7 100%%', got: %s", linesFull[0])
 	}
 }
 
