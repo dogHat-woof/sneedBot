@@ -558,22 +558,28 @@ type Snapshot struct {
 	EquippedSorcery    string
 	Spells             map[string]sorcery.Progress
 	Sorcery            *sorcery.Snapshot
-	Achievements       []AchievementStatus
-	AchievementBonuses AchievementBonuses
-	ActiveSpellBuff    *ActiveSpellBuff
-	SorceryCache       *sorcery.Cache
+	Achievements           []AchievementStatus
+	AchievementBonuses     AchievementBonuses
+	ActiveSpellBuff        *ActiveSpellBuff
+	SpellCooldownRemaining time.Duration
+	SorceryCache           *sorcery.Cache
 }
 
 // ActiveSpellBuff captures an ephemeral temporary elemental buff during combat.
 type ActiveSpellBuff struct {
-	SpellID      string        `json:"spell_id"`
-	SpellName    string        `json:"spell_name"`
-	Icon         string        `json:"icon"`
-	Description  string        `json:"description"`
-	BonusCrit    float64       `json:"bonus_crit"`
-	BonusCritDmg float64       `json:"bonus_crit_dmg"`
-	BonusSpeed   float64       `json:"bonus_speed"`
-	ExpiresAt    time.Time     `json:"expires_at"`
+	SpellID        string        `json:"spell_id"`
+	SpellName      string        `json:"spell_name"`
+	Icon           string        `json:"icon"`
+	Description    string        `json:"description"`
+	BonusCrit      float64       `json:"bonus_crit"`
+	BonusCritDmg   float64       `json:"bonus_crit_dmg"`
+	BonusSpeed     float64       `json:"bonus_speed"`
+	IsHoT          bool          `json:"is_hot,omitempty"`
+	HealPerTick    int64         `json:"heal_per_tick,omitempty"`
+	TicksRemaining int           `json:"ticks_remaining,omitempty"`
+	NextTickAt     time.Time     `json:"next_tick_at,omitempty"`
+	CooldownAfter  time.Duration `json:"cooldown_after,omitempty"`
+	ExpiresAt      time.Time     `json:"expires_at"`
 }
 
 // TicketsUntilBonus returns how many ticket redemptions remain until the next guaranteed 3+ bonus roll.
@@ -597,11 +603,13 @@ type Player struct {
 	equippedPet     string
 	pets            map[string]pet.Progress
 	petCache        *pet.Cache
-	equippedSorcery string
-	spells          map[string]sorcery.Progress
-	sorceryCache    *sorcery.Cache
-	activeSpellBuff ActiveSpellBuff
-	reviveEnd       time.Time
+	equippedSorcery      string
+	spells               map[string]sorcery.Progress
+	sorceryCache         *sorcery.Cache
+	activeSpellBuff      ActiveSpellBuff
+	spellCooldownSpellID string
+	spellCooldownUntil   time.Time
+	reviveEnd            time.Time
 }
 
 // NewPlayer constructs a brand-new player with starting default attributes and empty resources.
@@ -967,31 +975,55 @@ func (p *Player) Snapshot() Snapshot {
 		baseCopy.LogViewer = &def
 	}
 
+	now := time.Now()
 	var activeBuff *ActiveSpellBuff
-	if p.activeSpellBuff.SpellID != "" && time.Now().Before(p.activeSpellBuff.ExpiresAt) {
-		cpy := p.activeSpellBuff
-		activeBuff = &cpy
+	if p.activeSpellBuff.SpellID != "" {
+		if p.activeSpellBuff.IsHoT {
+			if p.activeSpellBuff.TicksRemaining > 0 && now.Before(p.activeSpellBuff.ExpiresAt.Add(2*time.Second)) {
+				cpy := p.activeSpellBuff
+				activeBuff = &cpy
+			}
+		} else if now.Before(p.activeSpellBuff.ExpiresAt) {
+			cpy := p.activeSpellBuff
+			activeBuff = &cpy
+		}
+	}
+
+	var spellCooldownRem time.Duration
+	if sorcerySnap != nil {
+		if activeBuff != nil && activeBuff.SpellID == sorcerySnap.ID {
+			// Cooldown does not start until the active buff is over
+			spellCooldownRem = sorcerySnap.Interval
+		} else if p.spellCooldownSpellID == sorcerySnap.ID && !p.spellCooldownUntil.IsZero() {
+			rem := p.spellCooldownUntil.Sub(now)
+			if rem > 0 {
+				spellCooldownRem = min(rem, sorcerySnap.Interval)
+			}
+		} else {
+			spellCooldownRem = sorcerySnap.Interval
+		}
 	}
 
 	return Snapshot{
-		BaseStats:          baseCopy,
-		CombatStats:        stats,
-		Resources:          p.resources,
-		Upgrades:           p.upgrades,
-		Metadata:           p.metadata,
-		Meta:               metaCopy,
-		Session:            p.session,
-		ZoneProgress:       zpCopy,
-		EquippedPet:        p.equippedPet,
-		Pets:               petsCopy,
-		Pet:                petSnap,
-		EquippedSorcery:    p.equippedSorcery,
-		Spells:             spellsCopy,
-		Sorcery:            sorcerySnap,
-		Achievements:       achStatuses,
-		AchievementBonuses: achBonuses,
-		ActiveSpellBuff:    activeBuff,
-		SorceryCache:       p.sorceryCache,
+		BaseStats:              baseCopy,
+		CombatStats:            stats,
+		Resources:              p.resources,
+		Upgrades:               p.upgrades,
+		Metadata:               p.metadata,
+		Meta:                   metaCopy,
+		Session:                p.session,
+		ZoneProgress:           zpCopy,
+		EquippedPet:            p.equippedPet,
+		Pets:                   petsCopy,
+		Pet:                    petSnap,
+		EquippedSorcery:        p.equippedSorcery,
+		Spells:                 spellsCopy,
+		Sorcery:                sorcerySnap,
+		Achievements:           achStatuses,
+		AchievementBonuses:     achBonuses,
+		ActiveSpellBuff:        activeBuff,
+		SpellCooldownRemaining: spellCooldownRem,
+		SorceryCache:           p.sorceryCache,
 	}
 }
 
@@ -1346,6 +1378,7 @@ func (p *Player) RecordPlayerDefeat() {
 	}
 	p.stats.ReviveRemaining = delay
 	p.reviveEnd = time.Now().Add(delay)
+	p.resetSpellCooldownLocked(p.equippedSorcery)
 }
 
 // IsReviving reports whether the player is currently fainted and awaiting revival.
@@ -1771,6 +1804,36 @@ func (p *Player) SetSorceryCache(cache *sorcery.Cache) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.sorceryCache = cache
+	if p.equippedSorcery != "" && p.spellCooldownSpellID != p.equippedSorcery {
+		p.resetSpellCooldownLocked(p.equippedSorcery)
+	}
+}
+
+// resetSpellCooldownLocked resets active spell buffs and initializes cooldown for spellID.
+// Caller must hold p.mu.Lock().
+func (p *Player) resetSpellCooldownLocked(spellID string) {
+	p.activeSpellBuff = ActiveSpellBuff{}
+	if spellID == "" || p.sorceryCache == nil {
+		p.spellCooldownSpellID = ""
+		p.spellCooldownUntil = time.Time{}
+		return
+	}
+	spellTmpl, ok := p.sorceryCache.Get(spellID)
+	if !ok {
+		p.spellCooldownSpellID = ""
+		p.spellCooldownUntil = time.Time{}
+		return
+	}
+	var prog sorcery.Progress
+	if p.spells != nil {
+		prog = p.spells[spellID]
+	}
+	if prog.Level <= 0 && prog.Unlocked {
+		prog.Level = 1
+	}
+	snap := spellTmpl.Snapshot(prog)
+	p.spellCooldownSpellID = spellID
+	p.spellCooldownUntil = time.Now().Add(snap.Interval)
 }
 
 // SorceryCache returns the configured sorcery registry.
@@ -1794,6 +1857,7 @@ func (p *Player) EquipSorcery(spellID string) (bool, string) {
 
 	if spellID == "" || spellID == "none" {
 		p.equippedSorcery = ""
+		p.resetSpellCooldownLocked("")
 		return true, "Unequipped sorcery."
 	}
 
@@ -1806,7 +1870,10 @@ func (p *Player) EquipSorcery(spellID string) (bool, string) {
 		return false, "This sorcery has not been unlocked yet!"
 	}
 
-	p.equippedSorcery = spellID
+	if p.equippedSorcery != spellID || p.spellCooldownSpellID != spellID {
+		p.equippedSorcery = spellID
+		p.resetSpellCooldownLocked(spellID)
+	}
 	name := spellID
 	if p.sorceryCache != nil {
 		if sp, ok := p.sorceryCache.Get(spellID); ok {
@@ -1824,6 +1891,7 @@ func (p *Player) UnequipSorcery() (bool, string) {
 		return false, "No sorcery is currently equipped."
 	}
 	p.equippedSorcery = ""
+	p.resetSpellCooldownLocked("")
 	return true, "Unequipped sorcery."
 }
 
@@ -1886,6 +1954,7 @@ func (p *Player) UnlockSorcery(spellID string) (bool, string) {
 	// Automatically equip if nothing is equipped
 	if p.equippedSorcery == "" {
 		p.equippedSorcery = spellID
+		p.resetSpellCooldownLocked(spellID)
 	}
 
 	return true, fmt.Sprintf("Unlocked %s!", spell.Name)
@@ -1939,6 +2008,17 @@ func (p *Player) UpgradeSorcery(spellID string) (bool, string) {
 	prog.Level++
 	p.spells[spellID] = prog
 
+	if p.equippedSorcery == spellID && p.spellCooldownSpellID == spellID {
+		snap := spell.Snapshot(prog)
+		now := time.Now()
+		if p.activeSpellBuff.SpellID == spellID {
+			p.activeSpellBuff.CooldownAfter = snap.Interval
+			p.spellCooldownUntil = p.activeSpellBuff.ExpiresAt.Add(snap.Interval)
+		} else if !p.spellCooldownUntil.IsZero() && p.spellCooldownUntil.Sub(now) > snap.Interval {
+			p.spellCooldownUntil = now.Add(snap.Interval)
+		}
+	}
+
 	return true, fmt.Sprintf("Upgraded %s to Lv %d!", spell.Name, prog.Level)
 }
 
@@ -1947,12 +2027,19 @@ func (p *Player) SetActiveSpellBuff(buff ActiveSpellBuff) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.activeSpellBuff = buff
+	if buff.CooldownAfter > 0 && !buff.ExpiresAt.IsZero() {
+		p.spellCooldownSpellID = buff.SpellID
+		p.spellCooldownUntil = buff.ExpiresAt.Add(buff.CooldownAfter)
+	}
 }
 
 // ClearActiveSpellBuff removes any active temporary spell buff from the player.
 func (p *Player) ClearActiveSpellBuff() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.activeSpellBuff.CooldownAfter > 0 {
+		p.spellCooldownUntil = time.Now().Add(p.activeSpellBuff.CooldownAfter)
+	}
 	p.activeSpellBuff = ActiveSpellBuff{}
 }
 
@@ -1960,11 +2047,220 @@ func (p *Player) ClearActiveSpellBuff() {
 func (p *Player) ActiveSpellBuff() *ActiveSpellBuff {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	if p.activeSpellBuff.SpellID != "" && time.Now().Before(p.activeSpellBuff.ExpiresAt) {
-		cpy := p.activeSpellBuff
-		return &cpy
+	now := time.Now()
+	if p.activeSpellBuff.SpellID != "" {
+		if p.activeSpellBuff.IsHoT {
+			if p.activeSpellBuff.TicksRemaining > 0 && now.Before(p.activeSpellBuff.ExpiresAt.Add(2*time.Second)) {
+				cpy := p.activeSpellBuff
+				return &cpy
+			}
+		} else if now.Before(p.activeSpellBuff.ExpiresAt) {
+			cpy := p.activeSpellBuff
+			return &cpy
+		}
 	}
 	return nil
+}
+
+// EnsureSpellCooldownInitialized ensures the player's equipped sorcery cooldown timer is initialized
+// without resetting an already-running cooldown across monster encounters.
+func (p *Player) EnsureSpellCooldownInitialized() time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.equippedSorcery == "" || p.sorceryCache == nil {
+		p.spellCooldownSpellID = ""
+		p.spellCooldownUntil = time.Time{}
+		return 0
+	}
+	spellTmpl, ok := p.sorceryCache.Get(p.equippedSorcery)
+	if !ok {
+		return 0
+	}
+	var prog sorcery.Progress
+	if p.spells != nil {
+		prog = p.spells[p.equippedSorcery]
+	}
+	if !prog.Unlocked {
+		return 0
+	}
+	if prog.Level <= 0 {
+		prog.Level = 1
+	}
+	sorc := spellTmpl.Snapshot(prog)
+	if p.spellCooldownSpellID != sorc.ID || p.spellCooldownUntil.IsZero() {
+		p.spellCooldownSpellID = sorc.ID
+		p.spellCooldownUntil = time.Now().Add(sorc.Interval)
+	}
+	return sorc.Interval
+}
+
+// TickSpellState processes active player spell buffs (HoT ticks and buff expirations).
+// For buff spells, cooldown does not start until the buff expires.
+func (p *Player) TickSpellState(now time.Time) (hoTTick *ActiveSpellBuff, buffExpired bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.activeSpellBuff.SpellID == "" {
+		return nil, false
+	}
+
+	if p.activeSpellBuff.IsHoT {
+		if p.activeSpellBuff.TicksRemaining <= 0 {
+			if p.activeSpellBuff.CooldownAfter > 0 {
+				p.spellCooldownUntil = now.Add(p.activeSpellBuff.CooldownAfter)
+			}
+			p.activeSpellBuff = ActiveSpellBuff{}
+			return nil, true
+		}
+		if !now.Before(p.activeSpellBuff.NextTickAt) {
+			if p.stats.HP > 0 && !p.stats.IsReviving {
+				effMax := p.effectiveMaxHPLocked()
+				p.stats.HP = max(0, min(effMax, p.stats.HP+p.activeSpellBuff.HealPerTick))
+			}
+			tickCopy := p.activeSpellBuff
+			hoTTick = &tickCopy
+
+			p.activeSpellBuff.TicksRemaining--
+			if p.activeSpellBuff.TicksRemaining > 0 {
+				next := p.activeSpellBuff.NextTickAt.Add(1 * time.Second)
+				if now.After(next) {
+					next = now.Add(1 * time.Second)
+				}
+				p.activeSpellBuff.NextTickAt = next
+				p.activeSpellBuff.ExpiresAt = next.Add(time.Duration(p.activeSpellBuff.TicksRemaining-1) * time.Second)
+				if p.activeSpellBuff.CooldownAfter > 0 {
+					p.spellCooldownUntil = p.activeSpellBuff.ExpiresAt.Add(p.activeSpellBuff.CooldownAfter)
+				}
+			} else {
+				// HoT buff has finished its final tick; start cooldown now!
+				if p.activeSpellBuff.CooldownAfter > 0 {
+					p.spellCooldownUntil = now.Add(p.activeSpellBuff.CooldownAfter)
+				}
+				p.activeSpellBuff = ActiveSpellBuff{}
+				buffExpired = true
+			}
+		}
+		return hoTTick, buffExpired
+	}
+
+	// Non-HoT temporary stat buff (Speed / Crit)
+	if !now.Before(p.activeSpellBuff.ExpiresAt) {
+		if p.activeSpellBuff.CooldownAfter > 0 {
+			p.spellCooldownUntil = p.activeSpellBuff.ExpiresAt.Add(p.activeSpellBuff.CooldownAfter)
+			if p.spellCooldownUntil.Before(now) {
+				p.spellCooldownUntil = now.Add(p.activeSpellBuff.CooldownAfter)
+			}
+		}
+		p.activeSpellBuff = ActiveSpellBuff{}
+		return nil, true
+	}
+
+	return nil, false
+}
+
+// TryTriggerSpell checks if the player's equipped spell cooldown has completed (and no buff is active).
+// If ready, it activates any associated player buff and schedules the next cooldown (starting after buff expiry for buff spells).
+func (p *Player) TryTriggerSpell(now time.Time) (*sorcery.Snapshot, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.stats.HP <= 0 || p.stats.IsReviving || p.equippedSorcery == "" || p.sorceryCache == nil {
+		return nil, false
+	}
+	spellTmpl, ok := p.sorceryCache.Get(p.equippedSorcery)
+	if !ok {
+		return nil, false
+	}
+	var prog sorcery.Progress
+	if p.spells != nil {
+		prog = p.spells[p.equippedSorcery]
+	}
+	if !prog.Unlocked {
+		return nil, false
+	}
+	if prog.Level <= 0 {
+		prog.Level = 1
+	}
+	sorc := spellTmpl.Snapshot(prog)
+	if sorc.Interval <= 0 {
+		return nil, false
+	}
+
+	if p.spellCooldownSpellID != sorc.ID || p.spellCooldownUntil.IsZero() {
+		p.spellCooldownSpellID = sorc.ID
+		p.spellCooldownUntil = now.Add(sorc.Interval)
+		return nil, false
+	}
+
+	// If a buff is currently active, the spell cannot trigger and its cooldown hasn't started yet
+	if p.activeSpellBuff.SpellID != "" {
+		if p.activeSpellBuff.IsHoT && p.activeSpellBuff.TicksRemaining > 0 {
+			return nil, false
+		}
+		if !p.activeSpellBuff.IsHoT && now.Before(p.activeSpellBuff.ExpiresAt) {
+			return nil, false
+		}
+	}
+
+	if now.Before(p.spellCooldownUntil) {
+		return nil, false
+	}
+
+	// Spell is ready to cast!
+	if sorc.Heal > 0 && sorc.IsHoT && sorc.HealTicks > 0 {
+		buffDur := time.Duration(sorc.HealTicks) * time.Second
+		expiresAt := now.Add(buffDur)
+		p.activeSpellBuff = ActiveSpellBuff{
+			SpellID:        sorc.ID,
+			SpellName:      sorc.Name,
+			Icon:           sorc.Icon,
+			Description:    fmt.Sprintf("+%d HP/s", sorc.Heal),
+			IsHoT:          true,
+			HealPerTick:    sorc.Heal,
+			TicksRemaining: sorc.HealTicks,
+			NextTickAt:     now.Add(1 * time.Second),
+			CooldownAfter:  sorc.Interval,
+			ExpiresAt:      expiresAt,
+		}
+		p.spellCooldownUntil = expiresAt.Add(sorc.Interval)
+	} else if sorc.BuffDuration > 0 && sorc.BuffSpeed > 0 {
+		expiresAt := now.Add(sorc.BuffDuration)
+		p.activeSpellBuff = ActiveSpellBuff{
+			SpellID:       sorc.ID,
+			SpellName:     sorc.Name,
+			Icon:          sorc.Icon,
+			Description:   fmt.Sprintf("+%.0f%% Speed", sorc.BuffSpeed*100),
+			BonusSpeed:    sorc.BuffSpeed,
+			CooldownAfter: sorc.Interval,
+			ExpiresAt:     expiresAt,
+		}
+		p.spellCooldownUntil = expiresAt.Add(sorc.Interval)
+	} else if sorc.BuffDuration > 0 && (sorc.BuffCritChance > 0 || sorc.BuffCritDamage > 0) {
+		var buffParts []string
+		if sorc.BuffCritChance > 0 {
+			buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit", sorc.BuffCritChance*100))
+		}
+		if sorc.BuffCritDamage > 0 {
+			buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit Dmg", sorc.BuffCritDamage*100))
+		}
+		buffDesc := strings.Join(buffParts, " / ")
+		expiresAt := now.Add(sorc.BuffDuration)
+		p.activeSpellBuff = ActiveSpellBuff{
+			SpellID:       sorc.ID,
+			SpellName:     sorc.Name,
+			Icon:          sorc.Icon,
+			Description:   buffDesc,
+			BonusCrit:     sorc.BuffCritChance,
+			BonusCritDmg:  sorc.BuffCritDamage,
+			CooldownAfter: sorc.Interval,
+			ExpiresAt:     expiresAt,
+		}
+		p.spellCooldownUntil = expiresAt.Add(sorc.Interval)
+	} else {
+		p.spellCooldownUntil = now.Add(sorc.Interval)
+	}
+
+	return &sorc, true
 }
 
 // BestiaryCompletionPct calculates the ratio of unique discovered foes to total known foes.

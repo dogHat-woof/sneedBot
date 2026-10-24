@@ -3725,7 +3725,24 @@ func TestRenderCombatStatsBlock(t *testing.T) {
 		t.Errorf("Expected active Tailwind Surge buff in line 3, got %q", critBuffedLines[2])
 	}
 
-	// 4. Narrow width verification
+	// 4. Active HoT Buff (Verdant Growth)
+	p.SetActiveSpellBuff(player.ActiveSpellBuff{
+		SpellID:        "earth_verdant_growth",
+		SpellName:      "Verdant Growth",
+		Icon:           "🌿",
+		Description:    "+2 HP/s",
+		IsHoT:          true,
+		HealPerTick:    2,
+		TicksRemaining: 5,
+		ExpiresAt:      time.Now().Add(5 * time.Second),
+	})
+	snapHoTBuffed := p.Snapshot()
+	hotBuffedLines := thm.RenderCombatStatsBlock(46, snapHoTBuffed)
+	if !strings.Contains(hotBuffedLines[2], "Verdant Growth") || !strings.Contains(hotBuffedLines[2], "🌿") || !strings.Contains(hotBuffedLines[2], "+2 HP/s") {
+		t.Errorf("Expected active Verdant Growth buff in line 3, got %q", hotBuffedLines[2])
+	}
+
+	// 5. Narrow width verification
 	for _, w := range []int{30, 34, 38} {
 		narrowLines := thm.RenderCombatStatsBlock(w, snapCritBuffed)
 		for idx, l := range narrowLines {
@@ -3775,6 +3792,31 @@ func TestRenderSorceryBlockAndClosestUpgrade(t *testing.T) {
 	if !strings.Contains(equippedLines[1], "Cooldown:") && !strings.Contains(equippedLines[1], "CD:") {
 		t.Errorf("Expected cooldown in line 2, got %q", equippedLines[1])
 	}
+	if !strings.Contains(equippedLines[1], "60s") {
+		t.Errorf("Expected initial 60s cooldown in line 2, got %q", equippedLines[1])
+	}
+
+	// Verify dynamic cooldown iteration down in RenderSorceryBlock
+	snapCountingDown := snapEquipped
+	snapCountingDown.SpellCooldownRemaining = 42 * time.Second
+	cdLines42 := thm.RenderSorceryBlock(40, snapCountingDown)
+	if !strings.Contains(cdLines42[1], "42s") {
+		t.Errorf("Expected dynamic 42s cooldown in line 2, got %q", cdLines42[1])
+	}
+	// Verify cooldown holds at full 60s while buff is active
+	snapBuffActive := snapEquipped
+	snapBuffActive.SpellCooldownRemaining = 42 * time.Second
+	snapBuffActive.ActiveSpellBuff = &player.ActiveSpellBuff{
+		SpellID:   "earth_verdant_growth",
+		SpellName: "Verdant Growth",
+		Icon:      "🌿",
+		ExpiresAt: time.Now().Add(4 * time.Second),
+	}
+	cdLinesBuff := thm.RenderSorceryBlock(40, snapBuffActive)
+	if !strings.Contains(cdLinesBuff[1], "60s") {
+		t.Errorf("Expected cooldown to stay at 60s while buff is active, got %q", cdLinesBuff[1])
+	}
+
 	// Since we gave 100 Earth gems, upgrade to Lvl 2 should be READY!
 	if !strings.Contains(equippedLines[2], "★READY") {
 		t.Errorf("Expected ★READY in line 3 for Verdant Growth upgrade, got %q", equippedLines[2])

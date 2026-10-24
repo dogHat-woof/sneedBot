@@ -100,14 +100,26 @@ func (s *Session) RunBackground(ctx context.Context) {
 	go func() {
 		defer close(s.Events)
 		if s.Player != nil {
-			defer s.Player.ClearActiveSpellBuff()
+			s.Player.EnsureSpellCooldownInitialized()
+		}
+
+		effectivePlayerInterval := func(snap player.Snapshot) time.Duration {
+			if snap.ActiveSpellBuff != nil && snap.ActiveSpellBuff.BonusSpeed > 0 {
+				target := time.Duration(float64(snap.Interval) * (1.0 - snap.ActiveSpellBuff.BonusSpeed))
+				if target < 50*time.Millisecond {
+					return 50 * time.Millisecond
+				}
+				return target
+			}
+			return snap.Interval
 		}
 
 		// 1. Initial snapshots to initialize tickers safely
 		pSnap := s.Player.Snapshot()
 		eSnap := s.Enemy.Snapshot()
 
-		playerTicker := time.NewTicker(pSnap.Interval)
+		curPlayerInterval := effectivePlayerInterval(pSnap)
+		playerTicker := time.NewTicker(curPlayerInterval)
 		enemyTicker := time.NewTicker(eSnap.Interval)
 		defer playerTicker.Stop()
 		defer enemyTicker.Stop()
@@ -122,17 +134,9 @@ func (s *Session) RunBackground(ctx context.Context) {
 			defer petTicker.Stop()
 		}
 
-		var sorceryTicker *time.Ticker
-		var sorceryTickerChan <-chan time.Time
-		var curSorceryInterval time.Duration
-		var curSorceryID string
-		if pSnap.Sorcery != nil && pSnap.Sorcery.Interval > 0 {
-			curSorceryInterval = pSnap.Sorcery.Interval
-			curSorceryID = pSnap.Sorcery.ID
-			sorceryTicker = time.NewTicker(curSorceryInterval)
-			sorceryTickerChan = sorceryTicker.C
-			defer sorceryTicker.Stop()
-		}
+		// Player spell system ticker checks persistent player spell cooldowns and active HoT/stat buffs
+		playerSpellTicker := time.NewTicker(10 * time.Millisecond)
+		defer playerSpellTicker.Stop()
 
 		var enemySpellTicker *time.Ticker
 		var enemySpellTickerChan <-chan time.Time
@@ -152,28 +156,15 @@ func (s *Session) RunBackground(ctx context.Context) {
 			dmg       int64
 			ticksLeft int
 		}
-		type activeHoT struct {
-			spellName string
-			icon      string
-			heal      int64
-			ticksLeft int
-		}
 
 		var enemyDoT *activeDoT
 		var playerDoT *activeDoT
-		var playerHoT *activeHoT
-		var buffCritBonus float64
-		var buffCritDmgBonus float64
-		var buffCritUntil time.Time
-		var buffSpeedBonus float64
-		var buffSpeedUntil time.Time
-		var curPlayerInterval = pSnap.Interval
 
 		for {
-			// Check if pet was equipped/changed dynamically
+			// Check if pet or player interval changed dynamically
 			pSnap = s.Player.Snapshot()
-			if buffSpeedBonus <= 0 && pSnap.Interval != curPlayerInterval {
-				curPlayerInterval = pSnap.Interval
+			if targetPlayerInterval := effectivePlayerInterval(pSnap); targetPlayerInterval != curPlayerInterval {
+				curPlayerInterval = targetPlayerInterval
 				playerTicker.Reset(curPlayerInterval)
 			}
 			if pSnap.Pet != nil && pSnap.Pet.Interval > 0 {
@@ -193,27 +184,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 				curPetInterval = 0
 			}
 
-			// Check if sorcery was equipped/changed dynamically
-			if pSnap.Sorcery != nil && pSnap.Sorcery.Interval > 0 {
-				if sorceryTicker == nil {
-					curSorceryInterval = pSnap.Sorcery.Interval
-					curSorceryID = pSnap.Sorcery.ID
-					sorceryTicker = time.NewTicker(curSorceryInterval)
-					sorceryTickerChan = sorceryTicker.C
-					defer sorceryTicker.Stop()
-				} else if pSnap.Sorcery.Interval != curSorceryInterval || pSnap.Sorcery.ID != curSorceryID {
-					curSorceryInterval = pSnap.Sorcery.Interval
-					curSorceryID = pSnap.Sorcery.ID
-					sorceryTicker.Reset(curSorceryInterval)
-				}
-			} else if sorceryTicker != nil {
-				sorceryTicker.Stop()
-				sorceryTicker = nil
-				sorceryTickerChan = nil
-				curSorceryInterval = 0
-				curSorceryID = ""
-			}
-
 			select {
 			case <-ctx.Done():
 				// Combat canceled externally (e.g. player fled, app shutdown)
@@ -222,6 +192,11 @@ func (s *Session) RunBackground(ctx context.Context) {
 			case <-playerTicker.C:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
+				var buffCritBonus, buffCritDmgBonus float64
+				if pSnap.ActiveSpellBuff != nil {
+					buffCritBonus = pSnap.ActiveSpellBuff.BonusCrit
+					buffCritDmgBonus = pSnap.ActiveSpellBuff.BonusCritDmg
+				}
 				if s.executePlayerAttack(ctx, pSnap, eSnap, false, buffCritBonus, buffCritDmgBonus) {
 					return
 				}
@@ -243,15 +218,83 @@ func (s *Session) RunBackground(ctx context.Context) {
 					return
 				}
 
-			case <-sorceryTickerChan:
-				pSnap = s.Player.Snapshot()
-				eSnap = s.Enemy.Snapshot()
-				if pSnap.HP <= 0 || pSnap.Sorcery == nil || s.Enemy.HP() <= 0 {
+			case now := <-playerSpellTicker.C:
+				if s.Player == nil {
 					continue
 				}
-				sorc := pSnap.Sorcery
 
-				// 1. Direct Damage
+				// 1. Tick persistent player spell state (HoT ticks & buff expirations)
+				hoTTick, buffExpired := s.Player.TickSpellState(now)
+				if buffExpired {
+					pSnap = s.Player.Snapshot()
+					if targetPlayerInterval := effectivePlayerInterval(pSnap); targetPlayerInterval != curPlayerInterval {
+						curPlayerInterval = targetPlayerInterval
+						playerTicker.Reset(curPlayerInterval)
+					}
+				}
+				if hoTTick != nil {
+					pSnap = s.Player.Snapshot()
+					if pSnap.HP > 0 {
+						select {
+						case <-ctx.Done():
+							return
+						case s.Events <- CombatEvent{
+							Type: EventStatusTick,
+							Message: fmt.Sprintf("%s [%s] healed +%d HP from %s (%d HP)",
+								hoTTick.Icon, pSnap.Name, hoTTick.HealPerTick, hoTTick.SpellName, pSnap.HP),
+							SorceryData: &SorceryContext{
+								CasterName: pSnap.Name,
+								TargetName: pSnap.Name,
+								SpellName:  hoTTick.SpellName,
+								Icon:       hoTTick.Icon,
+								Heal:       hoTTick.HealPerTick,
+								TargetHP:   pSnap.HP,
+								IsHoT:      true,
+							},
+						}:
+						}
+					}
+				}
+
+				// 2. Check if player's equipped spell is ready to cast
+				if s.Enemy.HP() <= 0 {
+					continue
+				}
+				sorc, triggered := s.Player.TryTriggerSpell(now)
+				if !triggered || sorc == nil {
+					continue
+				}
+				pSnap = s.Player.Snapshot()
+				eSnap = s.Enemy.Snapshot()
+				if pSnap.HP <= 0 || s.Enemy.HP() <= 0 {
+					continue
+				}
+
+				// 1. Direct Burst Heal (Water, non-HoT)
+				if sorc.Heal > 0 && !sorc.IsHoT {
+					s.Player.ModifyHP(sorc.Heal)
+					curHP := s.Player.Snapshot().HP
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! Restored +%d HP! (%d HP)",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.Heal, curHP),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							Heal:       sorc.Heal,
+							TargetHP:   curHP,
+						},
+					}:
+					}
+				}
+
+				// 2. Direct Damage
 				if sorc.Damage > 0 {
 					newEnemyHP := s.Enemy.ModifyHP(-sorc.Damage)
 					if s.Player != nil {
@@ -279,30 +322,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 						if s.handleEnemyDefeat(ctx, pSnap, eSnap) {
 							return
 						}
-					}
-				}
-
-				// 2. Direct Burst Heal (Water, non-HoT)
-				if sorc.Heal > 0 && !sorc.IsHoT {
-					s.Player.ModifyHP(sorc.Heal)
-					curHP := s.Player.Snapshot().HP
-					select {
-					case <-ctx.Done():
-						return
-					case s.Events <- CombatEvent{
-						Type: EventSorcery,
-						Message: fmt.Sprintf("%s [%s] cast %s! Restored +%d HP! (%d HP)",
-							sorc.Icon, pSnap.Name, sorc.Name, sorc.Heal, curHP),
-						SorceryData: &SorceryContext{
-							CasterName: pSnap.Name,
-							TargetName: pSnap.Name,
-							SpellName:  sorc.Name,
-							School:     sorc.School,
-							Icon:       sorc.Icon,
-							Heal:       sorc.Heal,
-							TargetHP:   curHP,
-						},
-					}:
 					}
 				}
 
@@ -336,12 +355,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// 4. Apply HoT on Player (Earth Verdant Growth)
 				if sorc.Heal > 0 && sorc.IsHoT && sorc.HealTicks > 0 {
-					playerHoT = &activeHoT{
-						spellName: sorc.Name,
-						icon:      sorc.Icon,
-						heal:      sorc.Heal,
-						ticksLeft: sorc.HealTicks,
-					}
 					select {
 					case <-ctx.Done():
 						return
@@ -355,6 +368,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 							SpellName:  sorc.Name,
 							School:     sorc.School,
 							Icon:       sorc.Icon,
+							BuffDesc:   fmt.Sprintf("+%d HP/s", sorc.Heal),
 							IsHoT:      true,
 						},
 					}:
@@ -363,24 +377,10 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// 5. Temporary Speed Buff (Wind Zephyr Flurry)
 				if sorc.BuffDuration > 0 && sorc.BuffSpeed > 0 {
-					buffSpeedBonus = sorc.BuffSpeed
-					buffSpeedUntil = time.Now().Add(sorc.BuffDuration)
-					if s.Player != nil {
-						s.Player.SetActiveSpellBuff(player.ActiveSpellBuff{
-							SpellID:     sorc.ID,
-							SpellName:   sorc.Name,
-							Icon:        sorc.Icon,
-							Description: fmt.Sprintf("+%.0f%% Speed", sorc.BuffSpeed*100),
-							BonusSpeed:  sorc.BuffSpeed,
-							ExpiresAt:   buffSpeedUntil,
-						})
+					if targetInterval := effectivePlayerInterval(pSnap); targetInterval != curPlayerInterval {
+						curPlayerInterval = targetInterval
+						playerTicker.Reset(curPlayerInterval)
 					}
-					targetInterval := time.Duration(float64(pSnap.Interval) * (1.0 - buffSpeedBonus))
-					if targetInterval < 50*time.Millisecond {
-						targetInterval = 50 * time.Millisecond
-					}
-					curPlayerInterval = targetInterval
-					playerTicker.Reset(curPlayerInterval)
 
 					select {
 					case <-ctx.Done():
@@ -403,10 +403,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// 6. Temporary Crit Buff (Wind Tailwind Surge)
 				if sorc.BuffDuration > 0 && (sorc.BuffCritChance > 0 || sorc.BuffCritDamage > 0) {
-					buffCritBonus = sorc.BuffCritChance
-					buffCritDmgBonus = sorc.BuffCritDamage
-					buffCritUntil = time.Now().Add(sorc.BuffDuration)
-
 					var buffParts []string
 					if sorc.BuffCritChance > 0 {
 						buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit", sorc.BuffCritChance*100))
@@ -415,18 +411,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 						buffParts = append(buffParts, fmt.Sprintf("+%.0f%% Crit Dmg", sorc.BuffCritDamage*100))
 					}
 					buffDesc := strings.Join(buffParts, " / ")
-
-					if s.Player != nil {
-						s.Player.SetActiveSpellBuff(player.ActiveSpellBuff{
-							SpellID:      sorc.ID,
-							SpellName:    sorc.Name,
-							Icon:         sorc.Icon,
-							Description:  buffDesc,
-							BonusCrit:    sorc.BuffCritChance,
-							BonusCritDmg: sorc.BuffCritDamage,
-							ExpiresAt:    buffCritUntil,
-						})
-					}
 
 					select {
 					case <-ctx.Done():
@@ -504,53 +488,6 @@ func (s *Session) RunBackground(ctx context.Context) {
 			case <-statusTicker.C:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
-
-				// Check expired buffs
-				if !buffCritUntil.IsZero() && time.Now().After(buffCritUntil) {
-					buffCritBonus = 0
-					buffCritDmgBonus = 0
-					buffCritUntil = time.Time{}
-					if s.Player != nil && (buffSpeedUntil.IsZero() || time.Now().After(buffSpeedUntil)) {
-						s.Player.ClearActiveSpellBuff()
-					}
-				}
-				if !buffSpeedUntil.IsZero() && time.Now().After(buffSpeedUntil) {
-					buffSpeedBonus = 0
-					buffSpeedUntil = time.Time{}
-					curPlayerInterval = pSnap.Interval
-					playerTicker.Reset(curPlayerInterval)
-					if s.Player != nil && (buffCritUntil.IsZero() || time.Now().After(buffCritUntil)) {
-						s.Player.ClearActiveSpellBuff()
-					}
-				}
-
-				// Tick HoT on player
-				if playerHoT != nil && playerHoT.ticksLeft > 0 && pSnap.HP > 0 {
-					s.Player.ModifyHP(playerHoT.heal)
-					curHP := s.Player.Snapshot().HP
-					select {
-					case <-ctx.Done():
-						return
-					case s.Events <- CombatEvent{
-						Type: EventStatusTick,
-						Message: fmt.Sprintf("%s [%s] healed +%d HP from %s (%d HP)",
-							playerHoT.icon, pSnap.Name, playerHoT.heal, playerHoT.spellName, curHP),
-						SorceryData: &SorceryContext{
-							CasterName: pSnap.Name,
-							TargetName: pSnap.Name,
-							SpellName:  playerHoT.spellName,
-							Icon:       playerHoT.icon,
-							Heal:       playerHoT.heal,
-							TargetHP:   curHP,
-							IsHoT:      true,
-						},
-					}:
-					}
-					playerHoT.ticksLeft--
-					if playerHoT.ticksLeft <= 0 {
-						playerHoT = nil
-					}
-				}
 
 				// Tick DoT on enemy
 				if enemyDoT != nil && enemyDoT.ticksLeft > 0 && s.Enemy.HP() > 0 {

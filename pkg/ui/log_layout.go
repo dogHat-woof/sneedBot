@@ -879,7 +879,21 @@ func (t *Theme) RenderSorceryBlock(innerWidth int, pSnap player.Snapshot) []stri
 	var line2 string
 	if pSnap.Sorcery != nil {
 		sorc := pSnap.Sorcery
-		cdStr := fmt.Sprintf("%.0fs", sorc.Interval.Seconds())
+		cdRem := sorc.Interval
+		if pSnap.ActiveSpellBuff != nil && pSnap.ActiveSpellBuff.SpellID == sorc.ID {
+			cdRem = sorc.Interval
+		} else if pSnap.SpellCooldownRemaining > 0 {
+			cdRem = pSnap.SpellCooldownRemaining
+		}
+		remSec := int(math.Ceil(cdRem.Seconds()))
+		maxSec := int(math.Round(sorc.Interval.Seconds()))
+		if maxSec > 0 && remSec > maxSec {
+			remSec = maxSec
+		}
+		if remSec < 1 {
+			remSec = 1
+		}
+		cdStr := fmt.Sprintf("%ds", remSec)
 		effSummary := sorc.EffectDesc
 		if innerWidth < 34 {
 			line2 = fmt.Sprintf("CD: %s • %s", t.LavenderBold.Sprint(cdStr), t.Hint.Sprint(effSummary))

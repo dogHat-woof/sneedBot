@@ -1314,5 +1314,92 @@ func TestCombatGemDropsAndRatBonus(t *testing.T) {
 	}
 }
 
+func TestVerdantGrowthCooldownPersistsAcrossMonstersAndBuffDelaysCooldown(t *testing.T) {
+	p := player.NewPlayer("DruidHero")
+	saveData := p.SaveData()
+	saveData.Stats.Interval = 15 * time.Millisecond
+	saveData.Stats.Hit = 100
+	saveData.Stats.Chance = 1.0
+	saveData.Stats.MaxHP = 200
+	saveData.Stats.HP = 100
+	druid := player.NewPlayerFromSave(saveData)
+
+	// Verdant Growth with 120ms cooldown (longer than any single 15ms monster fight!)
+	verdant := &sorcery.Spell{
+		ID:           "earth_verdant_growth",
+		Name:         "Verdant Growth",
+		School:       sorcery.Earth,
+		Icon:         "🌿",
+		Interval:     120 * time.Millisecond,
+		HealBase:     5,
+		HealPerLevel: 1,
+		IsHoT:        true,
+		HealTicks:    2,
+	}
+	sc := sorcery.NewCache([]*sorcery.Spell{verdant})
+	druid.SetSorceryCache(sc)
+	druid.AddGemsByElement(sorcery.Earth, 100)
+	druid.UnlockSorcery("earth_verdant_growth")
+
+	// Fight a sequence of weak monsters that each die in ~15-30ms (much shorter than the 120ms spell cooldown).
+	// Because the player spell system persists cooldown across monsters, Verdant Growth MUST trigger!
+	weakEnemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "sprout_bug",
+			Name:  "Sprout Bug",
+			Zones: []zone.ID{zone.ProsperingGrounds},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:    50, // Dies in 1 hit (15ms)
+			Hit:      0,
+			Chance:   0.0,
+			Interval: 1 * time.Second,
+		},
+	}
+
+	var sawVerdantCast bool
+	for range 12 {
+		inst := weakEnemyTmpl.NewInstance()
+		events := make(chan CombatEvent, 50)
+		session := NewSession(druid, inst, events)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		session.RunBackground(ctx)
+
+		for evt := range events {
+			if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Verdant Growth" {
+				sawVerdantCast = true
+			}
+		}
+		cancel()
+		if sawVerdantCast {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	if !sawVerdantCast {
+		t.Fatalf("Expected Verdant Growth to trigger across short monster fights without cooldown resetting")
+	}
+
+	// Verify ActiveSpellBuff is set on the player for Verdant Growth AND survives after the monster died!
+	snap := druid.Snapshot()
+	if snap.ActiveSpellBuff == nil {
+		t.Fatalf("Expected ActiveSpellBuff to be active for Verdant Growth and persist after monster death")
+	}
+	if snap.ActiveSpellBuff.SpellName != "Verdant Growth" || !snap.ActiveSpellBuff.IsHoT {
+		t.Errorf("Expected ActiveSpellBuff for Verdant Growth HoT, got %+v", snap.ActiveSpellBuff)
+	}
+	if snap.ActiveSpellBuff.Description != "+5 HP/s" {
+		t.Errorf("Expected Verdant Growth buff description '+5 HP/s', got %q", snap.ActiveSpellBuff.Description)
+	}
+	// While buff is active, cooldown must NOT have started yet (remains at full 120ms Interval)
+	if snap.SpellCooldownRemaining != 120*time.Millisecond {
+		t.Errorf("Expected SpellCooldownRemaining to stay at full %v while buff is active, got %v",
+			120*time.Millisecond, snap.SpellCooldownRemaining)
+	}
+}
+
+
 
 
