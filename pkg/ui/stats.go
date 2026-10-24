@@ -214,8 +214,11 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 			var nameTag string
 			if entry.Discovered {
 				nameTag = t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
-				if entry.Rarity == enemy.RarityMythic {
+				switch entry.Rarity {
+				case enemy.RarityMythic:
 					nameTag = t.CritHit.Sprintf("★ %s (Lvl %d)", entry.EnemyName, entry.Level)
+				case enemy.RarityEpic:
+					nameTag = t.RarityEpic.Sprintf("◆ %s (Lvl %d)", entry.EnemyName, entry.Level)
 				}
 			} else {
 				nameTag = t.GreyBold.Sprint("??? (Undiscovered)")

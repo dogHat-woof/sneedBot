@@ -153,8 +153,10 @@ const (
 	RarityCommon Rarity = "Common"
 	// RarityUncommon represents intermediate foes with spawn weight 36 to 74.
 	RarityUncommon Rarity = "Uncommon"
-	// RarityRare represents formidable enemies with spawn weight 6 to 35.
+	// RarityRare represents formidable enemies with spawn weight 16 to 35.
 	RarityRare Rarity = "Rare"
+	// RarityEpic represents elite, dangerous creatures with spawn weight 6 to 15.
+	RarityEpic Rarity = "Epic"
 	// RarityMythic represents apex, elusive creatures with spawn weight <= 5.
 	RarityMythic Rarity = "Mythic"
 )
@@ -164,6 +166,8 @@ func RarityFromWeight(weight int) Rarity {
 	switch {
 	case weight <= 5:
 		return RarityMythic
+	case weight <= 15:
+		return RarityEpic
 	case weight <= 35:
 		return RarityRare
 	case weight < 75:

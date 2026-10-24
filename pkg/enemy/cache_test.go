@@ -96,28 +96,28 @@ func TestGetByZone(t *testing.T) {
 	}
 
 	prosperingEnemies := cache.GetByZone(zone.ProsperingGrounds)
-	if len(prosperingEnemies) != 7 {
-		t.Errorf("Expected 7 enemies in Prospering Grounds (including boss), got %d", len(prosperingEnemies))
+	if len(prosperingEnemies) != 9 {
+		t.Errorf("Expected 9 enemies in Prospering Grounds (including boss), got %d", len(prosperingEnemies))
 	}
 
 	cosmosEnemies := cache.GetByZone(zone.CosmosCanyon)
-	if len(cosmosEnemies) != 7 {
-		t.Errorf("Expected 7 enemies in Cosmos Canyon (including boss), got %d", len(cosmosEnemies))
+	if len(cosmosEnemies) != 8 {
+		t.Errorf("Expected 8 enemies in Cosmos Canyon (including boss), got %d", len(cosmosEnemies))
 	}
 
 	polarEnemies := cache.GetByZone(zone.PolarDesert)
-	if len(polarEnemies) != 7 {
-		t.Errorf("Expected 7 enemies in Polar Desert (including boss), got %d", len(polarEnemies))
+	if len(polarEnemies) != 8 {
+		t.Errorf("Expected 8 enemies in Polar Desert (including boss), got %d", len(polarEnemies))
 	}
 
 	coralEnemies := cache.GetByZone(zone.CoralJungle)
-	if len(coralEnemies) != 7 {
-		t.Errorf("Expected 7 enemies in Coral Jungle (including boss), got %d", len(coralEnemies))
+	if len(coralEnemies) != 8 {
+		t.Errorf("Expected 8 enemies in Coral Jungle (including boss), got %d", len(coralEnemies))
 	}
 
 	caveEnemies := cache.GetByZone(zone.SusurrousCave)
-	if len(caveEnemies) != 5 {
-		t.Errorf("Expected 5 enemies in Susurrous Cave (including boss), got %d", len(caveEnemies))
+	if len(caveEnemies) != 8 {
+		t.Errorf("Expected 8 enemies in Susurrous Cave (including boss), got %d", len(caveEnemies))
 	}
 
 	// Verify multi-zone membership: goblin_scout should be in both Grasslands and Forest
@@ -219,6 +219,9 @@ func TestMythicTreasureRatsAndRarity(t *testing.T) {
 	if RarityFromWeight(2) != RarityMythic {
 		t.Errorf("Expected weight 2 to be Mythic, got %s", RarityFromWeight(2))
 	}
+	if RarityFromWeight(10) != RarityEpic {
+		t.Errorf("Expected weight 10 to be Epic, got %s", RarityFromWeight(10))
+	}
 	if RarityFromWeight(25) != RarityRare {
 		t.Errorf("Expected weight 25 to be Rare, got %s", RarityFromWeight(25))
 	}
@@ -278,6 +281,21 @@ func TestMythicTreasureRatsAndRarity(t *testing.T) {
 		if snap.Ticket != 1 || snap.Rarity() != RarityMythic || !snap.IsTreasureRat() {
 			t.Errorf("Snapshot for %s Treasure Rat mismatch: Ticket=%d, Rarity=%s, IsTreasureRat=%v",
 				zID, snap.Ticket, snap.Rarity(), snap.IsTreasureRat())
+		}
+	}
+
+	// 3. Verify every zone has Common, Uncommon, Rare, Epic, and Mythic enemies
+	allRarities := []Rarity{RarityCommon, RarityUncommon, RarityRare, RarityEpic, RarityMythic}
+	for _, zID := range zones {
+		enemies := cache.GetByZone(zID)
+		seen := make(map[Rarity]bool)
+		for _, e := range enemies {
+			seen[e.Rarity()] = true
+		}
+		for _, r := range allRarities {
+			if !seen[r] {
+				t.Errorf("Zone %s is missing %s rarity enemy", zID, r)
+			}
 		}
 	}
 }

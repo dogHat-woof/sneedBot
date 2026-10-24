@@ -28,15 +28,15 @@ var (
 	// Static fallback zone enemy lists matching seeds/enemy.json to guarantee discovery
 	// stats are always accurate even without filesystem reads.
 	fallbackZoneEnemies = map[zone.ID][]string{
-		zone.ProsperingGrounds: {"piglet", "bird", "snake", "hedgehog", "fox", "treasure_rat_prospering_grounds", "boss_meadow_colossus"},
-		zone.Grasslands:        {"goblin_scout", "meadow_slime", "dire_wolf", "treasure_rat_grasslands", "boss_grasslands_zephyr_chieftain"},
-		zone.Forest:            {"goblin_scout", "dire_wolf", "forest_bandit", "sprout_treant", "treasure_rat_forest", "boss_forest_ancient"},
-		zone.Dungeon:           {"sprout_treant", "cave_bat", "stone_golem", "skeleton_warrior", "treasure_rat_dungeon", "boss_dungeon_crypt_lord"},
-		zone.Arena:             {"stone_golem", "arena_gladiator", "arena_champion", "treasure_rat_arena", "boss_arena_ignis"},
-		zone.CosmosCanyon:      {"undead_villager", "mean_ghost", "specter", "basilisk", "risen_golem", "treasure_rat_cosmos_canyon", "boss_canyon_stellar_drake"},
-		zone.PolarDesert:       {"dune_dingo", "snow_fox", "ice_wolf", "retired_saluki", "forsaken_bandit", "treasure_rat_polar_desert", "boss_polar_sovereign"},
-		zone.CoralJungle:       {"sea_horse", "sea_pig", "sea_cow", "sea_lion", "october", "treasure_rat_coral_jungle", "boss_coral_abyssal_kraken"},
-		zone.SusurrousCave:     {"wizard", "sage_enjoyer", "stolas_disciple", "treasure_rat_susurrous_cave", "boss_susurrous_archmage"},
+		zone.ProsperingGrounds: {"piglet", "bird", "snake", "hedgehog", "fox", "briar_boar", "golden_stag", "treasure_rat_prospering_grounds", "boss_meadow_colossus"},
+		zone.Grasslands:        {"goblin_scout", "meadow_slime", "plains_stalker", "dire_wolf", "razorwing_harpy", "thunderhoof_stallion", "treasure_rat_grasslands", "boss_grasslands_zephyr_chieftain"},
+		zone.Forest:            {"goblin_scout", "dire_wolf", "thorn_weaver", "forest_bandit", "sprout_treant", "briar_stalker", "corrupted_dryad", "treasure_rat_forest", "boss_forest_ancient"},
+		zone.Dungeon:           {"sprout_treant", "mire_leech", "cave_bat", "skeleton_warrior", "stone_golem", "cursed_templar", "treasure_rat_dungeon", "boss_dungeon_crypt_lord"},
+		zone.Arena:             {"stone_golem", "pit_fighter", "arena_gladiator", "war_hound", "crimson_executioner", "arena_champion", "treasure_rat_arena", "boss_arena_ignis"},
+		zone.CosmosCanyon:      {"undead_villager", "mean_ghost", "specter", "basilisk", "risen_golem", "starlight_valkyrie", "treasure_rat_cosmos_canyon", "boss_canyon_stellar_drake"},
+		zone.PolarDesert:       {"dune_dingo", "snow_fox", "ice_wolf", "retired_saluki", "forsaken_bandit", "frostbite_mammoth", "treasure_rat_polar_desert", "boss_polar_sovereign"},
+		zone.CoralJungle:       {"sea_horse", "sea_pig", "sea_cow", "sea_lion", "october", "reef_leviathan", "treasure_rat_coral_jungle", "boss_coral_abyssal_kraken"},
+		zone.SusurrousCave:     {"whispering_cultist", "void_acolyte", "wizard", "sage_enjoyer", "stolas_disciple", "eldritch_arbiter", "treasure_rat_susurrous_cave", "boss_susurrous_archmage"},
 	}
 )
 

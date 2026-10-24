@@ -412,27 +412,27 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	}
 
 	p := player.NewPlayer("Collector")
-	// Record some kills
+	// Record some kills across pages
+	p.RecordEnemyDefeat("bird")
 	p.RecordEnemyDefeat("piglet")
-	p.RecordEnemyDefeat("goblin_scout")
 	p.RecordEnemyDefeat("meadow_slime")
 	snap := p.Snapshot()
 
-	// 1. Standard Height (24 lines): Paginated
+	// 1. Standard Height (24 lines): Paginated (9 Prospering Grounds + 8 Grasslands = 17 enemies -> 4 pages at 5/page)
 	frame24Page0, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
-	if !strings.Contains(frame24Page0, "Piglet") {
-		t.Errorf("Expected discovered Piglet on Page 0")
+	if !strings.Contains(frame24Page0, "Bird") {
+		t.Errorf("Expected discovered Bird on Page 0")
 	}
 	if !strings.Contains(frame24Page0, "??? (Undiscovered)") {
 		t.Errorf("Expected undiscovered enemies on Page 0")
 	}
-	if totalPages24 != 3 {
-		t.Errorf("Expected 3 pages for 12 enemies at 5/page, got %d", totalPages24)
+	if totalPages24 != 4 {
+		t.Errorf("Expected 4 pages for 17 enemies at 5/page, got %d", totalPages24)
 	}
 
 	frame24Page1, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
-	if !strings.Contains(frame24Page1, "Goblin Scout") {
-		t.Errorf("Expected discovered Goblin Scout on Page 1")
+	if !strings.Contains(frame24Page1, "Piglet") {
+		t.Errorf("Expected discovered Piglet on Page 1")
 	}
 
 	frame24Page2, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 2, "", snap, eCache)
@@ -444,15 +444,15 @@ func TestFormatBestiaryMenu(t *testing.T) {
 		t.Errorf("Expected [N/P] pagination control when totalPages > 1")
 	}
 
-	// 2. Tall Height (60 lines): Fits all items on 1 page (N/P omitted)
-	frame60, totalPages60 := thm.FormatBestiaryMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
-	if totalPages60 != 1 {
-		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
+	// 2. Tall Height (80 lines): Fits all items on 1 page (N/P omitted)
+	frame80, totalPages80 := thm.FormatBestiaryMenu("v1.0.0", 80, 80, 0, "", snap, eCache)
+	if totalPages80 != 1 {
+		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages80)
 	}
-	if !strings.Contains(frame60, "Piglet") || !strings.Contains(frame60, "Goblin Scout") {
-		t.Errorf("Tall frame missing enemies: %s", frame60)
+	if !strings.Contains(frame80, "Piglet") || !strings.Contains(frame80, "Bird") {
+		t.Errorf("Tall frame missing enemies: %s", frame80)
 	}
-	if strings.Contains(frame60, "[N/P]") {
+	if strings.Contains(frame80, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
 	}
 }
@@ -465,9 +465,11 @@ func TestBestiaryRarityDisplay(t *testing.T) {
 	}
 
 	p := player.NewPlayer("RarityChecker")
-	// Discover a common (Piglet), uncommon (Fox), rare (Sprout Treant / Dire Wolf), and mythic (Treasure Rat)
+	// Discover a common (Piglet), uncommon (Fox), rare (Briar Boar), epic (Golden Stag), and mythic (Treasure Rat)
 	p.RecordEnemyDefeat("piglet")
 	p.RecordEnemyDefeat("fox")
+	p.RecordEnemyDefeat("briar_boar")
+	p.RecordEnemyDefeat("golden_stag")
 	p.RecordEnemyDefeat("treasure_rat_prospering_grounds")
 	snap := p.Snapshot()
 
@@ -484,12 +486,15 @@ func TestBestiaryRarityDisplay(t *testing.T) {
 		if !strings.Contains(thm.FormatRarity(enemy.RarityRare), "Rare") {
 			t.Errorf("[%s] Expected Rare rarity text", themeName)
 		}
+		if !strings.Contains(thm.FormatRarity(enemy.RarityEpic), "Epic") {
+			t.Errorf("[%s] Expected Epic rarity text", themeName)
+		}
 		if !strings.Contains(thm.FormatRarity(enemy.RarityMythic), "Mythic") {
 			t.Errorf("[%s] Expected Mythic rarity text", themeName)
 		}
 
 		// Test Bestiary rendering
-		frame, _ := thm.FormatBestiaryMenu("v1.0.0", 100, 60, 0, "", snap, eCache)
+		frame, _ := thm.FormatBestiaryMenu("v1.0.0", 100, 80, 0, "", snap, eCache)
 
 		// Discovered common (Piglet) should display Rarity: Common
 		if !strings.Contains(frame, "Rarity:") || !strings.Contains(frame, "Common") {
@@ -498,6 +503,13 @@ func TestBestiaryRarityDisplay(t *testing.T) {
 		// Discovered uncommon (Fox) should display Rarity: Uncommon
 		if !strings.Contains(frame, "Uncommon") {
 			t.Errorf("[%s] Expected Rarity: Uncommon in bestiary", themeName)
+		}
+		// Discovered rare (Briar Boar) and epic (Golden Stag)
+		if !strings.Contains(frame, "Rare") {
+			t.Errorf("[%s] Expected Rarity: Rare in bestiary", themeName)
+		}
+		if !strings.Contains(frame, "◆ Golden Stag") || !strings.Contains(frame, "Epic") {
+			t.Errorf("[%s] Expected ◆ Golden Stag and Epic in bestiary", themeName)
 		}
 		// Discovered mythic (Treasure Rat) should display ★ Treasure Rat and Mythic
 		if !strings.Contains(frame, "★ Treasure Rat") || !strings.Contains(frame, "Mythic") {
@@ -2597,7 +2609,7 @@ func TestRenderLocationBlock(t *testing.T) {
 	p := player.NewPlayer("Hero")
 	snap := p.Snapshot()
 
-	// Initial state (0 defeats): Prospering Grounds has 7 enemies -> 0/7 0%
+	// Initial state (0 defeats): Prospering Grounds has 9 enemies -> 0/9 0%
 	lines := thm.RenderLocationBlock(40, snap)
 	if len(lines) != 3 {
 		t.Fatalf("RenderLocationBlock returned %d lines, want 3", len(lines))
@@ -2608,8 +2620,8 @@ func TestRenderLocationBlock(t *testing.T) {
 	if strings.Contains(lines[0], "Req. Lvl") || strings.Contains(lines[0], "Lvl 1)") {
 		t.Errorf("Line 0 should not contain required level indicator: %s", lines[0])
 	}
-	if !strings.Contains(lines[0], "0/7 0%") {
-		t.Errorf("Line 0 expected discovered enemies indicator '0/7 0%%', got: %s", lines[0])
+	if !strings.Contains(lines[0], "0/9 0%") {
+		t.Errorf("Line 0 expected discovered enemies indicator '0/9 0%%', got: %s", lines[0])
 	}
 	if !strings.Contains(lines[1], "Mastery:") {
 		t.Errorf("Line 1 missing Mastery: %s", lines[1])
@@ -2618,31 +2630,33 @@ func TestRenderLocationBlock(t *testing.T) {
 		t.Errorf("Line 2 missing Prog gauge: %s", lines[2])
 	}
 
-	// Partial discoveries: defeat 4 enemies in Prospering Grounds -> 4/7 57%
+	// Partial discoveries: defeat 4 enemies in Prospering Grounds -> 4/9 44%
 	p.RecordEnemyDefeat("piglet")
 	p.RecordEnemyDefeat("bird")
 	p.RecordEnemyDefeat("snake")
 	p.RecordEnemyDefeat("fox")
 	snapPartial := p.Snapshot()
 	linesPartial := thm.RenderLocationBlock(40, snapPartial)
-	if !strings.Contains(linesPartial[0], "4/7 57%") {
-		t.Errorf("Line 0 expected '4/7 57%%', got: %s", linesPartial[0])
+	if !strings.Contains(linesPartial[0], "4/9 44%") {
+		t.Errorf("Line 0 expected '4/9 44%%', got: %s", linesPartial[0])
 	}
 
 	// Test narrow width (< 34)
 	linesNarrow := thm.RenderLocationBlock(30, snapPartial)
-	if !strings.Contains(linesNarrow[0], "4/7") {
-		t.Errorf("Narrow line 0 expected '4/7', got: %s", linesNarrow[0])
+	if !strings.Contains(linesNarrow[0], "4/9") {
+		t.Errorf("Narrow line 0 expected '4/9', got: %s", linesNarrow[0])
 	}
 
-	// Full discovery: all 7 enemies defeated -> 7/7 100%
+	// Full discovery: all 9 enemies defeated -> 9/9 100%
 	p.RecordEnemyDefeat("hedgehog")
+	p.RecordEnemyDefeat("briar_boar")
+	p.RecordEnemyDefeat("golden_stag")
 	p.RecordEnemyDefeat("treasure_rat_prospering_grounds")
 	p.RecordEnemyDefeat("boss_meadow_colossus")
 	snapFull := p.Snapshot()
 	linesFull := thm.RenderLocationBlock(40, snapFull)
-	if !strings.Contains(linesFull[0], "7/7 100%") {
-		t.Errorf("Full line 0 expected '7/7 100%%', got: %s", linesFull[0])
+	if !strings.Contains(linesFull[0], "9/9 100%") {
+		t.Errorf("Full line 0 expected '9/9 100%%', got: %s", linesFull[0])
 	}
 }
 
@@ -3383,8 +3397,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	if !strings.Contains(rowMap["Total Game Completion"], "3.3%") {
 		t.Errorf("Expected Total Game Completion ~3.3%% initially, got: %s", rowMap["Total Game Completion"])
 	}
-	if !strings.Contains(rowMap["Bestiary Discovery Rate"], "0 / 51 Unique Foes (0.0%)") {
-		t.Errorf("Expected Bestiary Discovery Rate 0 / 51 (0.0%%), got: %s", rowMap["Bestiary Discovery Rate"])
+	if !strings.Contains(rowMap["Bestiary Discovery Rate"], "0 / 70 Unique Foes (0.0%)") {
+		t.Errorf("Expected Bestiary Discovery Rate 0 / 70 (0.0%%), got: %s", rowMap["Bestiary Discovery Rate"])
 	}
 	if !strings.Contains(rowMap["Pet Discovery Rate"], "1 / 6 Pets (16.7%)") {
 		t.Errorf("Expected Pet Discovery Rate 1 / 6 (16.7%%), got: %s", rowMap["Pet Discovery Rate"])
@@ -3445,11 +3459,12 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		}
 	}
 
-	// Defeat 11 unique enemies (11 / 51 = 21.6% Bestiary)
+	// Defeat 15 unique enemies (15 / 70 = 21.4% Bestiary)
 	// At >20% Bestiary, Friendly Bat also unlocks! (2 / 6 Pets = 33.3%)
 	uniqueEnemies := []string{
 		"goblin_scout", "forest_bandit", "sprout_treant", "skeleton_warrior",
 		"cave_bat", "stone_golem", "dire_wolf", "arena_gladiator", "bird", "snake", "fox",
+		"briar_boar", "golden_stag", "plains_stalker", "razorwing_harpy",
 	}
 	for _, id := range uniqueEnemies {
 		p.RecordEnemyDefeat(id)
@@ -3458,13 +3473,13 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rowsEnemies := BuildPlayerStats(snapEnemies, eCache, petCache)
 	for _, r := range rowsEnemies {
 		if r.Label == "Bestiary Discovery Rate" {
-			if !strings.Contains(r.Value, "11 / 51 Unique Foes (21.6%)") {
-				t.Errorf("Expected 11 / 51 Unique Foes (21.6%%), got: %s", r.Value)
+			if !strings.Contains(r.Value, "15 / 70 Unique Foes (21.4%)") {
+				t.Errorf("Expected 15 / 70 Unique Foes (21.4%%), got: %s", r.Value)
 			}
 		}
 		if r.Label == "Pet Discovery Rate" {
 			if !strings.Contains(r.Value, "2 / 6 Pets (33.3%)") {
-				t.Errorf("Expected 2 / 6 Pets (33.3%%) unlocked at 21.6%% bestiary, got: %s", r.Value)
+				t.Errorf("Expected 2 / 6 Pets (33.3%%) unlocked at 21.4%% bestiary, got: %s", r.Value)
 			}
 		}
 	}

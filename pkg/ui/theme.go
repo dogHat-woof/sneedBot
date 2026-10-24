@@ -787,6 +787,8 @@ func (t *Theme) FormatRarity(r enemy.Rarity) string {
 	switch r {
 	case enemy.RarityMythic:
 		return t.RarityMythic.Sprint("★ Mythic")
+	case enemy.RarityEpic:
+		return t.RarityEpic.Sprint("◆ Epic")
 	case enemy.RarityRare:
 		return t.RarityRare.Sprint("Rare")
 	case enemy.RarityUncommon:
