@@ -349,11 +349,17 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 		}
 
-		rowLine := fmt.Sprintf("%s%s%s %s  %s  %s  %s %s",
+		posPad := "  "
+		if i+1 >= 10 {
+			posPad = " "
+		}
+
+		rowLine := fmt.Sprintf("%s%s%s %s%s%s  %s  %s %s",
 			leftPad,
 			cursor,
 			keyBadge,
 			posBadge,
+			posPad,
 			t.TextBold.Sprint(nameStr),
 			statusBadge,
 			upBtn,

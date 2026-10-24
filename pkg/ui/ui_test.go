@@ -2881,6 +2881,27 @@ func TestFormatConfigBlocksTab(t *testing.T) {
 	if !strings.Contains(tab3Stacked, "Stacked: 1 on top of 1") {
 		t.Errorf("Tab 3 missing stacked layout badge when mode is stacked")
 	}
+
+	// Verify column alignment between 1-digit (#1..#9) and 2-digit (#10) items
+	lines := strings.Split(tab3, "\n")
+	var line9Idx, line10Idx int
+	var line9Str, line10Str string
+	for _, l := range lines {
+		if strings.Contains(l, "#9") && strings.Contains(l, "[ ON  ]") {
+			line9Str = l
+		}
+		if strings.Contains(l, "#10") && strings.Contains(l, "[ ON  ]") {
+			line10Str = l
+		}
+	}
+	if line9Str == "" || line10Str == "" {
+		t.Fatalf("Failed to find lines #9 and #10 in tab3: %s", tab3)
+	}
+	line9Idx = strings.Index(line9Str, "[ ON  ]")
+	line10Idx = strings.Index(line10Str, "[ ON  ]")
+	if line9Idx != line10Idx {
+		t.Errorf("Toggle badge [ ON  ] not aligned: #9 at index %d, #10 at index %d", line9Idx, line10Idx)
+	}
 }
 
 func TestRenderResourcesBlock(t *testing.T) {
