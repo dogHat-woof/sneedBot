@@ -1575,7 +1575,7 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 			t.Errorf("[%s] Expected player target 'Hero' styled with SneedBold, got: %s", themeName, enemyHit)
 		}
 
-		// 4. Player miss: 🗡️ 💨 icon, Player in SneedBold
+		// 4. Player miss: 🗡️ [Hero] 💨 missed!, Player in SneedBold
 		playerMiss := thm.FormatCombatEvent(&combat.CombatEvent{
 			Type: combat.EventMiss,
 			HitData: &combat.HitContext{
@@ -1584,14 +1584,14 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 				IsMiss:       true,
 			},
 		})
-		if !strings.Contains(playerMiss, "🗡️ 💨 ") {
-			t.Errorf("[%s] Expected player miss to start with 🗡️ 💨, got: %s", themeName, playerMiss)
+		if !strings.Contains(playerMiss, "🗡️") || !strings.Contains(playerMiss, "[") || !strings.Contains(playerMiss, "💨 missed!") {
+			t.Errorf("[%s] Expected player miss format with brackets and 💨 missed!, got: %s", themeName, playerMiss)
 		}
 		if !strings.Contains(playerMiss, thm.SneedBold.Sprint("Hero")) {
 			t.Errorf("[%s] Expected player 'Hero' styled with SneedBold on miss, got: %s", themeName, playerMiss)
 		}
 
-		// 5. Pet miss: 🐾 💨 icon, Pet in PetBold
+		// 5. Pet miss: 🐾 [Trusty Mouse] 💨 missed!, Pet in PetBold
 		petMiss := thm.FormatCombatEvent(&combat.CombatEvent{
 			Type: combat.EventMiss,
 			HitData: &combat.HitContext{
@@ -1601,14 +1601,14 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 				IsPet:        true,
 			},
 		})
-		if !strings.Contains(petMiss, "🐾 💨 ") {
-			t.Errorf("[%s] Expected pet miss to start with 🐾 💨, got: %s", themeName, petMiss)
+		if !strings.Contains(petMiss, "🐾") || !strings.Contains(petMiss, "[") || !strings.Contains(petMiss, "💨 missed!") {
+			t.Errorf("[%s] Expected pet miss format with brackets and 💨 missed!, got: %s", themeName, petMiss)
 		}
 		if !strings.Contains(petMiss, thm.PetBold.Sprint("Trusty Mouse")) {
 			t.Errorf("[%s] Expected pet 'Trusty Mouse' styled with PetBold on miss, got: %s", themeName, petMiss)
 		}
 
-		// 6. Enemy miss: 👾 💨 icon, Enemy in MonsterBold
+		// 6. Enemy miss: 👾 [Goblin] 💨 missed!, Enemy in MonsterBold
 		enemyMiss := thm.FormatCombatEvent(&combat.CombatEvent{
 			Type: combat.EventMiss,
 			HitData: &combat.HitContext{
@@ -1618,8 +1618,8 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 				IsEnemy:      true,
 			},
 		})
-		if !strings.Contains(enemyMiss, "👾 💨 ") {
-			t.Errorf("[%s] Expected enemy miss to start with 👾 💨, got: %s", themeName, enemyMiss)
+		if !strings.Contains(enemyMiss, "👾") || !strings.Contains(enemyMiss, "[") || !strings.Contains(enemyMiss, "💨 missed!") {
+			t.Errorf("[%s] Expected enemy miss format with brackets and 💨 missed!, got: %s", themeName, enemyMiss)
 		}
 		if !strings.Contains(enemyMiss, thm.MonsterBold.Sprint("Goblin")) {
 			t.Errorf("[%s] Expected enemy 'Goblin' styled with MonsterBold on miss, got: %s", themeName, enemyMiss)
@@ -3497,6 +3497,53 @@ func TestCombatLogEmojiSpacingAndAlignment(t *testing.T) {
 	lStr := thm.FormatCombatEvent(lootEvt)
 	if strings.Contains(lStr, "⛏️23") || strings.Contains(lStr, "🌪️1") || strings.Contains(lStr, "🎟️1") {
 		t.Errorf("Loot line has icon touching numbers: %s", lStr)
+	}
+
+	// 5. Miss events have brackets and identical 3-column indentation before '['
+	pMiss := &combat.CombatEvent{
+		Type: combat.EventMiss,
+		HitData: &combat.HitContext{
+			AttackerName: "sneed",
+			TargetName:   "Dire Wolf",
+			IsMiss:       true,
+		},
+	}
+	eMiss := &combat.CombatEvent{
+		Type: combat.EventMiss,
+		HitData: &combat.HitContext{
+			AttackerName: "Dire Wolf",
+			TargetName:   "sneed",
+			IsMiss:       true,
+			IsEnemy:      true,
+		},
+	}
+	petMiss := &combat.CombatEvent{
+		Type: combat.EventMiss,
+		HitData: &combat.HitContext{
+			AttackerName: "Trusty Mouse",
+			TargetName:   "Dire Wolf",
+			IsMiss:       true,
+			IsPet:        true,
+		},
+	}
+	pmStr := thm.FormatCombatEvent(pMiss)
+	emStr := thm.FormatCombatEvent(eMiss)
+	petmStr := thm.FormatCombatEvent(petMiss)
+
+	if strings.Contains(pmStr, "🗡️[") {
+		t.Errorf("Player miss has sword touching '[': %s", pmStr)
+	}
+	colPM := renderer.VisibleLen(pmStr[:strings.Index(pmStr, "[")])
+	colEM := renderer.VisibleLen(emStr[:strings.Index(emStr, "[")])
+	colPetM := renderer.VisibleLen(petmStr[:strings.Index(petmStr, "[")])
+	if colPM != 3 || colEM != 3 || colPetM != 3 {
+		t.Errorf("Miss brackets '[' not indented at col 3: player col %d, enemy col %d, pet col %d", colPM, colEM, colPetM)
+	}
+	if !strings.Contains(pmStr, "[sneed]") || !strings.Contains(pmStr, "💨 missed!") {
+		t.Errorf("Player miss formatting unexpected: %s", pmStr)
+	}
+	if !strings.Contains(pmStr, thm.MissedHit.Sprint("💨 missed!")) {
+		t.Errorf("Player miss should use MissedHit theme color: %s", pmStr)
 	}
 }
 

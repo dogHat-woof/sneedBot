@@ -750,7 +750,7 @@ func setThemes(name string, p Palette) *Theme {
 
 		// Combat
 		Combat:      getColor(p.LightBlue).Add(color.Bold),
-		MissedHit:   getColor(p.LightRed).Add(color.Italic),
+		MissedHit:   getColor(p.Grey).Add(color.Bold),
 		Hit:         getColor(p.LightBlue),
 		CritHit:     getColor(p.Yellow).Add(color.Bold),
 		Sneed:       getColor(p.Blue),

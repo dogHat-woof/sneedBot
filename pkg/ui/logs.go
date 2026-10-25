@@ -93,26 +93,26 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			hd := ce.HitData
 			var sb strings.Builder
 			if hd.IsPet {
-				sb.WriteString("🐾 💨 ")
-				if hd.IsDoubleHit {
-					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
-				}
+				sb.WriteString(padIcon("🐾"))
+				sb.WriteString(t.OpenBracket)
 				sb.WriteString(t.PetBold.Sprint(hd.AttackerName))
+				sb.WriteString(t.CloseBracket)
 			} else if hd.IsEnemy {
-				sb.WriteString("👾 💨 ")
-				if hd.IsDoubleHit {
-					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
-				}
+				sb.WriteString(padIcon("👾"))
+				sb.WriteString(t.OpenBracket)
 				sb.WriteString(t.MonsterBold.Sprint(hd.AttackerName))
+				sb.WriteString(t.CloseBracket)
 			} else {
-				sb.WriteString("🗡️ 💨 ")
-				if hd.IsDoubleHit {
-					sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
-				}
+				sb.WriteString(padIcon("🗡️"))
+				sb.WriteString(t.OpenBracket)
 				sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
+				sb.WriteString(t.CloseBracket)
 			}
 			sb.WriteString(" ")
-			sb.WriteString(t.MissedHit.Sprint("missed!"))
+			if hd.IsDoubleHit {
+				sb.WriteString(t.DoubleHitBold.Sprint("[DOUBLE] "))
+			}
+			sb.WriteString(t.MissedHit.Sprint("💨 missed!"))
 			return sb.String()
 		}
 		return t.MissedHit.Sprintf("💨 %s", ce.Message)
