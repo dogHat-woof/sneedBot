@@ -443,25 +443,36 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 	}
 }
 
+// SpellMetaStats tracks lifetime usage, damage dealt, and healing done for an individual spell.
+type SpellMetaStats struct {
+	Casts       int64 `json:"casts"`
+	DamageDealt int64 `json:"damage_dealt"`
+	HealingDone int64 `json:"healing_done"`
+}
+
 // MetaStats tracks lifetime player achievements, combat records, resource flows, and bestiary kills.
 type MetaStats struct {
-	TotalXPGained          float64          `json:"total_xp_gained"`
-	TotalEnemiesDefeated   int64            `json:"total_enemies_defeated"`
-	TotalTimesFallen       int64            `json:"total_times_fallen"`
-	TotalUpgradesPurchased int64            `json:"total_upgrades_purchased"`
-	TotalDamageDealt       int64            `json:"total_damage_dealt"`
-	IronGained             int64            `json:"iron_gained"`
-	IronSpent              int64            `json:"iron_spent"`
-	SilverGained           int64            `json:"silver_gained"`
-	SilverSpent            int64            `json:"silver_spent"`
-	GoldGained             int64            `json:"gold_gained"`
-	GoldSpent              int64            `json:"gold_spent"`
-	TicketGained           int64            `json:"ticket_gained"`
-	TicketSpent            int64            `json:"ticket_spent"`
-	TicketsRedeemed        int64            `json:"tickets_redeemed"`
-	GemsGained             Gems             `json:"gems_gained"`
-	GemsSpent              Gems             `json:"gems_spent"`
-	EnemyDefeats           map[string]int64 `json:"enemy_defeats"`
+	TotalXPGained          float64                   `json:"total_xp_gained"`
+	TotalEnemiesDefeated   int64                     `json:"total_enemies_defeated"`
+	TotalTimesFallen       int64                     `json:"total_times_fallen"`
+	TotalUpgradesPurchased int64                     `json:"total_upgrades_purchased"`
+	TotalDamageDealt       int64                     `json:"total_damage_dealt"`
+	TotalSpellsCast        int64                     `json:"total_spells_cast"`
+	TotalSpellDamageDealt  int64                     `json:"total_spell_damage_dealt"`
+	TotalSpellHealingDone  int64                     `json:"total_spell_healing_done"`
+	IronGained             int64                     `json:"iron_gained"`
+	IronSpent              int64                     `json:"iron_spent"`
+	SilverGained           int64                     `json:"silver_gained"`
+	SilverSpent            int64                     `json:"silver_spent"`
+	GoldGained             int64                     `json:"gold_gained"`
+	GoldSpent              int64                     `json:"gold_spent"`
+	TicketGained           int64                     `json:"ticket_gained"`
+	TicketSpent            int64                     `json:"ticket_spent"`
+	TicketsRedeemed        int64                     `json:"tickets_redeemed"`
+	GemsGained             Gems                      `json:"gems_gained"`
+	GemsSpent              Gems                      `json:"gems_spent"`
+	EnemyDefeats           map[string]int64          `json:"enemy_defeats"`
+	SpellStats             map[string]SpellMetaStats `json:"spell_stats,omitempty"`
 }
 
 // SessionStats tracks statistics accumulated during the current play session.
@@ -653,6 +664,7 @@ func NewPlayer(name string) *Player {
 		},
 		meta: MetaStats{
 			EnemyDefeats: make(map[string]int64),
+			SpellStats:   make(map[string]SpellMetaStats),
 		},
 		session: SessionStats{
 			StartTime: time.Now(),
@@ -740,6 +752,9 @@ func NewPlayerFromSave(data SaveData) *Player {
 	meta := data.Meta
 	if meta.EnemyDefeats == nil {
 		meta.EnemyDefeats = make(map[string]int64)
+	}
+	if meta.SpellStats == nil {
+		meta.SpellStats = make(map[string]SpellMetaStats)
 	}
 
 	zoneProgress := make(map[zone.ID]ZoneProgress)
@@ -869,6 +884,11 @@ func (p *Player) Snapshot() Snapshot {
 
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
+	if p.meta.SpellStats != nil {
+		metaCopy.SpellStats = maps.Clone(p.meta.SpellStats)
+	} else {
+		metaCopy.SpellStats = make(map[string]SpellMetaStats)
+	}
 
 	var zpCopy map[zone.ID]ZoneProgress
 	if p.zoneProgress != nil {
@@ -1044,6 +1064,11 @@ func (p *Player) SaveData() SaveData {
 
 	metaCopy := p.meta
 	metaCopy.EnemyDefeats = maps.Clone(p.meta.EnemyDefeats)
+	if p.meta.SpellStats != nil {
+		metaCopy.SpellStats = maps.Clone(p.meta.SpellStats)
+	} else {
+		metaCopy.SpellStats = make(map[string]SpellMetaStats)
+	}
 
 	var zp map[string]ZoneProgress
 	if len(p.zoneProgress) > 0 {
@@ -1361,6 +1386,63 @@ func (p *Player) RecordDamageDealt(damage int64) {
 	defer p.mu.Unlock()
 
 	p.meta.TotalDamageDealt += damage
+}
+
+// RecordSpellCast safely increments lifetime spell cast count for a spell.
+func (p *Player) RecordSpellCast(spellID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recordSpellCastLocked(spellID)
+}
+
+func (p *Player) recordSpellCastLocked(spellID string) {
+	if p.meta.SpellStats == nil {
+		p.meta.SpellStats = make(map[string]SpellMetaStats)
+	}
+	st := p.meta.SpellStats[spellID]
+	st.Casts++
+	p.meta.SpellStats[spellID] = st
+	p.meta.TotalSpellsCast++
+}
+
+// RecordSpellDamage safely increments lifetime damage dealt by a spell.
+func (p *Player) RecordSpellDamage(spellID string, damage int64) {
+	if damage <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recordSpellDamageLocked(spellID, damage)
+}
+
+func (p *Player) recordSpellDamageLocked(spellID string, damage int64) {
+	if p.meta.SpellStats == nil {
+		p.meta.SpellStats = make(map[string]SpellMetaStats)
+	}
+	st := p.meta.SpellStats[spellID]
+	st.DamageDealt += damage
+	p.meta.SpellStats[spellID] = st
+	p.meta.TotalSpellDamageDealt += damage
+}
+
+// RecordSpellHealing safely increments lifetime healing done by a spell.
+func (p *Player) RecordSpellHealing(spellID string, heal int64) {
+	if heal <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recordSpellHealingLocked(spellID, heal)
+}
+
+func (p *Player) recordSpellHealingLocked(spellID string, heal int64) {
+	if p.meta.SpellStats == nil {
+		p.meta.SpellStats = make(map[string]SpellMetaStats)
+	}
+	st := p.meta.SpellStats[spellID]
+	st.HealingDone += heal
+	p.meta.SpellStats[spellID] = st
+	p.meta.TotalSpellHealingDone += heal
 }
 
 // RecordPlayerDefeat safely increments the player's total deaths and enters revival state
@@ -2116,6 +2198,7 @@ func (p *Player) TickSpellState(now time.Time) (hoTTick *ActiveSpellBuff, buffEx
 			if p.stats.HP > 0 && !p.stats.IsReviving {
 				effMax := p.effectiveMaxHPLocked()
 				p.stats.HP = max(0, min(effMax, p.stats.HP+p.activeSpellBuff.HealPerTick))
+				p.recordSpellHealingLocked(p.activeSpellBuff.SpellID, p.activeSpellBuff.HealPerTick)
 			}
 			tickCopy := p.activeSpellBuff
 			hoTTick = &tickCopy
@@ -2260,6 +2343,7 @@ func (p *Player) TryTriggerSpell(now time.Time) (*sorcery.Snapshot, bool) {
 		p.spellCooldownUntil = now.Add(sorc.Interval)
 	}
 
+	p.recordSpellCastLocked(sorc.ID)
 	return &sorc, true
 }
 

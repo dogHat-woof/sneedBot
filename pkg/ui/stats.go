@@ -282,7 +282,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		sb.WriteByte('\n')
 	}
 
-	return sb.String(), totalPages
+	return strings.TrimRight(sb.String(), "\r\n"), totalPages
 }
 
 // PlayerStatRow holds a single statistic entry for the player records view.
@@ -505,6 +505,47 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Combat", "Total Enemies Defeated", fmt.Sprintf("%d foes", pSnap.Meta.TotalEnemiesDefeated)},
 		PlayerStatRow{"Combat", "Total Times Fallen (Deaths)", fmt.Sprintf("%d deaths", pSnap.Meta.TotalTimesFallen)},
 		PlayerStatRow{"Combat", "Encounter K/D Ratio", kd},
+	)
+
+	// 3. Sorcery
+	rows = append(rows,
+		PlayerStatRow{"Sorcery", "Total Spells Cast", fmt.Sprintf("%d casts", pSnap.Meta.TotalSpellsCast)},
+		PlayerStatRow{"Sorcery", "Total Spell Damage", fmt.Sprintf("%d DMG", pSnap.Meta.TotalSpellDamageDealt)},
+		PlayerStatRow{"Sorcery", "Total Spell Healing", fmt.Sprintf("%d HP", pSnap.Meta.TotalSpellHealingDone)},
+	)
+
+	spellList := allSpells
+	if len(spellList) == 0 {
+		spellList = sorcery.DefaultSpells()
+	}
+	for _, sp := range spellList {
+		st := pSnap.Meta.SpellStats[sp.ID]
+		castsStr := fmt.Sprintf("%d casts", st.Casts)
+		if st.Casts == 1 {
+			castsStr = "1 cast"
+		}
+
+		var effectStr string
+		switch {
+		case (sp.HealBase > 0 || sp.IsHoT) && (sp.DamageBase > 0 || sp.DoTBase > 0):
+			effectStr = fmt.Sprintf("%s • %d DMG • %d HP healed", castsStr, st.DamageDealt, st.HealingDone)
+		case sp.HealBase > 0 || sp.IsHoT:
+			effectStr = fmt.Sprintf("%s • %d HP healed", castsStr, st.HealingDone)
+		case sp.DamageBase > 0 || sp.DoTBase > 0:
+			effectStr = fmt.Sprintf("%s • %d DMG dealt", castsStr, st.DamageDealt)
+		case sp.BuffSpeed > 0:
+			effectStr = fmt.Sprintf("%s • +%.0f%% Speed Buff", castsStr, sp.BuffSpeed*100)
+		case sp.BuffCritChance > 0 || sp.BuffCritDamage > 0:
+			effectStr = fmt.Sprintf("%s • +Crit Tempest Buff", castsStr)
+		default:
+			effectStr = castsStr
+		}
+
+		label := fmt.Sprintf("%s %s", sp.Icon, sp.Name)
+		rows = append(rows, PlayerStatRow{"Sorcery", label, effectStr})
+	}
+
+	rows = append(rows,
 		PlayerStatRow{"Progression", "Current Level XP", fmt.Sprintf("%.0f / %.0f XP (%.1f%%)", pSnap.XP, reqXP, (pSnap.XP/reqXP)*100)},
 		PlayerStatRow{"Progression", "XP Required to Next Level", fmt.Sprintf("%.0f XP needed", xpNeeded)},
 		PlayerStatRow{"Progression", "Active Zone Mastery", fmt.Sprintf("Level %d/99 (+%.1f%% XP & Drops, %.2fx Rats)", activeZoneProg.Level, activeZoneBonus, activeZoneRatMult)},
@@ -544,6 +585,8 @@ func getCategoryHeader(category string) (string, string) {
 		return "👤", "Character"
 	case "Combat":
 		return "⚔️", "Combat"
+	case "Sorcery":
+		return "✨", "Sorcery"
 	case "Progression":
 		return "📈", "Progression"
 	case "Records":
@@ -565,7 +608,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	}
 
 	compactHeader := termHeight > 0 && termHeight < 32
-	overheadLines := 21
+	overheadLines := 20
 	if compactHeader {
 		overheadLines = 11
 		if termWidth < 76 {
@@ -573,25 +616,55 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		}
 	}
 
-	availCardLines := max(3, termHeight-overheadLines)
+	// Count categories and spacers needed if all rows were rendered on a single page
+	numCategories := 0
+	var lastCat string
+	for _, r := range rows {
+		if r.Category != lastCat {
+			numCategories++
+			lastCat = r.Category
+		}
+	}
+	totalCatLines := numCategories
+	if !compactHeader && numCategories > 1 {
+		totalCatLines += (numCategories - 1)
+	}
+	minHeightForSinglePage := len(rows)*linesPerItem + totalCatLines + 2 + overheadLines
 
 	var itemsPerPage int
-	if termHeight <= 0 || termHeight >= 50 {
+	if termHeight <= 0 || (termHeight >= minHeightForSinglePage && len(rows) > 0) {
 		itemsPerPage = len(rows)
-	} else if termHeight >= 32 {
-		if termWidth < 74 {
-			itemsPerPage = max(6, (availCardLines-2)/2)
+	} else if termHeight >= 48 {
+		// Medium-tall terminals (48-73 lines, such as standard 60-height):
+		// Split neatly into 2 balanced pages (20 items each) so both pages fit with generous margin.
+		if len(rows) > 12 {
+			itemsPerPage = (len(rows) + 1) / 2
 		} else {
-			itemsPerPage = max(12, availCardLines-3)
+			itemsPerPage = len(rows)
+		}
+	} else if termHeight >= 36 {
+		availCardLines := termHeight - overheadLines
+		if termWidth < 74 {
+			itemsPerPage = max(4, (availCardLines-6)/2)
+		} else {
+			itemsPerPage = max(8, availCardLines-7)
+		}
+	} else if termHeight >= 28 {
+		availCardLines := termHeight - overheadLines
+		if termWidth < 74 {
+			itemsPerPage = max(4, (availCardLines-5)/2)
+		} else {
+			itemsPerPage = max(6, availCardLines-5)
 		}
 	} else if termHeight >= 24 {
 		if termWidth < 74 {
-			itemsPerPage = max(4, (availCardLines-2)/2)
+			itemsPerPage = max(4, (termHeight-overheadLines-4)/2)
 		} else {
-			itemsPerPage = 10
+			itemsPerPage = 9
 		}
 	} else {
-		itemsPerPage = max(3, (availCardLines-2)/linesPerItem)
+		availCardLines := max(3, termHeight-overheadLines)
+		itemsPerPage = max(3, (availCardLines-3)/linesPerItem)
 	}
 
 	totalPages := 1
@@ -720,7 +793,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		sb.WriteByte('\n')
 	}
 
-	return sb.String(), totalPages
+	return strings.TrimRight(sb.String(), "\r\n"), totalPages
 }
 
 // renderProgressBar renders a block-style visual progress bar.
@@ -895,7 +968,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		sb.WriteByte('\n')
 	}
 
-	return sb.String(), totalPages
+	return strings.TrimRight(sb.String(), "\r\n"), totalPages
 }
 
 // FormatPlayerAttributesMenu renders the Final Calculated Attributes & Stat Breakdown tab.
@@ -1157,5 +1230,5 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		sb.WriteByte('\n')
 	}
 
-	return sb.String(), totalPages
+	return strings.TrimRight(sb.String(), "\r\n"), totalPages
 }

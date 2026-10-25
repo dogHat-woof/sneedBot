@@ -1076,6 +1076,17 @@ func TestCombatPlayerSorcerySpellcast(t *testing.T) {
 	if !sawSorceryCast {
 		t.Errorf("Expected to observe Fire Dart sorcery cast event")
 	}
+
+	snap := p.Snapshot()
+	if snap.Meta.TotalSpellsCast == 0 {
+		t.Errorf("Expected TotalSpellsCast > 0, got %d", snap.Meta.TotalSpellsCast)
+	}
+	if snap.Meta.TotalSpellDamageDealt == 0 {
+		t.Errorf("Expected TotalSpellDamageDealt > 0, got %d", snap.Meta.TotalSpellDamageDealt)
+	}
+	if snap.Meta.SpellStats["test_fire_dart"].Casts == 0 {
+		t.Errorf("Expected test_fire_dart casts > 0, got %d", snap.Meta.SpellStats["test_fire_dart"].Casts)
+	}
 }
 
 func TestCombatZephyrFlurrySpeedBuff(t *testing.T) {

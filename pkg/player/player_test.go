@@ -1424,6 +1424,60 @@ func TestSmeltExchange(t *testing.T) {
 	}
 }
 
+func TestRecordSpellStats(t *testing.T) {
+	p := NewPlayer("Sorcerer")
+
+	// 1. Initial zero values
+	snap0 := p.Snapshot()
+	if snap0.Meta.TotalSpellsCast != 0 || snap0.Meta.TotalSpellDamageDealt != 0 || snap0.Meta.TotalSpellHealingDone != 0 {
+		t.Errorf("Expected initial zero spell meta stats, got: %+v", snap0.Meta)
+	}
+
+	// 2. Record spell casts
+	p.RecordSpellCast("earth_verdant_growth")
+	p.RecordSpellCast("earth_verdant_growth")
+	p.RecordSpellCast("fire_flame_dart")
+
+	// 3. Record healing and damage
+	p.RecordSpellHealing("earth_verdant_growth", 50)
+	p.RecordSpellHealing("earth_verdant_growth", 30)
+	p.RecordSpellDamage("fire_flame_dart", 120)
+	p.RecordSpellDamage("fire_flame_dart", 80)
+
+	snap1 := p.Snapshot()
+	if snap1.Meta.TotalSpellsCast != 3 {
+		t.Errorf("Expected 3 TotalSpellsCast, got %d", snap1.Meta.TotalSpellsCast)
+	}
+	if snap1.Meta.TotalSpellDamageDealt != 200 {
+		t.Errorf("Expected 200 TotalSpellDamageDealt, got %d", snap1.Meta.TotalSpellDamageDealt)
+	}
+	if snap1.Meta.TotalSpellHealingDone != 80 {
+		t.Errorf("Expected 80 TotalSpellHealingDone, got %d", snap1.Meta.TotalSpellHealingDone)
+	}
+
+	vgStats := snap1.Meta.SpellStats["earth_verdant_growth"]
+	if vgStats.Casts != 2 || vgStats.HealingDone != 80 || vgStats.DamageDealt != 0 {
+		t.Errorf("Unexpected Verdant Growth stats: %+v", vgStats)
+	}
+
+	fdStats := snap1.Meta.SpellStats["fire_flame_dart"]
+	if fdStats.Casts != 1 || fdStats.DamageDealt != 200 || fdStats.HealingDone != 0 {
+		t.Errorf("Unexpected Flame Dart stats: %+v", fdStats)
+	}
+
+	// 4. Persistence across SaveData and NewPlayerFromSave
+	sd := p.SaveData()
+	p2 := NewPlayerFromSave(sd)
+	snap2 := p2.Snapshot()
+
+	if snap2.Meta.TotalSpellsCast != 3 || snap2.Meta.TotalSpellDamageDealt != 200 || snap2.Meta.TotalSpellHealingDone != 80 {
+		t.Errorf("Restored player mismatch on meta totals: %+v", snap2.Meta)
+	}
+	if snap2.Meta.SpellStats["earth_verdant_growth"].HealingDone != 80 {
+		t.Errorf("Restored player missing Verdant Growth healing: %+v", snap2.Meta.SpellStats["earth_verdant_growth"])
+	}
+}
+
 
 
 

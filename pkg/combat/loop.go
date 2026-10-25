@@ -150,6 +150,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 		defer statusTicker.Stop()
 
 		type activeDoT struct {
+			spellID   string
 			spellName string
 			school    sorcery.Element
 			icon      string
@@ -273,6 +274,9 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// 1. Direct Burst Heal (Water, non-HoT)
 				if sorc.Heal > 0 && !sorc.IsHoT {
 					s.Player.ModifyHP(sorc.Heal)
+					if s.Player != nil {
+						s.Player.RecordSpellHealing(sorc.ID, sorc.Heal)
+					}
 					curHP := s.Player.Snapshot().HP
 					select {
 					case <-ctx.Done():
@@ -299,6 +303,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 					newEnemyHP := s.Enemy.ModifyHP(-sorc.Damage)
 					if s.Player != nil {
 						s.Player.RecordDamageDealt(sorc.Damage)
+						s.Player.RecordSpellDamage(sorc.ID, sorc.Damage)
 					}
 					select {
 					case <-ctx.Done():
@@ -328,6 +333,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 				// 3. Apply DoT on Enemy (Fire / Earth poison)
 				if sorc.DoT > 0 && sorc.DoTTicks > 0 {
 					enemyDoT = &activeDoT{
+						spellID:   sorc.ID,
 						spellName: sorc.Name,
 						school:    sorc.School,
 						icon:      sorc.Icon,
@@ -494,6 +500,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 					newEnemyHP := s.Enemy.ModifyHP(-enemyDoT.dmg)
 					if s.Player != nil {
 						s.Player.RecordDamageDealt(enemyDoT.dmg)
+						s.Player.RecordSpellDamage(enemyDoT.spellID, enemyDoT.dmg)
 					}
 					select {
 					case <-ctx.Done():

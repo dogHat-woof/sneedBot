@@ -630,14 +630,18 @@ func TestFormatPlayerStatsMenu(t *testing.T) {
 		t.Errorf("Expected [N/P] pagination control when totalPages > 1")
 	}
 
-	// 2. Second page (Page 1) contains resource economy stats
+	// 2. Second page (Page 1) contains Sorcery stats, and later page contains resource economy stats
 	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
-	if !strings.Contains(frameP1, "Total Iron Gained") {
-		t.Errorf("Expected iron gained on PlayerStatsMenu Page 1")
+	if !strings.Contains(frameP1, "Verdant Growth") {
+		t.Errorf("Expected Verdant Growth on PlayerStatsMenu Page 1")
+	}
+	frameEcon, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 3, "", snap, eCache)
+	if !strings.Contains(frameEcon, "Total Iron Gained") {
+		t.Errorf("Expected iron gained on PlayerStatsMenu Economy Page")
 	}
 
-	// 3. Tall terminal (60 lines): Fits all stats on a single page (N/P omitted)
-	frameTall, totalPagesTall := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snap, eCache)
+	// 3. Tall terminal (80 lines): Fits all stats on a single page (N/P omitted)
+	frameTall, totalPagesTall := thm.FormatPlayerStatsMenu("v1.0.0", 80, 80, 0, "", snap, eCache)
 	if totalPagesTall != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPagesTall)
 	}
@@ -1404,7 +1408,7 @@ func TestFormatPlayerStatsZoneMastery(t *testing.T) {
 		t.Errorf("Active Zone Mastery row not found in BuildPlayerStats")
 	}
 
-	menu, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 40, 0, "", snap, nil)
+	menu, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 80, 0, "", snap, nil)
 	if !strings.Contains(menu, "Active Zone Mastery") {
 		t.Errorf("FormatPlayerStatsMenu missing Active Zone Mastery row")
 	}
@@ -3485,16 +3489,16 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	}
 
 	// 3. Verify FormatPlayerStatsMenu rendering
-	// Tall terminal (60 lines): contains all completion rates on single page and subheaders
-	frameTall, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snapEnemies, eCache, petCache)
+	// Tall terminal (80 lines): contains all completion rates on single page and subheaders
+	frameTall, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 80, 0, "", snapEnemies, eCache, petCache)
 	for _, lbl := range requiredLabels {
 		if !strings.Contains(frameTall, lbl) {
 			t.Errorf("Tall menu missing %q in frame", lbl)
 		}
 	}
 
-	// Verify all 5 category subheaders appear in the frame
-	expectedSubheaders := []string{"Character", "Combat", "Progression", "Records", "Economy"}
+	// Verify all category subheaders appear in the frame
+	expectedSubheaders := []string{"Character", "Combat", "Sorcery", "Progression", "Records", "Economy"}
 	for _, sh := range expectedSubheaders {
 		if !strings.Contains(frameTall, sh) {
 			t.Errorf("Tall menu missing subheader %q", sh)
@@ -3506,10 +3510,14 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		t.Errorf("Active Zone Mastery wrapped to two lines on 80-width terminal")
 	}
 
-	// 24-line terminal Page 1: contains Records rows
+	// 24-line terminal: Page 1 contains Sorcery rows, Page 2 contains Records rows
 	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snapEnemies, eCache, petCache)
-	if !strings.Contains(frameP1, "Total Game Completion") || !strings.Contains(frameP1, "Bestiary Discovery Rate") {
-		t.Errorf("Page 1 of 24-line menu missing Records completion rows: %s", frameP1)
+	if !strings.Contains(frameP1, "Verdant Growth") {
+		t.Errorf("Page 1 of 24-line menu missing Sorcery rows: %s", frameP1)
+	}
+	frameP2, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 2, "", snapEnemies, eCache, petCache)
+	if !strings.Contains(frameP2, "Total Game Completion") || !strings.Contains(frameP2, "Bestiary Discovery Rate") {
+		t.Errorf("Page 2 of 24-line menu missing Records completion rows: %s", frameP2)
 	}
 
 	// 50-col narrow terminal: no line exceeds 50 columns
@@ -4100,6 +4108,133 @@ func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
 	out := thm.FormatModularLogViewer("v1.0.0", 90, 45, logs, snap, nil, sess)
 	if !strings.Contains(out, "Clash Visualizer") {
 		t.Errorf("Expected Clash Visualizer block in modular log viewer: %s", out)
+	}
+}
+
+func TestBuildPlayerStatsSorcerySection(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Archmagus")
+	p.RecordDamageDealt(5000)
+
+	// Record some sorcery actions
+	p.RecordSpellCast("earth_verdant_growth")
+	p.RecordSpellCast("earth_verdant_growth")
+	p.RecordSpellHealing("earth_verdant_growth", 450)
+
+	p.RecordSpellCast("fire_flame_dart")
+	p.RecordSpellDamage("fire_flame_dart", 1250)
+
+	p.RecordSpellCast("wind_zephyr_flurry")
+
+	snap := p.Snapshot()
+
+	rows := BuildPlayerStats(snap, nil)
+
+	// 1. Verify category ordering: Combat comes before Sorcery, Sorcery comes before Progression
+	var categories []string
+	var lastCat string
+	for _, r := range rows {
+		if r.Category != lastCat {
+			categories = append(categories, r.Category)
+			lastCat = r.Category
+		}
+	}
+
+	expectedOrder := []string{"Character", "Combat", "Sorcery", "Progression", "Records", "Economy"}
+	for i, cat := range expectedOrder {
+		if i >= len(categories) || categories[i] != cat {
+			t.Fatalf("Category order mismatch at %d: got %v, expected %v", i, categories, expectedOrder)
+		}
+	}
+
+	// 2. Map Sorcery rows
+	sorcRows := make(map[string]string)
+	for _, r := range rows {
+		if r.Category == "Sorcery" {
+			sorcRows[r.Label] = r.Value
+		}
+	}
+
+	// 3. Verify totals
+	if sorcRows["Total Spells Cast"] != "4 casts" {
+		t.Errorf("Expected 4 casts, got %s", sorcRows["Total Spells Cast"])
+	}
+	if sorcRows["Total Spell Damage"] != "1250 DMG" {
+		t.Errorf("Expected 1250 DMG, got %s", sorcRows["Total Spell Damage"])
+	}
+	if sorcRows["Total Spell Healing"] != "450 HP" {
+		t.Errorf("Expected 450 HP, got %s", sorcRows["Total Spell Healing"])
+	}
+
+	// 4. Verify individual spells respective of their types
+	if !strings.Contains(sorcRows["🌿 Verdant Growth"], "2 casts • 450 HP healed") {
+		t.Errorf("Unexpected Verdant Growth row: %s", sorcRows["🌿 Verdant Growth"])
+	}
+	if !strings.Contains(sorcRows["🔥 Flame Dart"], "1 cast • 1250 DMG dealt") {
+		t.Errorf("Unexpected Flame Dart row: %s", sorcRows["🔥 Flame Dart"])
+	}
+	if !strings.Contains(sorcRows["💨 Zephyr Flurry"], "1 cast • +35% Speed Buff") {
+		t.Errorf("Unexpected Zephyr Flurry row: %s", sorcRows["💨 Zephyr Flurry"])
+	}
+	if !strings.Contains(sorcRows["🌊 Tidal Surge"], "0 casts • 0 HP healed") {
+		t.Errorf("Unexpected Tidal Surge row: %s", sorcRows["🌊 Tidal Surge"])
+	}
+
+	// 5. Verify menu rendering has Sorcery header
+	frame, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 60, 0, "", snap, nil)
+	if !strings.Contains(frame, "✨ Sorcery") {
+		t.Errorf("Expected Sorcery section header in frame:\n%s", frame)
+	}
+}
+
+func TestFormatPlayerStatsMenuPaginationAndNoOverflow(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("PageTester")
+	snap := p.Snapshot()
+
+	// 1. Verify 60-height terminal (user's window size 103x60)
+	frameP0, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 103, 60, 0, "", snap, nil)
+	if totalPages != 2 {
+		t.Fatalf("Expected exactly 2 pages on 60-line terminal for 40 stats, got %d", totalPages)
+	}
+	if !strings.Contains(frameP0, "Page 1 of 2 (Stats 1-20 of 40)") {
+		t.Errorf("Page 0 header mismatch: %s", frameP0)
+	}
+	if !strings.Contains(frameP0, "[N/P]") {
+		t.Errorf("Expected [N/P] pagination controls on page 0")
+	}
+	lineCountP0 := len(strings.Split(frameP0, "\n"))
+	if lineCountP0 > 60 {
+		t.Errorf("Page 0 has %d lines, exceeding terminal height 60", lineCountP0)
+	}
+
+	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 103, 60, 1, "", snap, nil)
+	if !strings.Contains(frameP1, "Page 2 of 2 (Stats 21-40 of 40)") {
+		t.Errorf("Page 1 header mismatch: %s", frameP1)
+	}
+	if !strings.Contains(frameP1, "Total Iron Gained") {
+		t.Errorf("Expected Economy stats on page 1")
+	}
+	lineCountP1 := len(strings.Split(frameP1, "\n"))
+	if lineCountP1 > 60 {
+		t.Errorf("Page 1 has %d lines, exceeding terminal height 60", lineCountP1)
+	}
+
+	// 2. Verify across diverse terminal heights that no frame overflows height
+	testHeights := []int{24, 28, 32, 40, 50, 60, 70, 75, 80}
+	for _, h := range testHeights {
+		f0, numPages := thm.FormatPlayerStatsMenu("v1.0.0", 80, h, 0, "", snap, nil)
+		lines := len(strings.Split(f0, "\n"))
+		if lines > h {
+			t.Errorf("[Height %d] Page 0 has %d lines, exceeding height %d", h, lines, h)
+		}
+		if numPages > 1 {
+			fLast, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, h, numPages-1, "", snap, nil)
+			lastLines := len(strings.Split(fLast, "\n"))
+			if lastLines > h {
+				t.Errorf("[Height %d] Last page has %d lines, exceeding height %d", h, lastLines, h)
+			}
+		}
 	}
 }
 
