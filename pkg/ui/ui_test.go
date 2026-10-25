@@ -2714,6 +2714,50 @@ func TestRenderAchievementsBlock(t *testing.T) {
 		t.Errorf("Expected achievement progress lines, got: %v", lines)
 	}
 
+	// Test alignment and full names on typical half-screen width (46 cols)
+	renderer.SetEmojiProfile(2, 1, 2)
+	snapSpecific := p.Snapshot()
+	snapSpecific.Achievements = []player.AchievementStatus{
+		{Achievement: player.AllAchievements[2], CurrentLevel: 20, ProgressPct: 0.96}, // Master Artisan (🔨)
+		{Achievement: player.AllAchievements[1], CurrentLevel: 11, ProgressPct: 0.94}, // Titan's Vigor (❤️)
+		{Achievement: player.AllAchievements[3], CurrentLevel: 21, ProgressPct: 0.93}, // Grand Devastator (💥)
+	}
+	lines46 := thm.RenderAchievementsBlock(46, snapSpecific)
+	if len(lines46) != 3 {
+		t.Fatalf("Expected 3 lines, got %d", len(lines46))
+	}
+
+	// Verify no cut-off strings like "Master Arti" or "Titan's Vig"
+	if !strings.Contains(lines46[0], "Master Artisan") {
+		t.Errorf("Line 0 expected full 'Master Artisan', got: %s", lines46[0])
+	}
+	if !strings.Contains(lines46[1], "Titan's Vigor") {
+		t.Errorf("Line 1 expected full 'Titan's Vigor', got: %s", lines46[1])
+	}
+	if !strings.Contains(lines46[2], "Grand Devastator") {
+		t.Errorf("Line 2 expected full 'Grand Devastator', got: %s", lines46[2])
+	}
+
+	// Verify ❤️ has a space after it and does NOT touch the name
+	if strings.Contains(lines46[1], "❤️Titan") {
+		t.Errorf("Line 1 heart icon is touching name without proper spacing: %s", lines46[1])
+	}
+
+	// Verify bracket '[' visual alignment across lines
+	col0 := renderer.VisibleLen(lines46[0][:strings.Index(lines46[0], "[")])
+	col1 := renderer.VisibleLen(lines46[1][:strings.Index(lines46[1], "[")])
+	col2 := renderer.VisibleLen(lines46[2][:strings.Index(lines46[2], "[")])
+	if col0 != col1 || col1 != col2 {
+		t.Errorf("Brackets '[' not visually aligned: line0 at col %d, line1 at col %d, line2 at col %d", col0, col1, col2)
+	}
+
+	// Verify line lengths do not overflow 46
+	for i, l := range lines46 {
+		if vLen := renderer.VisibleLen(l); vLen > 46 {
+			t.Errorf("Line %d exceeds 46 columns (%d > 46): %s", i, vLen, l)
+		}
+	}
+
 	// Max out all achievements on snapshot to test maxed message
 	snapMax := p.Snapshot()
 	snapMax.Achievements = nil

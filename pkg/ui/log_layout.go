@@ -323,6 +323,30 @@ func (t *Theme) RenderLocationBlock(innerWidth int, pSnap player.Snapshot) []str
 	return []string{line1, line2, line3}
 }
 
+// formatAchievementDisplayName returns a clean, recognizable name that fits within maxW,
+// preferring natural abbreviations over arbitrary mid-word character truncation.
+func formatAchievementDisplayName(name string, maxW int) string {
+	if renderer.VisibleLen(name) <= maxW {
+		return name
+	}
+	abbrevs := map[string][]string{
+		"Master Artisan":   {"M. Artisan", "Artisan"},
+		"Titan's Vigor":    {"Titan Vigor", "Titan's Vig.", "Titan"},
+		"Grand Devastator": {"G. Devastator", "Devastator"},
+		"Iron Prospector":  {"Iron Prosp.", "Prospector"},
+		"Silver Merchant":  {"Silver Merc.", "Merchant"},
+		"Bestiary Scholar": {"Bestiary Sch.", "Scholar"},
+	}
+	if candidates, ok := abbrevs[name]; ok {
+		for _, cand := range candidates {
+			if renderer.VisibleLen(cand) <= maxW {
+				return cand
+			}
+		}
+	}
+	return renderer.TruncateVisible(name, maxW)
+}
+
 // RenderAchievementsBlock generates content lines for the Closest Achievements block.
 func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) []string {
 	statuses := pSnap.Achievements
@@ -361,24 +385,49 @@ func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) [
 		return 0
 	})
 
-	barWidth := max(5, min(10, (innerWidth-24)/2))
-	var lines []string
+	useFullSuffix := innerWidth >= 38
+	suffixLen := 14 // " 100% (Lvl 99)" is 14 cells
+	if !useFullSuffix {
+		suffixLen = 9 // " 100% L99" is 9 cells
+	}
 
+	// Non-name non-bar cells:
+	// Icon (2) + Space (1) + Space+[ (2) + ] (1) + suffixLen
+	nonNameBar := 6 + suffixLen
+	available := innerWidth - nonNameBar
+
+	// Allocate space between name (max 16) and bar (min 5, max 12)
+	nameWidth := min(16, max(11, available-8))
+	barWidth := min(12, max(5, available-nameWidth))
+
+	// Rebalance if extra columns remain
+	if rem := innerWidth - (nonNameBar + nameWidth + barWidth); rem > 0 {
+		if nameWidth < 16 {
+			add := min(rem, 16-nameWidth)
+			nameWidth += add
+			rem -= add
+		}
+		if rem > 0 && barWidth < 12 {
+			barWidth = min(12, barWidth+rem)
+		}
+	}
+
+	var lines []string
 	for i := 0; i < 3 && i < len(candidates); i++ {
 		c := candidates[i]
 		gauge := t.renderProgressBar(c.pct, barWidth, t.YellowBold, t.Grey)
-		nameWidth := 11
-		if innerWidth < 36 {
-			nameWidth = 10
+
+		// Icon alignment: ensure 1-cell VS-16 symbols (e.g. ❤️, ⚔️, ⛏️, 🎟️) have trailing padding in 1-cell terminals
+		dispIcon := c.icon
+		if renderer.VS16EmojiWidth() == 1 && renderer.VisibleLen(dispIcon) == 1 {
+			dispIcon += " "
 		}
-		nameStr := c.name
-		if renderer.VisibleLen(nameStr) > nameWidth {
-			nameStr = renderer.TruncateVisible(nameStr, nameWidth)
-		}
+
+		nameStr := formatAchievementDisplayName(c.name, nameWidth)
 		var line string
-		if innerWidth < 38 {
+		if !useFullSuffix {
 			line = fmt.Sprintf("%s %s [%s] %d%% L%d",
-				c.icon,
+				dispIcon,
 				t.TextBold.Sprint(padRight(nameStr, nameWidth)),
 				gauge,
 				int(c.pct*100),
@@ -386,7 +435,7 @@ func (t *Theme) RenderAchievementsBlock(innerWidth int, pSnap player.Snapshot) [
 			)
 		} else {
 			line = fmt.Sprintf("%s %s [%s] %d%% (Lvl %d)",
-				c.icon,
+				dispIcon,
 				t.TextBold.Sprint(padRight(nameStr, nameWidth)),
 				gauge,
 				int(c.pct*100),
