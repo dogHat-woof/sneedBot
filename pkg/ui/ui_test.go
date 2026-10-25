@@ -420,8 +420,8 @@ func TestFormatBestiaryMenu(t *testing.T) {
 
 	// 1. Standard Height (24 lines): Paginated (9 Prospering Grounds + 8 Grasslands = 17 enemies -> 4 pages at 5/page)
 	frame24Page0, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
-	if !strings.Contains(frame24Page0, "Bird") {
-		t.Errorf("Expected discovered Bird on Page 0")
+	if !strings.Contains(frame24Page0, "Suncrest Warbler") {
+		t.Errorf("Expected discovered Suncrest Warbler on Page 0")
 	}
 	if !strings.Contains(frame24Page0, "??? (Undiscovered)") {
 		t.Errorf("Expected undiscovered enemies on Page 0")
@@ -431,8 +431,8 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	}
 
 	frame24Page1, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
-	if !strings.Contains(frame24Page1, "Piglet") {
-		t.Errorf("Expected discovered Piglet on Page 1")
+	if !strings.Contains(frame24Page1, "Truffle Rooter") {
+		t.Errorf("Expected discovered Truffle Rooter on Page 1")
 	}
 
 	frame24Page2, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 2, "", snap, eCache)
@@ -449,7 +449,7 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	if totalPages80 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages80)
 	}
-	if !strings.Contains(frame80, "Piglet") || !strings.Contains(frame80, "Bird") {
+	if !strings.Contains(frame80, "Truffle Rooter") || !strings.Contains(frame80, "Suncrest Warbler") {
 		t.Errorf("Tall frame missing enemies: %s", frame80)
 	}
 	if strings.Contains(frame80, "[N/P]") {

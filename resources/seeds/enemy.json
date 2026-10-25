@@ -1,7 +1,7 @@
 [
   {
     "id": "piglet",
-    "name": "Piglet",
+    "name": "Truffle Rooter",
     "zones": [
       "prospering_grounds"
     ],
@@ -20,7 +20,7 @@
   },
   {
     "id": "bird",
-    "name": "Bird",
+    "name": "Suncrest Warbler",
     "zones": [
       "prospering_grounds"
     ],
@@ -39,7 +39,7 @@
   },
   {
     "id": "snake",
-    "name": "Snake",
+    "name": "Verdant Adder",
     "zones": [
       "prospering_grounds"
     ],
@@ -59,7 +59,7 @@
   },
   {
     "id": "hedgehog",
-    "name": "Hedgehog",
+    "name": "Bristleback Urchin",
     "zones": [
       "prospering_grounds"
     ],
@@ -78,7 +78,7 @@
   },
   {
     "id": "fox",
-    "name": "Fox",
+    "name": "Russet Prowler",
     "zones": [
       "prospering_grounds"
     ],
