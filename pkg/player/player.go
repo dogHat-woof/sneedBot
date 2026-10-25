@@ -2613,3 +2613,90 @@ func (p *Player) TicketsUntilBonus() int {
 	rem := int(p.meta.TicketsRedeemed % 5)
 	return 5 - rem
 }
+
+// SmeltIronToSilver converts iron into silver at a 100:1 ratio.
+func (p *Player) SmeltIronToSilver(silverAmount int64) (bool, string) {
+	if silverAmount <= 0 {
+		return false, "Invalid smelt amount! Must smelt at least 1 Silver."
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	ironCost := silverAmount * 100
+	if p.resources.Iron < ironCost {
+		return false, fmt.Sprintf("Insufficient Iron! You have %d ⛏️, need %d", p.resources.Iron, ironCost)
+	}
+
+	p.resources.Iron -= ironCost
+	p.meta.IronSpent += ironCost
+	p.resources.Silver += silverAmount
+	p.meta.SilverGained += silverAmount
+	p.session.SilverGained += silverAmount
+
+	return true, fmt.Sprintf("Smelted %d Iron into %d Silver! (100:1)", ironCost, silverAmount)
+}
+
+// SmeltMaxIronToSilver converts as much iron as possible into silver at a 100:1 ratio.
+func (p *Player) SmeltMaxIronToSilver() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	maxSilver := p.resources.Iron / 100
+	if maxSilver <= 0 {
+		return false, fmt.Sprintf("Insufficient Iron! You have %d ⛏️, need at least 100 to smelt 1 Silver.", p.resources.Iron)
+	}
+
+	ironCost := maxSilver * 100
+	p.resources.Iron -= ironCost
+	p.meta.IronSpent += ironCost
+	p.resources.Silver += maxSilver
+	p.meta.SilverGained += maxSilver
+	p.session.SilverGained += maxSilver
+
+	return true, fmt.Sprintf("Smelted %d Iron into %d Silver! (100:1)", ironCost, maxSilver)
+}
+
+// SmeltSilverToGold converts silver into gold at a 100:1 ratio.
+func (p *Player) SmeltSilverToGold(goldAmount int64) (bool, string) {
+	if goldAmount <= 0 {
+		return false, "Invalid smelt amount! Must smelt at least 1 Gold."
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	silverCost := goldAmount * 100
+	if p.resources.Silver < silverCost {
+		return false, fmt.Sprintf("Insufficient Silver! You have %d 🪙, need %d", p.resources.Silver, silverCost)
+	}
+
+	p.resources.Silver -= silverCost
+	p.meta.SilverSpent += silverCost
+	p.resources.Gold += goldAmount
+	p.meta.GoldGained += goldAmount
+	p.session.GoldGained += goldAmount
+
+	return true, fmt.Sprintf("Smelted %d Silver into %d Gold! (100:1)", silverCost, goldAmount)
+}
+
+// SmeltMaxSilverToGold converts as much silver as possible into gold at a 100:1 ratio.
+func (p *Player) SmeltMaxSilverToGold() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	maxGold := p.resources.Silver / 100
+	if maxGold <= 0 {
+		return false, fmt.Sprintf("Insufficient Silver! You have %d 🪙, need at least 100 to smelt 1 Gold.", p.resources.Silver)
+	}
+
+	silverCost := maxGold * 100
+	p.resources.Silver -= silverCost
+	p.meta.SilverSpent += silverCost
+	p.resources.Gold += maxGold
+	p.meta.GoldGained += maxGold
+	p.session.GoldGained += maxGold
+
+	return true, fmt.Sprintf("Smelted %d Silver into %d Gold! (100:1)", silverCost, maxGold)
+}
+

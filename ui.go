@@ -814,7 +814,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		status             statusBanner
 		selectedUpgradeIdx = 0
 		selectedSorceryIdx = 0
-		activeTab          = 0 // 0: Upgrades, 1: Sorcery
+		selectedSmelterIdx = 0
+		activeTab          = 0 // 0: Upgrades, 1: Sorcery, 2: Smelter
 	)
 
 	upgradeTypes := []player.UpgradeType{
@@ -842,10 +843,13 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		snap := nf.Player.Snapshot()
 		statusMsg := status.Get()
 		var frame string
-		if activeTab == 0 {
+		switch activeTab {
+		case 0:
 			frame = nf.Theme.FormatUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
-		} else {
+		case 1:
 			frame = nf.Theme.FormatSorceryMenu(Version, termWidth, statusMsg, snap, allSpells, selectedSorceryIdx, termHeight)
+		case 2:
+			frame = nf.Theme.FormatSmelterMenu(Version, termWidth, statusMsg, snap, selectedSmelterIdx, termHeight)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -855,7 +859,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		// Tab switching via Tab key (\t)
 		if rawInput == "\t" || strings.EqualFold(rawInput, "tab") {
-			activeTab = 1 - activeTab
+			activeTab = (activeTab + 1) % 3
 			status.Clear()
 			return false
 		}
@@ -885,6 +889,11 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			status.Clear()
 			return false
 		}
+		if lower == "tab 3" || lower == "t3" || lower == "smelter" || lower == "exchange" {
+			activeTab = 2
+			status.Clear()
+			return false
+		}
 
 		// Handle mouse clicks
 		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
@@ -893,7 +902,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				tabRow = 3
 			}
 			if row >= tabRow-1 && row <= tabRow+1 {
-				activeTab = 1 - activeTab
+				activeTab = (activeTab + 1) % 3
 				status.Clear()
 				return false
 			}
@@ -918,7 +927,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			}
 		}
 
-		if activeTab == 0 {
+		switch activeTab {
+		case 0:
 			// Tab 0: Permanent Upgrades
 			// Arrow navigation
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
@@ -1046,9 +1056,10 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] or [1-9] buy, [Tab] Sorcery, [R] Roll, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] or [1-9] buy, [Tab] switch tabs, [R] Roll, or [Esc] Back."))
 			return false
-		} else {
+
+		case 1:
 			// Tab 1: Sorcery Spellbook
 			// Arrow navigation
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
@@ -1120,9 +1131,65 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-8] select, [Enter] Equip/Unlock, [U] Upgrade, [Tab] Upgrades, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-8] select, [Enter] Equip/Unlock, [U] Upgrade, [Tab] switch tabs, or [Esc] Back."))
+			return false
+
+		case 2:
+			// Tab 2: Smelter Exchange
+			// Arrow navigation
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedSmelterIdx = max(0, selectedSmelterIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedSmelterIdx = min(6, selectedSmelterIdx+1)
+				return false
+			}
+
+			executeSmelt := func(idx int) {
+				var ok bool
+				var msg string
+				switch idx {
+				case 0:
+					ok, msg = nf.Player.SmeltIronToSilver(1)
+				case 1:
+					ok, msg = nf.Player.SmeltIronToSilver(10)
+				case 2:
+					ok, msg = nf.Player.SmeltIronToSilver(100)
+				case 3:
+					ok, msg = nf.Player.SmeltMaxIronToSilver()
+				case 4:
+					ok, msg = nf.Player.SmeltSilverToGold(1)
+				case 5:
+					ok, msg = nf.Player.SmeltSilverToGold(10)
+				case 6:
+					ok, msg = nf.Player.SmeltMaxSilverToGold()
+				}
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+			}
+
+			// Number keys 1-7 to smelt recipe directly
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '7' {
+				idx := int(choice[0] - '1')
+				selectedSmelterIdx = idx
+				executeSmelt(idx)
+				return false
+			}
+
+			// Enter or Right arrow to smelt currently selected recipe
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+				executeSmelt(selectedSmelterIdx)
+				return false
+			}
+
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-7] select & smelt, [Enter] Smelt, [Tab] switch tabs, or [Esc] Back."))
 			return false
 		}
+		return false
 	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
 
 	return nextView, quitGame

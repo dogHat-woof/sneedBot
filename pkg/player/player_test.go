@@ -2,6 +2,7 @@ package player
 
 import (
 	"math"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1318,6 +1319,111 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 		t.Errorf("Failed to unequip sorcery")
 	}
 }
+
+func TestSmeltExchange(t *testing.T) {
+	p := NewPlayer("Smelter")
+
+	// 1. SmeltIronToSilver: Invalid amount
+	ok, msg := p.SmeltIronToSilver(0)
+	if ok || !strings.Contains(msg, "Invalid smelt amount") {
+		t.Errorf("Expected failure for 0 amount, got %v: %s", ok, msg)
+	}
+
+	// 2. Insufficient Iron
+	p.AddIron(50)
+	ok, msg = p.SmeltIronToSilver(1)
+	if ok || !strings.Contains(msg, "Insufficient Iron") {
+		t.Errorf("Expected failure for insufficient iron, got %v: %s", ok, msg)
+	}
+
+	// 3. Successful Smelt 2 Silver for 200 Iron
+	p.AddIron(200) // Now 250 Iron
+	ok, msg = p.SmeltIronToSilver(2)
+	if !ok {
+		t.Fatalf("Expected successful smelt: %s", msg)
+	}
+	snap := p.Snapshot()
+	if snap.Iron != 50 {
+		t.Errorf("Expected 50 Iron remaining, got %d", snap.Iron)
+	}
+	if snap.Silver != 2 {
+		t.Errorf("Expected 2 Silver, got %d", snap.Silver)
+	}
+	if snap.Meta.IronSpent != 200 {
+		t.Errorf("Expected 200 IronSpent meta, got %d", snap.Meta.IronSpent)
+	}
+	if snap.Meta.SilverGained != 2 {
+		t.Errorf("Expected 2 SilverGained meta, got %d", snap.Meta.SilverGained)
+	}
+
+	// 4. SmeltMaxIronToSilver when < 100 Iron
+	ok, msg = p.SmeltMaxIronToSilver()
+	if ok || !strings.Contains(msg, "need at least 100") {
+		t.Errorf("Expected failure for max smelt with 50 iron, got %v: %s", ok, msg)
+	}
+
+	// 5. SmeltMaxIronToSilver with 550 Iron
+	p.AddIron(500) // Now 550 Iron
+	ok, msg = p.SmeltMaxIronToSilver()
+	if !ok {
+		t.Fatalf("Expected successful max smelt: %s", msg)
+	}
+	snap = p.Snapshot()
+	if snap.Iron != 50 {
+		t.Errorf("Expected 50 Iron remaining after max smelt, got %d", snap.Iron)
+	}
+	if snap.Silver != 7 { // 2 + 5
+		t.Errorf("Expected 7 Silver total, got %d", snap.Silver)
+	}
+	if snap.Meta.IronSpent != 700 {
+		t.Errorf("Expected 700 IronSpent meta, got %d", snap.Meta.IronSpent)
+	}
+
+	// 6. SmeltSilverToGold: Invalid & Insufficient
+	ok, msg = p.SmeltSilverToGold(-1)
+	if ok || !strings.Contains(msg, "Invalid smelt amount") {
+		t.Errorf("Expected failure for negative amount, got %v: %s", ok, msg)
+	}
+	ok, msg = p.SmeltSilverToGold(1)
+	if ok || !strings.Contains(msg, "Insufficient Silver") {
+		t.Errorf("Expected failure for insufficient silver (has 7, needs 100), got %v: %s", ok, msg)
+	}
+
+	// 7. Successful SmeltSilverToGold
+	p.AddSilver(193) // Now 200 Silver
+	ok, msg = p.SmeltSilverToGold(1)
+	if !ok {
+		t.Fatalf("Expected successful silver to gold smelt: %s", msg)
+	}
+	snap = p.Snapshot()
+	if snap.Silver != 100 {
+		t.Errorf("Expected 100 Silver remaining, got %d", snap.Silver)
+	}
+	if snap.Gold != 1 {
+		t.Errorf("Expected 1 Gold, got %d", snap.Gold)
+	}
+	if snap.Meta.SilverSpent != 100 {
+		t.Errorf("Expected 100 SilverSpent meta, got %d", snap.Meta.SilverSpent)
+	}
+	if snap.Meta.GoldGained != 1 {
+		t.Errorf("Expected 1 GoldGained meta, got %d", snap.Meta.GoldGained)
+	}
+
+	// 8. SmeltMaxSilverToGold
+	p.AddSilver(150) // Now 250 Silver
+	ok, msg = p.SmeltMaxSilverToGold()
+	if !ok {
+		t.Fatalf("Expected successful max silver to gold smelt: %s", msg)
+	}
+	snap = p.Snapshot()
+	if snap.Silver != 50 {
+		t.Errorf("Expected 50 Silver remaining after max smelt, got %d", snap.Silver)
+	}
+	if snap.Gold != 3 { // 1 + 2
+		t.Errorf("Expected 3 Gold total, got %d", snap.Gold)
+	}
+}
+
 
 
 

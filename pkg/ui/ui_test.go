@@ -3526,13 +3526,83 @@ func TestFormatUpgradesTabBar(t *testing.T) {
 	thm := NewTheme("pastel")
 
 	bar0 := thm.formatUpgradesTabBar(0, 80)
-	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") {
+	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") || !strings.Contains(bar0, "[3] Smelter Exchange") {
 		t.Errorf("TabBar tab 0 mismatch: %s", bar0)
 	}
 
 	bar1 := thm.formatUpgradesTabBar(1, 80)
-	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") {
+	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") || !strings.Contains(bar1, "[3] Smelter Exchange") {
 		t.Errorf("TabBar tab 1 mismatch: %s", bar1)
+	}
+
+	bar2 := thm.formatUpgradesTabBar(2, 80)
+	if !strings.Contains(bar2, "[1] Permanent Upgrades") || !strings.Contains(bar2, "[2] Sorcery Spellbook") || !strings.Contains(bar2, "[3] Smelter Exchange (Active)") {
+		t.Errorf("TabBar tab 2 mismatch: %s", bar2)
+	}
+
+	// Narrow width < 80
+	barNarrow := thm.formatUpgradesTabBar(2, 70)
+	if !strings.Contains(barNarrow, "[1] Upgrades") || !strings.Contains(barNarrow, "[2] Sorcery") || !strings.Contains(barNarrow, "[3] Smelter (Active)") {
+		t.Errorf("TabBar narrow mismatch: %s", barNarrow)
+	}
+}
+
+func TestFormatSmelterMenu(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("Blacksmith")
+	p.AddIron(10132)
+	p.AddSilver(250)
+	p.AddGold(5)
+	snap := p.Snapshot()
+
+	testWidths := []int{100, 80, 75, 65}
+	for _, w := range testWidths {
+		frame := thm.FormatSmelterMenu("v1.0.0", w, "", snap, 3, 35)
+
+		// 1. Check title & treasury
+		if !strings.Contains(frame, "The Smelter & Material Exchange") {
+			t.Errorf("[Width %d] Expected Smelter title in frame", w)
+		}
+		if !strings.Contains(frame, "Available Currencies & Vigor") {
+			t.Errorf("[Width %d] Expected treasury card", w)
+		}
+
+		// 2. Check Silver and Gold crucibles
+		if !strings.Contains(frame, "Silver Crucible") {
+			t.Errorf("[Width %d] Expected Silver Crucible section", w)
+		}
+		if !strings.Contains(frame, "Gold Crucible") {
+			t.Errorf("[Width %d] Expected Gold Crucible section", w)
+		}
+
+		// 3. Check recipes
+		recipes := []string{
+			"Smelt 1 Silver",
+			"Smelt 10 Silver",
+			"Smelt 100 Silver",
+			"Smelt Max Silver",
+			"Smelt 1 Gold",
+			"Smelt 10 Gold",
+			"Smelt Max Gold",
+		}
+		for _, r := range recipes {
+			if !strings.Contains(frame, r) {
+				t.Errorf("[Width %d] Expected recipe %q in frame", w, r)
+			}
+		}
+
+		// 4. Check selection cursor on option 3 (Smelt Max Silver)
+		if !strings.Contains(frame, "►") {
+			t.Errorf("[Width %d] Expected cursor ► on selected recipe", w)
+		}
+
+		// 5. Ensure no line overflows width
+		for lineNum, l := range strings.Split(frame, "\n") {
+			vis := renderer.VisibleLen(l)
+			if vis > w {
+				t.Errorf("[Width %d] Line %d visible length %d exceeds width %d: %q", w, lineNum, vis, w, l)
+			}
+		}
 	}
 }
 

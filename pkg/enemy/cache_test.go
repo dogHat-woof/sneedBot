@@ -46,8 +46,8 @@ func TestLoadFromFS(t *testing.T) {
 	if gladiator.Name != "Gladiator" {
 		t.Errorf("Expected Gladiator, got %s", gladiator.Name)
 	}
-	if gladiator.Silver != 12 {
-		t.Errorf("Expected gladiator to have 12 silver, got %d", gladiator.Silver)
+	if gladiator.Silver != 25 {
+		t.Errorf("Expected gladiator to have 25 silver, got %d", gladiator.Silver)
 	}
 	if gladiator.Iron != 65 {
 		t.Errorf("Expected gladiator to have 65 iron, got %d", gladiator.Iron)

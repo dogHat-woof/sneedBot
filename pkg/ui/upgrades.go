@@ -103,30 +103,43 @@ func (t *Theme) FormatCostCompact(cost player.UpgradeCost, currentLvl int, maxLv
 	return strings.Join(parts, "  ")
 }
 
-// formatUpgradesTabBar renders the 2-tab navigation bar for Upgrades and Sorcery.
+// formatUpgradesTabBar renders the 3-tab navigation bar for Upgrades, Sorcery, and Smelter.
 func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int) string {
 	var parts []string
-	tabs := []struct {
-		num  int
-		name string
-	}{
-		{1, "Permanent Upgrades"},
-		{2, "Sorcery Spellbook"},
+	type tabEntry struct {
+		num       int
+		fullTitle string
+		shortName string
+	}
+	tabs := []tabEntry{
+		{1, "Permanent Upgrades", "Upgrades"},
+		{2, "Sorcery Spellbook", "Sorcery"},
+		{3, "Smelter Exchange", "Smelter"},
+	}
+
+	useShort := termWidth < 80
+	sep := "  "
+	if termWidth >= 88 {
+		sep = "    "
 	}
 
 	for _, tab := range tabs {
 		isActive := (tab.num - 1) == activeTab
+		title := tab.fullTitle
+		if useShort {
+			title = tab.shortName
+		}
 		var label string
 		if isActive {
-			label = fmt.Sprintf("[%d] %s (Active)", tab.num, tab.name)
+			label = fmt.Sprintf("[%d] %s (Active)", tab.num, title)
 			parts = append(parts, t.GoldBold.Sprint(label))
 		} else {
-			label = fmt.Sprintf("[%d] %s", tab.num, tab.name)
+			label = fmt.Sprintf("[%d] %s", tab.num, title)
 			parts = append(parts, t.Hint.Sprint(label))
 		}
 	}
 
-	return t.formatTextCenter(strings.Join(parts, "    "), termWidth)
+	return t.formatTextCenter(strings.Join(parts, sep), termWidth)
 }
 
 var (
@@ -134,6 +147,8 @@ var (
 	upgradeMenuLabels = []string{"Tabs", "Select", "Buy Upgrade", "Roll Ticket", "Back to Logs", "Quit"}
 	sorceryMenuKeys   = []string{"Tab", "↑/↓", "Enter / →", "U", "Esc", "qa"}
 	sorceryMenuLabels = []string{"Tabs", "Select", "Equip / Unlock", "Upgrade Spell", "Back to Logs", "Quit"}
+	smelterMenuKeys   = []string{"Tab", "↑/↓", "Enter / 1-7", "Esc", "qa"}
+	smelterMenuLabels = []string{"Tabs", "Select", "Smelt Ore", "Back to Logs", "Quit"}
 )
 
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu using
@@ -627,6 +642,205 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-8] or [↑/↓] to select spell, [Enter] Equip/Unlock, [U] Upgrade, [Tab] switch tabs, or [Esc] Back"), termWidth))
+	}
+	sb.WriteByte('\n')
+
+	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// FormatSmelterMenu returns a formatted string block of the Smelter material exchange menu,
+// allowing players to trade up bulk lower-tier ores into higher-tier metals.
+func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, selectedIdx int, termHeight int) string {
+	var sb LineBuilder
+	sb.Grow(4096)
+
+	// Header
+	if termHeight == 0 || termHeight >= 32 {
+		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+	}
+	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteByte('\n')
+
+	// Tab Bar
+	sb.WriteLine(t.formatUpgradesTabBar(2, termWidth))
+	sb.WriteByte('\n')
+
+	boxWidth := min(termWidth, 88)
+	if termWidth >= 80 {
+		boxWidth = min(termWidth-4, 88)
+	}
+	if boxWidth < 40 {
+		boxWidth = termWidth
+	}
+	innerWidth := boxWidth - 4
+
+	// Treasury Card
+	if pSnap.Name != "" {
+		reqXP := int64(player.RequiredXP(pSnap.Level))
+		line1 := fmt.Sprintf("%s  •  %s  •  %s",
+			t.TextBold.Sprintf("Lvl %d", pSnap.Level),
+			t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP),
+			t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP),
+		)
+		var line2 string
+		if innerWidth < 68 {
+			line2 = fmt.Sprintf("%s  %s  %s  %s",
+				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
+				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
+				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
+				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
+			)
+		} else {
+			line2 = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
+				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
+				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
+				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
+			)
+		}
+		treasuryCard := t.FrameBlock("💰 Available Currencies & Vigor", []string{line1, line2}, boxWidth, 4, t.GoldBold)
+		for _, l := range treasuryCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+		sb.WriteByte('\n')
+	}
+
+	type smeltOption struct {
+		keyBadge string
+		name     string
+		cost     string
+		yield    string
+		afford   bool
+	}
+
+	maxSilverYield := pSnap.Iron / 100
+	maxIronForSilver := maxSilverYield * 100
+	maxGoldYield := pSnap.Silver / 100
+	maxSilverForGold := maxGoldYield * 100
+
+	options := []smeltOption{
+		{
+			keyBadge: "[1]",
+			name:     "Smelt 1 Silver",
+			cost:     t.IronBold.Sprint("⛏️ 100 Iron"),
+			yield:    t.SilverBold.Sprint("🪙 1 Silver"),
+			afford:   pSnap.Iron >= 100,
+		},
+		{
+			keyBadge: "[2]",
+			name:     "Smelt 10 Silver",
+			cost:     t.IronBold.Sprint("⛏️ 1,000 Iron"),
+			yield:    t.SilverBold.Sprint("🪙 10 Silver"),
+			afford:   pSnap.Iron >= 1000,
+		},
+		{
+			keyBadge: "[3]",
+			name:     "Smelt 100 Silver",
+			cost:     t.IronBold.Sprint("⛏️ 10,000 Iron"),
+			yield:    t.SilverBold.Sprint("🪙 100 Silver"),
+			afford:   pSnap.Iron >= 10000,
+		},
+		{
+			keyBadge: "[4]",
+			name:     "Smelt Max Silver",
+			cost:     t.IronBold.Sprintf("⛏️ %s Iron", formatCompactNumber(maxIronForSilver)),
+			yield:    t.SilverBold.Sprintf("🪙 +%s Silver", formatCompactNumber(maxSilverYield)),
+			afford:   maxSilverYield > 0,
+		},
+		{
+			keyBadge: "[5]",
+			name:     "Smelt 1 Gold",
+			cost:     t.SilverBold.Sprint("🪙 100 Silver"),
+			yield:    t.GoldBold.Sprint("👑 1 Gold"),
+			afford:   pSnap.Silver >= 100,
+		},
+		{
+			keyBadge: "[6]",
+			name:     "Smelt 10 Gold",
+			cost:     t.SilverBold.Sprint("🪙 1,000 Silver"),
+			yield:    t.GoldBold.Sprint("👑 10 Gold"),
+			afford:   pSnap.Silver >= 1000,
+		},
+		{
+			keyBadge: "[7]",
+			name:     "Smelt Max Gold",
+			cost:     t.SilverBold.Sprintf("🪙 %s Silver", formatCompactNumber(maxSilverForGold)),
+			yield:    t.GoldBold.Sprintf("👑 +%s Gold", formatCompactNumber(maxGoldYield)),
+			afford:   maxGoldYield > 0,
+		},
+	}
+
+	var smelterRows []string
+
+	formatRecipeRow := func(idx int, opt smeltOption) string {
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
+		keyBadge := t.OpenBracket + t.ID.Sprint(opt.keyBadge[1:len(opt.keyBadge)-1]) + t.CloseBracket
+		nameStr := opt.name
+		if innerWidth >= 68 {
+			nameStr = padRight(opt.name, 18)
+		}
+
+		var actionBadge string
+		if opt.afford {
+			if strings.Contains(opt.name, "Max") {
+				actionBadge = t.GreenBold.Sprint("[ Enter: Smelt All ]")
+			} else {
+				actionBadge = t.GreenBold.Sprint("[ Enter: Smelt ]")
+			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Insufficient ]")
+		}
+
+		left := fmt.Sprintf("%s%s %s  %s  %s  %s",
+			cursor,
+			keyBadge,
+			t.TextBold.Sprint(nameStr),
+			opt.cost,
+			t.Hint.Sprint("➔"),
+			opt.yield,
+		)
+
+		used := renderer.VisibleLen(left)
+		actLen := renderer.VisibleLen(actionBadge)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			return left + spaces + actionBadge
+		}
+		return left
+	}
+
+	// Section 1: Silver Crucible
+	smelterRows = append(smelterRows, t.SilverBold.Sprint("── 🪙 Silver Crucible (100 Iron ➔ 1 Silver) ──"))
+	for i := 0; i < 4; i++ {
+		smelterRows = append(smelterRows, formatRecipeRow(i, options[i]))
+	}
+
+	smelterRows = append(smelterRows, "")
+
+	// Section 2: Gold Crucible
+	smelterRows = append(smelterRows, t.GoldBold.Sprint("── 👑 Gold Crucible (100 Silver ➔ 1 Gold) ──"))
+	for i := 4; i < 7; i++ {
+		smelterRows = append(smelterRows, formatRecipeRow(i, options[i]))
+	}
+
+	smelterCard := t.FrameBlock("🔥 The Smelter & Material Exchange", smelterRows, boxWidth, len(smelterRows)+2, t.RedBold)
+	for _, l := range smelterCard {
+		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(smelterMenuKeys, smelterMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-7] or [↑/↓] to select recipe, [Enter] to smelt, [Tab] switch tabs, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
