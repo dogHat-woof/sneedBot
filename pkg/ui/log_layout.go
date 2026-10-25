@@ -826,11 +826,11 @@ func (t *Theme) RenderCombatStatsBlock(innerWidth int, pSnap player.Snapshot) []
 		rem := max(0, time.Until(buff.ExpiresAt).Round(100*time.Millisecond))
 		name := buff.SpellName
 		if innerWidth < 34 {
-			line3 = fmt.Sprintf("Buff: %s %s", buff.Icon, t.YellowBold.Sprint(buff.Description))
+			line3 = fmt.Sprintf("Buff: %s%s", padIcon(buff.Icon), t.YellowBold.Sprint(buff.Description))
 		} else if innerWidth < 46 {
-			line3 = fmt.Sprintf("Buff: %s %s (%.1fs)", buff.Icon, t.YellowBold.Sprint(name), rem.Seconds())
+			line3 = fmt.Sprintf("Buff: %s%s (%.1fs)", padIcon(buff.Icon), t.YellowBold.Sprint(name), rem.Seconds())
 		} else {
-			line3 = fmt.Sprintf("Buff: %s %s (%s, %.1fs)", buff.Icon, t.YellowBold.Sprint(name), t.TextBold.Sprint(buff.Description), rem.Seconds())
+			line3 = fmt.Sprintf("Buff: %s%s (%s, %.1fs)", padIcon(buff.Icon), t.YellowBold.Sprint(name), t.TextBold.Sprint(buff.Description), rem.Seconds())
 		}
 	} else {
 		line3 = fmt.Sprintf("Buff: %s", t.Hint.Sprint("None (Ready)"))
@@ -970,11 +970,11 @@ func (t *Theme) RenderSorceryBlock(innerWidth int, pSnap player.Snapshot) []stri
 		lvlBadge := t.GoldBold.Sprintf("Lvl %d/99", sorc.Level)
 		nameBadge := t.TextBold.Sprint(sorc.Name)
 		if innerWidth < 34 {
-			line1 = fmt.Sprintf("Spell: %s %s", sorc.Icon, lvlBadge)
+			line1 = fmt.Sprintf("Spell: %s%s", padIcon(sorc.Icon), lvlBadge)
 		} else if innerWidth < 38 {
-			line1 = fmt.Sprintf("Spell: %s %s %s", sorc.Icon, nameBadge, lvlBadge)
+			line1 = fmt.Sprintf("Spell: %s%s %s", padIcon(sorc.Icon), nameBadge, lvlBadge)
 		} else {
-			line1 = fmt.Sprintf("Equipped: %s %s (%s)", sorc.Icon, nameBadge, lvlBadge)
+			line1 = fmt.Sprintf("Equipped: %s%s (%s)", padIcon(sorc.Icon), nameBadge, lvlBadge)
 		}
 	} else {
 		line1 = fmt.Sprintf("Spell: %s", t.Hint.Sprint("None Equipped"))
@@ -1035,19 +1035,19 @@ func (t *Theme) RenderSorceryBlock(innerWidth int, pSnap player.Snapshot) []stri
 				tag = t.Success.Sprint("★UNLOCK")
 			}
 			if innerWidth < 34 {
-				line3 = fmt.Sprintf("Next: %s L%d %s", best.Icon, best.NextLvl, tag)
+				line3 = fmt.Sprintf("Next: %s%s %s", padIcon(best.Icon), fmt.Sprintf("L%d", best.NextLvl), tag)
 			} else if innerWidth < 40 {
-				line3 = fmt.Sprintf("Next: %s L%d %s (%d%s)", best.Icon, best.NextLvl, tag, best.Cost, gemIcon)
+				line3 = fmt.Sprintf("Next: %s%s %s (%d%s)", padIcon(best.Icon), fmt.Sprintf("L%d", best.NextLvl), tag, best.Cost, padIcon(gemIcon))
 			} else {
-				line3 = fmt.Sprintf("Next: %s %s %s (%d %s Gems)", best.Icon, t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), tag, best.Cost, gemIcon)
+				line3 = fmt.Sprintf("Next: %s%s %s (%d %sGems)", padIcon(best.Icon), t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), tag, best.Cost, padIcon(gemIcon))
 			}
 		} else {
 			if innerWidth < 34 {
-				line3 = fmt.Sprintf("Next: %s L%d [%s] %d%%", best.Icon, best.NextLvl, gauge, int(best.Pct*100))
+				line3 = fmt.Sprintf("Next: %s%s [%s] %d%%", padIcon(best.Icon), fmt.Sprintf("L%d", best.NextLvl), gauge, int(best.Pct*100))
 			} else if innerWidth < 40 {
-				line3 = fmt.Sprintf("Next: %s L%d [%s] %d%% (%d/%d%s)", best.Icon, best.NextLvl, gauge, int(best.Pct*100), best.PlayerGems, best.Cost, gemIcon)
+				line3 = fmt.Sprintf("Next: %s%s [%s] %d%% (%d/%d%s)", padIcon(best.Icon), fmt.Sprintf("L%d", best.NextLvl), gauge, int(best.Pct*100), best.PlayerGems, best.Cost, padIcon(gemIcon))
 			} else {
-				line3 = fmt.Sprintf("Next: %s %s [%s] %d%% (%d/%d %s)", best.Icon, t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), gauge, int(best.Pct*100), best.PlayerGems, best.Cost, gemIcon)
+				line3 = fmt.Sprintf("Next: %s%s [%s] %d%% (%d/%d %sGems)", padIcon(best.Icon), t.TextBold.Sprintf("%s L%d", best.Name, best.NextLvl), gauge, int(best.Pct*100), best.PlayerGems, best.Cost, padIcon(gemIcon))
 			}
 		}
 	}

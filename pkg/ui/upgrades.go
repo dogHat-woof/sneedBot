@@ -455,7 +455,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		t.GreenBold.Sprintf("🪨 %d Earth", gems.Earth),
 		t.RedBold.Sprintf("🔥 %d Fire", gems.Fire),
 		t.LightBlueBold.Sprintf("💧 %d Water", gems.Water),
-		t.YellowBold.Sprintf("🌪️ %d Wind", gems.Wind),
+		t.YellowBold.Sprintf("%s%d Wind", padIcon("🌪️"), gems.Wind),
 	)
 	if innerWidth < 68 {
 		windIcon := "🌪️"
@@ -472,21 +472,21 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 
 	if pSnap.EquippedSorcery != "" && pSnap.Sorcery != nil {
 		cdSec := pSnap.Sorcery.Interval.Seconds()
-		focusLine = fmt.Sprintf("Active Focus: %s %s (%s)",
-			pSnap.Sorcery.Icon,
+		focusLine = fmt.Sprintf("Active Focus: %s%s (%s)",
+			padIcon(pSnap.Sorcery.Icon),
 			t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 			t.TextBold.Sprintf("Cooldown: %.1fs • %s", cdSec, pSnap.Sorcery.EffectDesc),
 		)
 		if renderer.VisibleLen(focusLine) > innerWidth {
-			focusLine = fmt.Sprintf("Active Focus: %s %s (%s)",
-				pSnap.Sorcery.Icon,
+			focusLine = fmt.Sprintf("Active Focus: %s%s (%s)",
+				padIcon(pSnap.Sorcery.Icon),
 				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 				t.TextBold.Sprintf("%.1fs CD", cdSec),
 			)
 		}
 		if renderer.VisibleLen(focusLine) > innerWidth {
-			focusLine = fmt.Sprintf("Active Focus: %s %s",
-				pSnap.Sorcery.Icon,
+			focusLine = fmt.Sprintf("Active Focus: %s%s",
+				padIcon(pSnap.Sorcery.Icon),
 				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 			)
 		}
@@ -518,9 +518,9 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		keyBadge := t.OpenBracket + t.ID.Sprint(fmt.Sprintf("%d", i+1)) + t.CloseBracket
 		var nameBadge string
 		if innerWidth < 68 {
-			nameBadge = fmt.Sprintf("%s %s", sp.Icon, sp.Name)
+			nameBadge = fmt.Sprintf("%s%s", padIcon(sp.Icon), sp.Name)
 		} else {
-			nameBadge = padRight(fmt.Sprintf("%s %s", sp.Icon, sp.Name), 18)
+			nameBadge = padRight(fmt.Sprintf("%s%s", padIcon(sp.Icon), sp.Name), 18)
 		}
 
 		var schoolColor *color.Color

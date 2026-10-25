@@ -4699,6 +4699,100 @@ func TestDefaultModularLogViewerLayoutOrder(t *testing.T) {
 	}
 }
 
+func TestWhirlwindEmojiTerminalPadding(t *testing.T) {
+	thm := NewTheme("pastel")
+	sc := sorcery.DefaultCache()
+	allSpells := sc.All()
+
+	p := player.NewPlayer("WindHero")
+	p.SetSorceryCache(sc)
+	p.AddGemsByElement(sorcery.Wind, 84)
+	p.UnlockSorcery("wind_tailwind_surge")
+	p.EquipSorcery("wind_tailwind_surge")
+
+	// 1. macOS Terminal profile: VS-16 symbols take 1 terminal cell, requiring extra padding
+	renderer.SetEmojiProfile(2, 1, 2)
+	defer renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
+
+	snap := p.Snapshot()
+	frameMac := thm.FormatSorceryMenu("v1.0.0", 80, "", snap, allSpells, 0, 35)
+
+	// Gem pouch check: 14 Wind gems must have extra padding ("🌪️  14 Wind") and never touch ("🌪️14")
+	if strings.Contains(frameMac, "🌪️14") {
+		t.Errorf("Expected padding between whirlwind emoji and 14 Wind in gem pouch, got:\n%s", frameMac)
+	}
+	if !strings.Contains(frameMac, "🌪️  14 Wind") {
+		t.Errorf("Expected '🌪️  14 Wind' with 2 spaces in macOS Terminal profile, got:\n%s", frameMac)
+	}
+
+	// Spell row check: Tailwind Surge row must have extra padding ("🌪️  Tailwind Surge") and never touch ("🌪️Tailwind")
+	if strings.Contains(frameMac, "🌪️Tailwind") {
+		t.Errorf("Whirlwind emoji touching 'Tailwind Surge' in spell list, got:\n%s", frameMac)
+	}
+	if !strings.Contains(frameMac, "🌪️  Tailwind Surge") {
+		t.Errorf("Expected '🌪️  Tailwind Surge' with 2 spaces in spell list under macOS profile, got:\n%s", frameMac)
+	}
+
+	// Active focus check: must not touch
+	if strings.Contains(frameMac, "Active Focus: 🌪️Tailwind") {
+		t.Errorf("Whirlwind emoji touching in Active Focus header, got:\n%s", frameMac)
+	}
+	if !strings.Contains(frameMac, "Active Focus: 🌪️  Tailwind Surge") {
+		t.Errorf("Expected 'Active Focus: 🌪️  Tailwind Surge' with 2 spaces under macOS profile, got:\n%s", frameMac)
+	}
+
+	// Modular log viewer: Sorcery block
+	sorcLines := thm.RenderSorceryBlock(40, snap)
+	if strings.Contains(sorcLines[0], "🌪️Tailwind") {
+		t.Errorf("Whirlwind emoji touching in RenderSorceryBlock line 0: %s", sorcLines[0])
+	}
+	if !strings.Contains(sorcLines[0], "🌪️  Tailwind Surge") {
+		t.Errorf("Expected '🌪️  Tailwind Surge' in RenderSorceryBlock under macOS profile: %s", sorcLines[0])
+	}
+
+	// Modular log viewer: Combat stats block with active Tailwind Surge buff
+	p.SetActiveSpellBuff(player.ActiveSpellBuff{
+		SpellID:      "wind_tailwind_surge",
+		SpellName:    "Tailwind Surge",
+		Icon:         "🌪️",
+		Description:  "+15% Crit / +35% Crit Dmg",
+		BonusCrit:    0.15,
+		BonusCritDmg: 0.35,
+		ExpiresAt:    time.Now().Add(5 * time.Second),
+	})
+	snapBuff := p.Snapshot()
+	combatLines := thm.RenderCombatStatsBlock(40, snapBuff)
+	if strings.Contains(combatLines[2], "🌪️Tailwind") {
+		t.Errorf("Whirlwind emoji touching in RenderCombatStatsBlock buff line: %s", combatLines[2])
+	}
+	if !strings.Contains(combatLines[2], "🌪️  Tailwind Surge") {
+		t.Errorf("Expected '🌪️  Tailwind Surge' in RenderCombatStatsBlock under macOS profile: %s", combatLines[2])
+	}
+
+	// Sand event color legend check
+	legendLines := thm.formatSandLegend(80)
+	legendCombined := strings.Join(legendLines, "\n")
+	if strings.Contains(legendCombined, "🌪️Wind") {
+		t.Errorf("Whirlwind emoji touching 'Wind' in sand legend: %s", legendCombined)
+	}
+	if !strings.Contains(legendCombined, "🌪️  Wind") {
+		t.Errorf("Expected '🌪️  Wind' with 2 spaces in sand legend under macOS profile: %s", legendCombined)
+	}
+
+	// 2. Windows PowerShell / 2-cell profile: VS-16 symbols take 2 terminal cells, needing single space
+	renderer.SetEmojiProfile(2, 2, 2)
+	snapWin := p.Snapshot()
+	frameWin := thm.FormatSorceryMenu("v1.0.0", 80, "", snapWin, allSpells, 0, 35)
+
+	if !strings.Contains(frameWin, "🌪️ 14 Wind") {
+		t.Errorf("Expected '🌪️ 14 Wind' with 1 space in 2-cell profile, got:\n%s", frameWin)
+	}
+	if !strings.Contains(frameWin, "🌪️ Tailwind Surge") {
+		t.Errorf("Expected '🌪️ Tailwind Surge' with 1 space in 2-cell profile, got:\n%s", frameWin)
+	}
+}
+
+
 
 
 

@@ -352,7 +352,13 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			title:   "Sorcery",
 			summary: t.Text.Sprint("Cast elemental magic from ") + t.TextBold.Sprint("[U]") + t.Text.Sprint(" (press ") + t.TextBold.Sprint("[Tab]") + t.Text.Sprint(" for Spellbook)."),
 			bullets: []string{
-				t.Hint.Sprint("Enemies drop elemental gems: Earth (") + t.GreenBold.Sprint("🪨") + t.Hint.Sprint("), Fire (") + t.RedBold.Sprint("🔥") + t.Hint.Sprint("), Water (") + t.LightBlueBold.Sprint("💧") + t.Hint.Sprint("), Wind (") + t.YellowBold.Sprint("🌪️") + t.Hint.Sprint("). Zones feature elemental affinities."),
+				func() string {
+					windIcon := "🌪️"
+					if renderer.VS16EmojiWidth() == 1 {
+						windIcon = "🌪️ "
+					}
+					return t.Hint.Sprint("Enemies drop elemental gems: Earth (") + t.GreenBold.Sprint("🪨") + t.Hint.Sprint("), Fire (") + t.RedBold.Sprint("🔥") + t.Hint.Sprint("), Water (") + t.LightBlueBold.Sprint("💧") + t.Hint.Sprint("), Wind (") + t.YellowBold.Sprint(windIcon) + t.Hint.Sprint("). Zones feature elemental affinities.")
+				}(),
 				t.Hint.Sprint("Unlock spells using gems and equip 1 spell at a time for automatic combat casting:"),
 				t.Hint.Sprint("  • Earth: Verdant Growth (healing over time), Toxic Spores (poison damage)."),
 				t.Hint.Sprint("  • Fire: Flame Burst (burst damage), Molten Core (hybrid damage & burn)."),

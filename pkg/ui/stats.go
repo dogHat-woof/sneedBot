@@ -561,6 +561,12 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 	)
 
 	// 4. Resource Economy (Gained / Spent)
+	windGemsGained := fmt.Sprintf("%d🌪️", pSnap.Meta.GemsGained.Wind)
+	windGemsSpent := fmt.Sprintf("%d🌪️", pSnap.Meta.GemsSpent.Wind)
+	if renderer.VS16EmojiWidth() == 1 {
+		windGemsGained += " "
+		windGemsSpent += " "
+	}
 	rows = append(rows,
 		PlayerStatRow{"Economy", "Total Iron Gained", fmt.Sprintf("%d ⛏️", pSnap.Meta.IronGained)},
 		PlayerStatRow{"Economy", "Total Iron Spent", fmt.Sprintf("%d ⛏️", pSnap.Meta.IronSpent)},
@@ -570,8 +576,8 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Economy", "Total Gold Spent", fmt.Sprintf("%d 👑", pSnap.Meta.GoldSpent)},
 		PlayerStatRow{"Economy", "Total Tickets Gained", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketGained)},
 		PlayerStatRow{"Economy", "Total Tickets Spent", fmt.Sprintf("%d 🎟️", pSnap.Meta.TicketSpent)},
-		PlayerStatRow{"Economy", "Total Gems Gained", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %d🌪️)", pSnap.Meta.GemsGained.Total(), pSnap.Meta.GemsGained.Earth, pSnap.Meta.GemsGained.Fire, pSnap.Meta.GemsGained.Water, pSnap.Meta.GemsGained.Wind)},
-		PlayerStatRow{"Economy", "Total Gems Spent", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %d🌪️)", pSnap.Meta.GemsSpent.Total(), pSnap.Meta.GemsSpent.Earth, pSnap.Meta.GemsSpent.Fire, pSnap.Meta.GemsSpent.Water, pSnap.Meta.GemsSpent.Wind)},
+		PlayerStatRow{"Economy", "Total Gems Gained", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %s)", pSnap.Meta.GemsGained.Total(), pSnap.Meta.GemsGained.Earth, pSnap.Meta.GemsGained.Fire, pSnap.Meta.GemsGained.Water, windGemsGained)},
+		PlayerStatRow{"Economy", "Total Gems Spent", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %s)", pSnap.Meta.GemsSpent.Total(), pSnap.Meta.GemsSpent.Earth, pSnap.Meta.GemsSpent.Fire, pSnap.Meta.GemsSpent.Water, windGemsSpent)},
 	)
 
 	return rows
