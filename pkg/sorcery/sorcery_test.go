@@ -34,6 +34,23 @@ func TestSorceryCacheAndDefaults(t *testing.T) {
 		t.Errorf("Expected Verdant Growth to be HoT with 5 ticks")
 	}
 
+	// Verify Water spells are balanced in line with Verdant Growth
+	tidal, ok := cache.Get("water_tidal_surge")
+	if !ok || tidal == nil {
+		t.Fatalf("Expected to find water_tidal_surge")
+	}
+	if tidal.Interval != 60*time.Second || tidal.IntervalMin != 12*time.Second || tidal.HealBase != 10 || tidal.HealPerLevel != 4 {
+		t.Errorf("Unexpected Tidal Surge balance values: %+v", tidal)
+	}
+
+	ocean, ok := cache.Get("water_ocean_embrace")
+	if !ok || ocean == nil {
+		t.Fatalf("Expected to find water_ocean_embrace")
+	}
+	if ocean.Interval != 65*time.Second || ocean.IntervalMin != 12*time.Second || ocean.HealBase != 16 || ocean.HealPerLevel != 6 {
+		t.Errorf("Unexpected Ocean Embrace balance values: %+v", ocean)
+	}
+
 	// Upgrade cost scaling
 	cost1 := verdant.UpgradeCost(1)
 	cost10 := verdant.UpgradeCost(10)

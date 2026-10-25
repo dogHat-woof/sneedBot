@@ -64,11 +64,11 @@
     "school": "water",
     "icon": "🌊",
     "description": "Surges a crashing wave of enchanted water, providing an immediate burst of restoration.",
-    "interval": 14000000000,
-    "interval_min": 6000000000,
+    "interval": 60000000000,
+    "interval_min": 12000000000,
     "unlock_cost": 35,
-    "heal_base": 25,
-    "heal_per_level": 3,
+    "heal_base": 10,
+    "heal_per_level": 4,
     "is_hot": false
   },
   {
@@ -77,11 +77,11 @@
     "school": "water",
     "icon": "💧",
     "description": "Channels the immense restorative depth of the sunken abyss for a massive direct heal.",
-    "interval": 20000000000,
-    "interval_min": 8000000000,
+    "interval": 65000000000,
+    "interval_min": 12000000000,
     "unlock_cost": 75,
-    "heal_base": 65,
-    "heal_per_level": 5,
+    "heal_base": 16,
+    "heal_per_level": 6,
     "is_hot": false
   },
   {
