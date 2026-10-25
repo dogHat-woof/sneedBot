@@ -1636,7 +1636,7 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 	if !strings.Contains(menuStr, "Roll Ticket") {
 		t.Errorf("FormatUpgradesMenu missing 'Roll Ticket', got: %s", menuStr)
 	}
-	if !strings.Contains(menuStr, "1 🎟️ (3)") {
+	if !strings.Contains(menuStr, "1 🎟️") || !strings.Contains(menuStr, "(3)") {
 		t.Errorf("FormatUpgradesMenu missing ticket count '1 🎟️ (3)', got: %s", menuStr)
 	}
 	if !strings.Contains(menuStr, "3+ Bonus: 0/5") {
@@ -4591,6 +4591,11 @@ func TestFormatSubmenuTopBar(t *testing.T) {
 	}
 	if !strings.Contains(topBarNoEnemy, "Auto-combat active...") {
 		t.Errorf("Expected fallback status when log event is filtered out")
+	}
+
+	// 6. Currency icons in Available Currencies card have proper padding and never touch numbers
+	if strings.Contains(upgradesFrame, "🎟️0") || strings.Contains(upgradesFrame, "⛏️500") {
+		t.Errorf("Expected ticket and iron icons to have padding before numbers in upgrades menu, got:\n%s", upgradesFrame)
 	}
 }
 

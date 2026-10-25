@@ -41,16 +41,16 @@ func (t *Theme) FormatCost(cost player.UpgradeCost, currentLvl int, maxLvl int) 
 
 	var parts []string
 	if cost.Iron > 0 {
-		parts = append(parts, t.IronBold.Sprintf("⛏️ %d Iron", cost.Iron))
+		parts = append(parts, t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), cost.Iron))
 	}
 	if cost.Silver > 0 {
-		parts = append(parts, t.SilverBold.Sprintf("🪙 %d Silver", cost.Silver))
+		parts = append(parts, t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), cost.Silver))
 	}
 	if cost.Gold > 0 {
-		parts = append(parts, t.GoldBold.Sprintf("👑 %d Gold", cost.Gold))
+		parts = append(parts, t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), cost.Gold))
 	}
 	if cost.Ticket > 0 {
-		parts = append(parts, t.TicketBold.Sprintf("🎟️ %d Ticket", cost.Ticket))
+		parts = append(parts, t.TicketBold.Sprintf("%s%d Ticket", padIcon("🎟️"), cost.Ticket))
 	}
 
 	if len(parts) == 0 {
@@ -85,16 +85,16 @@ func (t *Theme) FormatCostCompact(cost player.UpgradeCost, currentLvl int, maxLv
 
 	var parts []string
 	if cost.Iron > 0 {
-		parts = append(parts, t.IronBold.Sprintf("⛏️ %s", formatCompactNumber(cost.Iron)))
+		parts = append(parts, t.IronBold.Sprintf("%s%s", padIcon("⛏️"), formatCompactNumber(cost.Iron)))
 	}
 	if cost.Silver > 0 {
-		parts = append(parts, t.SilverBold.Sprintf("🪙 %s", formatCompactNumber(cost.Silver)))
+		parts = append(parts, t.SilverBold.Sprintf("%s%s", padIcon("🪙"), formatCompactNumber(cost.Silver)))
 	}
 	if cost.Gold > 0 {
-		parts = append(parts, t.GoldBold.Sprintf("👑 %s", formatCompactNumber(cost.Gold)))
+		parts = append(parts, t.GoldBold.Sprintf("%s%s", padIcon("👑"), formatCompactNumber(cost.Gold)))
 	}
 	if cost.Ticket > 0 {
-		parts = append(parts, t.TicketBold.Sprintf("🎟️ %s", formatCompactNumber(cost.Ticket)))
+		parts = append(parts, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), formatCompactNumber(cost.Ticket)))
 	}
 
 	if len(parts) == 0 {
@@ -188,17 +188,17 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		var currLine string
 		if innerWidth < 68 {
 			currLine = fmt.Sprintf("%s  %s  %s  %s",
-				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
-				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
-				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
-				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
+				t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron),
+				t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver),
+				t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold),
+				t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket),
 			)
 		} else {
 			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
-				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
-				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
-				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
-				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
+				t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron),
+				t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver),
+				t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold),
+				t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
 			)
 		}
 		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
@@ -394,7 +394,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	}
 
 	ticketKeyBadge := t.OpenBracket + t.ID.Sprint("R") + t.CloseBracket
-	ticketCostBadge := t.TicketBold.Sprintf("1 🎟️ (%d)", pSnap.Ticket)
+	ticketCostBadge := t.TicketBold.Sprintf("1 %s(%d)", padIcon("🎟️"), pSnap.Ticket)
 
 	ticketLine1 := fmt.Sprintf("%s %s %s %s %s %s",
 		ticketKeyBadge,
@@ -666,17 +666,17 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 		var currLine string
 		if innerWidth < 68 {
 			currLine = fmt.Sprintf("%s  %s  %s  %s",
-				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
-				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
-				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
-				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
+				t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron),
+				t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver),
+				t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold),
+				t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket),
 			)
 		} else {
 			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
-				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
-				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
-				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
-				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
+				t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron),
+				t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver),
+				t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold),
+				t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
 			)
 		}
 		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
