@@ -410,6 +410,8 @@ type Theme struct {
 	InputBuffer  string
 	SandSim      *sand.Simulation
 	EnemyCache   *enemy.Cache
+	ActiveEnemy  *enemy.Snapshot
+	RecentLog    string
 
 	// Rarities
 	RarityCommon   *color.Color

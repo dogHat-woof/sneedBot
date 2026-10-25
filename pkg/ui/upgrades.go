@@ -167,11 +167,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	sb.Grow(4096)
 
 	// Header
-	if termHeight == 0 || termHeight >= 32 {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	// Tab Bar
@@ -187,31 +183,25 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	}
 	innerWidth := boxWidth - 4
 
-	// Treasury & Status Card (unique box format for upgrades menu)
+	// Treasury Card
 	if pSnap.Name != "" {
-		reqXP := int64(player.RequiredXP(pSnap.Level))
-		line1 := fmt.Sprintf("%s  •  %s  •  %s",
-			t.TextBold.Sprintf("Lvl %d", pSnap.Level),
-			t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP),
-			t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP),
-		)
-		var line2 string
+		var currLine string
 		if innerWidth < 68 {
-			line2 = fmt.Sprintf("%s  %s  %s  %s",
+			currLine = fmt.Sprintf("%s  %s  %s  %s",
 				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
 				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
 				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
 				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
 			)
 		} else {
-			line2 = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
 				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
 				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
 				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
 				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
 			)
 		}
-		treasuryCard := t.FrameBlock("💰 Available Currencies & Vigor", []string{line1, line2}, boxWidth, 4, t.GoldBold)
+		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
 		for _, l := range treasuryCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
@@ -442,11 +432,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	sb.Grow(4096)
 
 	// Header
-	if termHeight == 0 || termHeight >= 32 {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	// Tab Bar
@@ -659,11 +645,7 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 	sb.Grow(4096)
 
 	// Header
-	if termHeight == 0 || termHeight >= 32 {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	// Tab Bar
@@ -681,29 +663,23 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 
 	// Treasury Card
 	if pSnap.Name != "" {
-		reqXP := int64(player.RequiredXP(pSnap.Level))
-		line1 := fmt.Sprintf("%s  •  %s  •  %s",
-			t.TextBold.Sprintf("Lvl %d", pSnap.Level),
-			t.MaxHPBold.Sprintf("HP %d/%d", pSnap.HP, pSnap.MaxHP),
-			t.XPBold.Sprintf("XP %d/%d", int64(pSnap.XP), reqXP),
-		)
-		var line2 string
+		var currLine string
 		if innerWidth < 68 {
-			line2 = fmt.Sprintf("%s  %s  %s  %s",
+			currLine = fmt.Sprintf("%s  %s  %s  %s",
 				t.IronBold.Sprintf("⛏️ %d", pSnap.Iron),
 				t.SilverBold.Sprintf("🪙 %d", pSnap.Silver),
 				t.GoldBold.Sprintf("👑 %d", pSnap.Gold),
 				t.TicketBold.Sprintf("🎟️ %d", pSnap.Ticket),
 			)
 		} else {
-			line2 = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
 				t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron),
 				t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver),
 				t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold),
 				t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket),
 			)
 		}
-		treasuryCard := t.FrameBlock("💰 Available Currencies & Vigor", []string{line1, line2}, boxWidth, 4, t.GoldBold)
+		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
 		for _, l := range treasuryCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}

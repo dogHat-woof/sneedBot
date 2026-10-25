@@ -43,9 +43,7 @@ func (t *Theme) FormatSandMenu(
 		sb.WriteLine(t.formatTextCenter(t.FormatRainbow("sneedBot "+version), termWidth))
 		sb.WriteLine(t.formatRainbowHeader("⏳ Sand Mode - Live Particle Visualizer", termWidth))
 	} else {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 		sb.WriteByte('\n')
 		sb.WriteLine(t.formatRainbowHeader("⏳ Sand Mode - Live Particle Visualizer", termWidth))
 	}

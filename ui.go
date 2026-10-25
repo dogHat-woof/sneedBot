@@ -132,6 +132,25 @@ func (s *statusBanner) Get() string {
 // Return true to exit/close the menu, or false to keep running the menu loop.
 type MenuHandler func(termWidth, termHeight int, input string) (shouldExit bool)
 
+func (nf *Sneed) syncLiveCombatStatus() {
+	if nf.Theme == nil {
+		return
+	}
+	if nf.Manager != nil {
+		if ae := nf.Manager.ActiveEnemy(); ae != nil {
+			s := ae.Snapshot()
+			nf.Theme.ActiveEnemy = &s
+		} else {
+			nf.Theme.ActiveEnemy = nil
+		}
+		if logs := nf.Manager.RecentLogs(1); len(logs) > 0 {
+			nf.Theme.RecentLog = nf.Theme.FormatLogEvent(logs[0])
+		} else {
+			nf.Theme.RecentLog = ""
+		}
+	}
+}
+
 // runMenuLoop encapsulates rendering, resize-triggered redrawing, input handling, and optional ticker updates.
 func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -158,6 +177,9 @@ func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 		// 1. Get real-time terminal dimensions
 		w, h := nf.Renderer.UpdateSize()
 
+		// Keep live combat stats in sync for submenu headers
+		nf.syncLiveCombatStatus()
+
 		// 2. Render pass with empty input (handles initial boot + resize + tick redraws)
 		if exit := handler(w, h, ""); exit {
 			return
@@ -178,6 +200,7 @@ func (nf *Sneed) runMenuLoop(handler MenuHandler, tickInterval time.Duration) {
 
 		case rawInput := <-nf.InputChan:
 			w, h = nf.Renderer.Bounds()
+			nf.syncLiveCombatStatus()
 			if exit := handler(w, h, rawInput); exit {
 				return
 			}
@@ -923,9 +946,9 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			}
 
 			if activeTab == 0 {
-				topOverhead := 14
+				topOverhead := 13
 				if termHeight < 32 && termHeight > 0 {
-					topOverhead = 8
+					topOverhead = 7
 				}
 				firstUpgradeRow := topOverhead + 1
 				if row >= firstUpgradeRow && row < firstUpgradeRow+len(upgradeTypes) {

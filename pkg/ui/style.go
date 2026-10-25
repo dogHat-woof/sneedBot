@@ -4,10 +4,13 @@
 package ui
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 
+	"sneeder/pkg/enemy"
+	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 
 	"github.com/fatih/color"
@@ -24,18 +27,195 @@ var (
 	layoutCache   = make(map[layoutCacheKey]string)
 )
 
-// sneedBotTitle returns the main header used to display the logo
+var sneedBotLogoLines = []string{
+	`                         _______       _   `,
+	`                        | | ___ \     | |  `,
+	` ___ _ __   ___  ___  __| | |_/ / ___ | |_ `,
+	`/ __| '_ \ / _ \/ _ \/ _  | ___ \/ _ \| __|`,
+	`\__ \ | | |  __/  __/ (_| | |_/ / (_) | |_ `,
+	`|___/_| |_|\___|\___|\__,_\____/ \___/ \__|`,
+}
+
+// sneedBotLogo returns the main header used to display the logo
 func sneedBotLogo() string {
-	title := `
-                         _______       _   
-                        | | ___ \     | |  
- ___ _ __   ___  ___  __| | |_/ / ___ | |_ 
-/ __| '_ \ / _ \/ _ \/ _  | ___ \/ _ \| __|
-\__ \ | | |  __/  __/ (_| | |_/ / (_) | |_ 
-|___/_| |_|\___|\___|\__,_\____/ \___/ \__|
-                                           
-	`
-	return title
+	return strings.Join(sneedBotLogoLines, "\n")
+}
+
+// renderSubmenuBarsBlock renders the 4 content lines for the Vitality & Combat card in submenu headers:
+// 1. Player Level & HP
+// 2. Player XP
+// 3. Active Foe HP & Status
+// 4. Latest Combat Log Event
+func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, activeEnemy *enemy.Snapshot, recentEvent string) []string {
+	barWidth := max(4, min(10, (innerWidth-18)/2))
+
+	// 1. Player Level & HP
+	maxHP := max(int64(1), pSnap.MaxHP)
+	hpPct := float64(pSnap.HP) / float64(maxHP)
+	var hpColor *color.Color
+	if hpPct > 0.5 {
+		hpColor = t.GreenBold
+	} else if hpPct > 0.25 {
+		hpColor = t.YellowBold
+	} else {
+		hpColor = t.RedBold
+	}
+	hpGauge := t.renderProgressBar(hpPct, barWidth, hpColor, t.Grey)
+	lvlBadge := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
+	var hpText string
+	if innerWidth < 30 {
+		hpText = fmt.Sprintf("%s HP:[%s]%d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	} else if innerWidth < 36 {
+		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	} else {
+		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+	}
+
+	// 2. Player XP
+	reqXP := int64(player.RequiredXP(pSnap.Level))
+	xpPct := float64(pSnap.XP) / float64(max(int64(1), reqXP))
+	xpGauge := t.renderProgressBar(xpPct, barWidth, t.LightPurpleBold, t.Grey)
+	var xpText string
+	if innerWidth < 30 {
+		xpText = fmt.Sprintf("XP:[%s]%d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	} else if innerWidth < 36 {
+		xpText = fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	} else {
+		xpText = fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+	}
+
+	// 3. Foe HP / Status
+	var foeText string
+	if activeEnemy != nil && activeEnemy.CurrentHP > 0 {
+		eMaxHP := max(int64(1), activeEnemy.MaxHP)
+		ePct := float64(activeEnemy.CurrentHP) / float64(eMaxHP)
+		ePctInt := int(ePct * 100)
+
+		foePrefix := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(activeEnemy.Name))
+		prefixLen := renderer.VisibleLen(foePrefix)
+
+		suffixPct := fmt.Sprintf(" %d/%d (%d%%)", activeEnemy.CurrentHP, eMaxHP, ePctInt)
+		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
+
+		suffixShort := fmt.Sprintf(" %d/%d", activeEnemy.CurrentHP, eMaxHP)
+		neededShort := prefixLen + 2 + renderer.VisibleLen(suffixShort)
+
+		if innerWidth >= 34 && neededPct+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededPct)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPct)
+		} else if neededShort+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededShort)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShort)
+		} else {
+			shortLen := renderer.VisibleLen(suffixShort)
+			maxNameLen := max(4, innerWidth-5-2-3-shortLen)
+			truncatedName := renderer.TruncateVisible(activeEnemy.Name, maxNameLen)
+			prefixTrunc := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(truncatedName))
+			foeBarWidth := max(3, innerWidth-renderer.VisibleLen(prefixTrunc)-2-shortLen)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShort)
+		}
+	} else {
+		if innerWidth < 34 {
+			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting battle")
+		} else {
+			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter...")
+		}
+	}
+
+	// 4. Latest Combat Log Event
+	var eventText string
+	if strings.TrimSpace(recentEvent) != "" {
+		eventText = recentEvent
+	} else {
+		eventText = t.Hint.Sprint("⚔️ Auto-combat active...")
+	}
+
+	return []string{hpText, xpText, foeText, eventText}
+}
+
+// FormatSubmenuTopBar renders the top bar for submenus outside the log viewer,
+// positioning the Vitality & Combat block on the left and the sneedBot logo pushed to the right,
+// with the rainbow version subtitle directly under the logo.
+func (t *Theme) FormatSubmenuTopBar(version string, termWidth int, pSnap player.Snapshot, optArgs ...any) string {
+	termHeight := 0
+	activeEnemy := t.ActiveEnemy
+	recentEvent := t.RecentLog
+
+	for _, arg := range optArgs {
+		switch v := arg.(type) {
+		case int:
+			termHeight = v
+		case *enemy.Snapshot:
+			activeEnemy = v
+		case string:
+			recentEvent = v
+		}
+	}
+
+	// On small screen heights (<32), omit the 6-line header to preserve vertical space for menus
+	if termHeight > 0 && termHeight < 32 {
+		return t.formatTextCenter(t.FormatRainbow(version), termWidth)
+	}
+
+	// On narrow widths (<78 cols), side-by-side card + logo does not fit; fallback to centered logo
+	if termWidth < 78 {
+		var sb strings.Builder
+		sb.WriteString(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteByte('\n')
+		sb.WriteString(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+		return sb.String()
+	}
+
+	const logoWidth = 43
+	const leftMargin = 1
+	const rightMargin = 1
+
+	logoLeft := termWidth - logoWidth - rightMargin
+	cardWidth := logoLeft - leftMargin - 2 // Leave at least 2 spaces gap
+	if cardWidth > 62 {
+		cardWidth = 62
+	}
+	if cardWidth < 28 {
+		cardWidth = 28
+	}
+
+	gap := logoLeft - (leftMargin + cardWidth)
+	if gap < 1 {
+		gap = 1
+		cardWidth = logoLeft - leftMargin - 1
+	}
+
+	innerWidth := cardWidth - 4
+	contentLines := t.renderSubmenuBarsBlock(innerWidth, pSnap, activeEnemy, recentEvent)
+	cardLines := t.FrameBlock("📊 Vitality & Combat", contentLines, cardWidth, 6, t.Combat)
+
+	var sb strings.Builder
+	sb.Grow(2048)
+
+	for i := 0; i < 6; i++ {
+		sb.WriteString(getSpaces(leftMargin))
+		if i < len(cardLines) {
+			sb.WriteString(cardLines[i])
+		} else {
+			sb.WriteString(getSpaces(cardWidth))
+		}
+		sb.WriteString(getSpaces(gap))
+		if i < len(sneedBotLogoLines) {
+			sb.WriteString(t.FormatRainbow(sneedBotLogoLines[i]))
+		}
+		sb.WriteByte('\n')
+	}
+
+	// Version subtitle centered under the 43-column logo on the right
+	vLen := renderer.VisibleLen(version)
+	vIndent := logoLeft + max(0, (logoWidth-vLen)/2)
+	sb.WriteString(getSpaces(vIndent))
+	sb.WriteString(t.FormatRainbow(version))
+
+	return sb.String()
 }
 
 // FormatRainbow formats a string character-by-character using the theme's bold colors

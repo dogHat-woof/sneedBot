@@ -27,6 +27,10 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	if len(optArgs) > 0 {
 		selectedIdx = optArgs[0]
 	}
+	termHeight := 0
+	if len(optArgs) > 1 {
+		termHeight = optArgs[1]
+	}
 
 	var keys []string
 	var labels []string
@@ -42,9 +46,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	boxWidth := min(termWidth-4, 84)

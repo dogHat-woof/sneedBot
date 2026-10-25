@@ -177,12 +177,10 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	// 1. Header Banner & Title
 	if !compactHeader {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	if !compactHeader {
-		sb.WriteByte('\n')
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
@@ -682,12 +680,10 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 
 	// 1. Header Banner & Title
 	if !compactHeader {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	if !compactHeader {
-		sb.WriteByte('\n')
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
@@ -852,12 +848,10 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 
 	// 1. Header Banner & Title
 	if !compactHeader {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	if !compactHeader {
-		sb.WriteByte('\n')
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
@@ -993,12 +987,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 
 	// 1. Header Banner & Title
 	if !compactHeader {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
-	if !compactHeader {
-		sb.WriteByte('\n')
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	}
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 

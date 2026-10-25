@@ -53,9 +53,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
 	sb.WriteByte('\n')
 
 	// Configuration Header & Tabs
@@ -141,9 +139,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
 	sb.WriteByte('\n')
 
 	// Configuration Header & Tabs
@@ -242,9 +238,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
 	sb.WriteByte('\n')
 
 	// Configuration Header & Tabs

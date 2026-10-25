@@ -41,11 +41,7 @@ func (t *Theme) FormatPetMenu(
 	sb.Grow(4096)
 
 	// 1. Logo & Header
-	if termHeight == 0 || termHeight >= 32 {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-	}
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	boxWidth := min(termWidth, 76)

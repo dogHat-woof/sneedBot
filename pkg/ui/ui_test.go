@@ -179,7 +179,7 @@ func TestFormatMenus(t *testing.T) {
 	for line := range strings.SplitSeq(upgradesMenu, "\n") {
 		idx := strings.Index(line, "|")
 		// Check rows that contain an upgrade key like [1] .. [9]
-		if idx != -1 && strings.Contains(line, "[") && strings.Contains(line, "Lvl") {
+		if idx != -1 && strings.Contains(line, "Lvl") && strings.Contains(line, "Buy →") {
 			// Calculate visible column index of pipe
 			pipePos := renderer.VisibleLen(line[:idx])
 			if pipeCol == -1 {
@@ -1934,11 +1934,11 @@ func TestFormatAchievementsMenuWrappingAndBoxBorders(t *testing.T) {
 
 		inBox := false
 		for idx, line := range lines {
-			if strings.Contains(line, "┌") {
+			if strings.Contains(line, "┌") && strings.Contains(line, "Hero Lifetime Milestones") {
 				inBox = true
 				continue
 			}
-			if strings.Contains(line, "└") {
+			if inBox && strings.Contains(line, "└") {
 				inBox = false
 				continue
 			}
@@ -3795,7 +3795,7 @@ func TestFormatSmelterMenu(t *testing.T) {
 		if !strings.Contains(frame, "The Smelter & Material Exchange") {
 			t.Errorf("[Width %d] Expected Smelter title in frame", w)
 		}
-		if !strings.Contains(frame, "Available Currencies & Vigor") {
+		if !strings.Contains(frame, "Available Currencies") {
 			t.Errorf("[Width %d] Expected treasury card", w)
 		}
 
@@ -4468,6 +4468,94 @@ func TestFormatPlayerStatsMenuPaginationAndNoOverflow(t *testing.T) {
 				t.Errorf("[Height %d] Last page has %d lines, exceeding height %d", h, lastLines, h)
 			}
 		}
+	}
+}
+
+func TestFormatSubmenuTopBar(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("sneed")
+	p.AddXP(420)
+	p.AddIron(500)
+	snap := p.Snapshot()
+
+	foe := &enemy.Snapshot{
+		Name:      "Meadow Slime",
+		CurrentHP: 60,
+		MaxHP:     100,
+	}
+	recentEvent := "🗡️  [sneed → Meadow Slime] Hit 19 dmg (+1 HP) (36 HP left)"
+
+	// 1. Standard / Wide widths (80, 100, 120): Vitality & Combat card on left, Logo pushed to right
+	for _, w := range []int{80, 100, 120} {
+		topBar := thm.FormatSubmenuTopBar("v1.0.0", w, snap, foe, recentEvent)
+
+		// Must contain card title, bars, and live combat event
+		if !strings.Contains(topBar, "Vitality & Combat") {
+			t.Errorf("[Width %d] Expected Vitality & Combat card in top bar", w)
+		}
+		if !strings.Contains(topBar, "HP:") || !strings.Contains(topBar, "XP:") {
+			t.Errorf("[Width %d] Expected HP and XP bars in top bar", w)
+		}
+		if !strings.Contains(topBar, "Foe: Meadow Slime") {
+			t.Errorf("[Width %d] Expected Foe name in top bar", w)
+		}
+		if !strings.Contains(topBar, "sneed") {
+			t.Errorf("[Width %d] Expected sneed in top bar", w)
+		}
+		if w >= 100 && !strings.Contains(topBar, "Hit 19 dmg") {
+			t.Errorf("[Width %d] Expected recent combat event damage in top bar", w)
+		}
+
+		// Logo elements must be present
+		if !strings.Contains(topBar, "| ___ \\") || !strings.Contains(topBar, "| |_/ /") {
+			t.Errorf("[Width %d] Expected logo ASCII art in top bar", w)
+		}
+
+		// Subtitle must contain version
+		if !strings.Contains(topBar, "v1.0.0") {
+			t.Errorf("[Width %d] Expected version tag in top bar", w)
+		}
+
+		// Every line must stay within w columns
+		for lineNum, line := range strings.Split(topBar, "\n") {
+			vis := renderer.VisibleLen(line)
+			if vis > w {
+				t.Errorf("[Width %d Line %d] Line visible length %d exceeds width %d: %q", w, lineNum, vis, w, line)
+			}
+		}
+	}
+
+	// 2. Narrow width (<78 cols): falls back to centered logo
+	narrowBar := thm.FormatSubmenuTopBar("v1.0.0", 70, snap)
+	if strings.Contains(narrowBar, "Vitality & Combat") {
+		t.Errorf("Narrow terminal (<78 cols) should fallback to centered logo without card")
+	}
+	if !strings.Contains(narrowBar, "| ___ \\") {
+		t.Errorf("Narrow terminal should still contain logo")
+	}
+
+	// 3. Compact height (<32): omits 6-line banner to preserve vertical space
+	compactBar := thm.FormatSubmenuTopBar("v1.0.0", 80, snap, 24)
+	if strings.Contains(compactBar, "Vitality & Combat") || strings.Contains(compactBar, "| ___ \\") {
+		t.Errorf("Compact terminal height (<32) should omit 6-line banner")
+	}
+	if !strings.Contains(compactBar, "v1.0.0") {
+		t.Errorf("Compact terminal height should still show version")
+	}
+
+	// 4. Upgrades menu integration: has top bar and simplified Available Currencies (no duplicate HP/XP)
+	thm.ActiveEnemy = foe
+	thm.RecentLog = recentEvent
+	upgradesFrame := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, 0, 35)
+	if !strings.Contains(upgradesFrame, "Vitality & Combat") {
+		t.Errorf("Expected FormatUpgradesMenu to include top bar Vitality & Combat card")
+	}
+	if !strings.Contains(upgradesFrame, "Available Currencies") {
+		t.Errorf("Expected FormatUpgradesMenu to have Available Currencies card")
+	}
+	// Treasury card should not have duplicate "Available Currencies & Vigor"
+	if strings.Contains(upgradesFrame, "Available Currencies & Vigor") {
+		t.Errorf("Expected FormatUpgradesMenu not to contain redundant '& Vigor' in treasury card")
 	}
 }
 

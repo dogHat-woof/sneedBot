@@ -162,7 +162,7 @@ type helpBlock struct {
 	lines          []string
 }
 
-func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader bool, totalPages, page int) string {
+func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader bool, totalPages, page int, pSnap player.Snapshot) string {
 	var sb LineBuilder
 	sb.Grow(4096)
 	if useCompactHeader {
@@ -174,9 +174,7 @@ func (t *Theme) buildHelpHeader(version string, termWidth int, useCompactHeader 
 			sb.WriteLine(t.formatDelim(termWidth))
 		}
 	} else {
-		sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
-		sb.WriteByte('\n')
-		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
 		sb.WriteByte('\n')
 		sb.WriteLine(t.formatRainbowHeader("❓ Game Guide & Help", termWidth))
 		if totalPages > 1 {
@@ -445,7 +443,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	useCompactHeader := termHeight > 0 && termHeight < 32
 
 	// Measure exact overhead dynamically
-	testHeader := t.buildHelpHeader(version, termWidth, useCompactHeader, 2, 0)
+	testHeader := t.buildHelpHeader(version, termWidth, useCompactHeader, 2, 0, pSnap)
 	testFooter := t.buildHelpFooter(termWidth, 2, statusMsg)
 
 	headerLines := len(strings.Split(strings.TrimRight(testHeader, "\r\n"), "\n"))
@@ -557,7 +555,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	sb.Grow(4096)
 
 	// 1. Header Banner & Title
-	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, totalPages, page)
+	headerStr := t.buildHelpHeader(version, termWidth, useCompactHeader, totalPages, page, pSnap)
 	sb.WriteString(headerStr)
 
 	// 2. Active Page Content in Framed Box with unique light green border
