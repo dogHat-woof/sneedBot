@@ -1663,16 +1663,34 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 
 func TestTicketLogEventFormatting(t *testing.T) {
 	thm := NewTheme("neon")
+
+	// Case 1: Message without leading icon
 	evt := game.LogEvent{
 		Type:      game.LogSystem,
 		SystemMsg: "Ticket Roll! Granted 3 Upgrade(s): Max Health +2 (Lvl 3), Hit Damage +1 (Lvl 2)",
 	}
 	formatted := thm.FormatLogEvent(evt)
-	if !strings.Contains(formatted, "🎟️ ") {
+	if !strings.Contains(formatted, "🎟️") {
 		t.Errorf("Expected ticket icon in formatted log, got: %s", formatted)
 	}
 	if !strings.Contains(formatted, "Ticket Roll!") {
 		t.Errorf("Expected Ticket Roll! in formatted log, got: %s", formatted)
+	}
+	if strings.Count(formatted, "🎟️") != 1 {
+		t.Errorf("Expected exactly 1 ticket icon, got: %s", formatted)
+	}
+
+	// Case 2: Message already containing leading 🎟️ emoji (e.g. from bannerText in ui.go)
+	evtWithEmoji := game.LogEvent{
+		Type:      game.LogSystem,
+		SystemMsg: "🎟️ Ticket Roll! Granted 1 Upgrade(s): Auto-Healer +1 (Lvl 5)",
+	}
+	formattedWithEmoji := thm.FormatLogEvent(evtWithEmoji)
+	if strings.Count(formattedWithEmoji, "🎟️") != 1 {
+		t.Errorf("Expected duplicate ticket emoji to be cleaned up, got: %s", formattedWithEmoji)
+	}
+	if !strings.Contains(formattedWithEmoji, "Ticket Roll! Granted 1 Upgrade(s): Auto-Healer +1 (Lvl 5)") {
+		t.Errorf("Expected message text preserved, got: %s", formattedWithEmoji)
 	}
 }
 

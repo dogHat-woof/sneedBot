@@ -280,33 +280,40 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 	}
 }
 
+// cleanLeadingIcon strips a leading icon (and any trailing whitespace) from msg if present,
+// avoiding duplicate icons when the message payload already includes the icon.
+func cleanLeadingIcon(msg, icon string) string {
+	msg = strings.TrimPrefix(msg, icon)
+	return strings.TrimSpace(msg)
+}
+
 // FormatLogEvent formats any game log event (combat or system) using consistent theme colors
 func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 	if evt.Type == game.LogSystem {
 		lower := strings.ToLower(evt.SystemMsg)
 		if strings.Contains(lower, "zone level up") {
-			return t.Success.Sprintf("%s%s", padIcon("🌟"), evt.SystemMsg)
+			return t.Success.Sprintf("%s%s", padIcon("🌟"), cleanLeadingIcon(evt.SystemMsg, "🌟"))
 		}
 		if strings.Contains(lower, "pet level up") {
-			return t.PetBold.Sprintf("%s%s", padIcon("🐾"), evt.SystemMsg)
+			return t.PetBold.Sprintf("%s%s", padIcon("🐾"), cleanLeadingIcon(evt.SystemMsg, "🐾"))
 		}
 		if strings.Contains(lower, "loot:") || strings.Contains(lower, "gained:") || strings.Contains(lower, "resource") {
-			return t.GoldBold.Sprintf("%s%s", padIcon("💰"), evt.SystemMsg)
+			return t.GoldBold.Sprintf("%s%s", padIcon("💰"), cleanLeadingIcon(evt.SystemMsg, "💰"))
 		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
-			return t.Heal.Sprintf("%s%s", padIcon("💚"), evt.SystemMsg)
+			return t.Heal.Sprintf("%s%s", padIcon("💚"), cleanLeadingIcon(evt.SystemMsg, "💚"))
 		}
 		if strings.Contains(lower, "remaining before revive") || strings.Contains(lower, "awaiting auto-healer") {
-			return t.Hint.Sprintf("%s%s", padIcon("⏳"), evt.SystemMsg)
+			return t.Hint.Sprintf("%s%s", padIcon("⏳"), cleanLeadingIcon(evt.SystemMsg, "⏳"))
 		}
 		if strings.Contains(lower, "saved") {
-			return t.Hint.Sprintf("%s%s", padIcon("💾"), evt.SystemMsg)
+			return t.Hint.Sprintf("%s%s", padIcon("💾"), cleanLeadingIcon(evt.SystemMsg, "💾"))
 		}
 		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") {
-			return t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), evt.SystemMsg)
+			return t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), cleanLeadingIcon(evt.SystemMsg, "🎟️"))
 		}
 		if strings.Contains(lower, "error") {
-			return t.Error.Sprintf("%s%s", padIcon("⚠️"), evt.SystemMsg)
+			return t.Error.Sprintf("%s%s", padIcon("⚠️"), cleanLeadingIcon(evt.SystemMsg, "⚠️"))
 		}
 		return t.Notify.Sprint(evt.SystemMsg)
 	}
