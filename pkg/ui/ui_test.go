@@ -3750,12 +3750,21 @@ func TestRenderResourcesBlockWithGems(t *testing.T) {
 	p.AddGemsByElement(sorcery.Wind, 8)
 	snap := p.Snapshot()
 
+	// Test with 1-cell VS16 width profile (macOS Terminal, Tabby, Linux)
+	renderer.SetEmojiProfile(2, 1, 2)
 	lines := thm.RenderResourcesBlock(40, snap)
 	if len(lines) < 3 {
 		t.Fatalf("Expected 3 lines, got %d", len(lines))
 	}
-	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") {
-		t.Errorf("Expected gem counts in line 3, got: %s", lines[2])
+	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") || !strings.Contains(lines[2], "🌪️ 8") {
+		t.Errorf("Expected gem counts with padded wind gem in line 3, got: %s", lines[2])
+	}
+
+	// Test with 2-cell VS16 width profile (Windows PowerShell / Windows Terminal)
+	renderer.SetEmojiProfile(2, 2, 2)
+	linesWin := thm.RenderResourcesBlock(40, snap)
+	if !strings.Contains(linesWin[2], "🪨12") || !strings.Contains(linesWin[2], "🌪️8") {
+		t.Errorf("Expected gem counts in Windows profile, got: %s", linesWin[2])
 	}
 }
 

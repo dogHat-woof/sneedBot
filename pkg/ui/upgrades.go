@@ -472,11 +472,15 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		t.YellowBold.Sprintf("🌪️ %d Wind", gems.Wind),
 	)
 	if innerWidth < 68 {
+		windIcon := "🌪️"
+		if renderer.VS16EmojiWidth() == 1 {
+			windIcon = "🌪️ "
+		}
 		gemLine = fmt.Sprintf("%s  %s  %s  %s",
 			t.GreenBold.Sprintf("🪨%d", gems.Earth),
 			t.RedBold.Sprintf("🔥%d", gems.Fire),
 			t.LightBlueBold.Sprintf("💧%d", gems.Water),
-			t.YellowBold.Sprintf("🌪️%d", gems.Wind),
+			t.YellowBold.Sprintf("%s%d", windIcon, gems.Wind),
 		)
 	}
 
