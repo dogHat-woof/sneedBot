@@ -4824,6 +4824,62 @@ func TestWhirlwindEmojiTerminalPadding(t *testing.T) {
 	}
 }
 
+func TestFormatAchievementsMenuEmojiTerminalPadding(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("AchieveHero")
+	snap := p.Snapshot()
+
+	// 1. macOS Terminal profile: VS-16 symbols (⚔️, ❤️, ⛏️, 🎟️, 🎖️) take 1 column and require 2-space padding
+	renderer.SetEmojiProfile(2, 1, 2)
+	defer renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
+
+	frameMac, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
+
+	vs16Achievements := []struct {
+		name       string
+		icon       string
+		touchBad   string
+		expectedOK string
+	}{
+		{"Foe Slayer", "⚔️", "⚔️Foe Slayer", "⚔️  Foe Slayer"},
+		{"Titan's Vigor", "❤️", "❤️Titan's Vigor", "❤️  Titan's Vigor"},
+		{"Iron Prospector", "⛏️", "⛏️Iron Prospector", "⛏️  Iron Prospector"},
+		{"High Roller", "🎟️", "🎟️High Roller", "🎟️  High Roller"},
+	}
+
+	for _, a := range vs16Achievements {
+		if strings.Contains(frameMac, a.touchBad) {
+			t.Errorf("Achievement icon %s touches name %s in macOS profile:\n%s", a.icon, a.name, frameMac)
+		}
+		if !strings.Contains(frameMac, a.expectedOK) {
+			t.Errorf("Expected padded '%s' in macOS profile, got:\n%s", a.expectedOK, frameMac)
+		}
+	}
+
+	// Card title check: 🎖️ must not touch Hero Lifetime Milestones
+	if strings.Contains(frameMac, "🎖️Hero Lifetime Milestones") {
+		t.Errorf("Medal emoji touches title in macOS profile:\n%s", frameMac)
+	}
+	if !strings.Contains(frameMac, "🎖️  Hero Lifetime Milestones") {
+		t.Errorf("Expected '🎖️  Hero Lifetime Milestones' with 2 spaces in card title under macOS profile:\n%s", frameMac)
+	}
+
+	// 2. Windows profile (2-cell VS-16): single space padding
+	renderer.SetEmojiProfile(2, 2, 2)
+	frameWin, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
+
+	for _, a := range vs16Achievements {
+		singleSpace := fmt.Sprintf("%s %s", a.icon, a.name)
+		if !strings.Contains(frameWin, singleSpace) {
+			t.Errorf("Expected '%s' with 1 space in 2-cell profile, got:\n%s", singleSpace, frameWin)
+		}
+	}
+	if !strings.Contains(frameWin, "🎖️ Hero Lifetime Milestones") {
+		t.Errorf("Expected '🎖️ Hero Lifetime Milestones' with 1 space in 2-cell profile, got:\n%s", frameWin)
+	}
+}
+
+
 
 
 

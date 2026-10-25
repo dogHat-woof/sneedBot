@@ -893,9 +893,9 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 		}
 
 		bonusDesc := t.Success.Sprint(st.FormatBonus())
-		titleLine := fmt.Sprintf("  %s %s %s   %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
+		titleLine := fmt.Sprintf("  %s%s %s   %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
 		if renderer.VisibleLen(titleLine) > contentWidth && termWidth < 70 {
-			achLines = append(achLines, fmt.Sprintf("  %s %s %s", st.Icon, t.Highlight.Sprint(st.Name), rankBadge))
+			achLines = append(achLines, fmt.Sprintf("  %s%s %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge))
 			achLines = append(achLines, fmt.Sprintf("      %s", bonusDesc))
 		} else {
 			achLines = append(achLines, titleLine)
