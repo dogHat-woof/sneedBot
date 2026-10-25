@@ -92,6 +92,42 @@ func TestPushLogAndHistory(t *testing.T) {
 	if len(recent) != 2 {
 		t.Fatalf("Expected 2 recent logs, got %d", len(recent))
 	}
+	if recent[0].ID >= recent[1].ID || recent[1].ID == 0 {
+		t.Errorf("Expected strictly increasing event IDs, got %d, %d", recent[0].ID, recent[1].ID)
+	}
+}
+
+func TestPushLogMonotonicID(t *testing.T) {
+	mgr := NewManager(nil, nil, nil, 1)
+
+	for i := 1; i <= 10; i++ {
+		mgr.PushLog(LogEvent{Type: LogSystem, SystemMsg: fmt.Sprintf("Log %d", i)})
+	}
+
+	recent := mgr.RecentLogs(10)
+	if len(recent) != 10 {
+		t.Fatalf("Expected 10 logs, got %d", len(recent))
+	}
+
+	for i := 0; i < len(recent); i++ {
+		expectedID := uint64(i + 1)
+		if recent[i].ID != expectedID {
+			t.Errorf("Log %d has ID %d, want %d", i, recent[i].ID, expectedID)
+		}
+	}
+
+	// Verify LogChan receives the exact same IDs
+	for i := 0; i < 10; i++ {
+		select {
+		case evt := <-mgr.LogChan:
+			expectedID := uint64(i + 1)
+			if evt.ID != expectedID {
+				t.Errorf("LogChan evt %d has ID %d, want %d", i, evt.ID, expectedID)
+			}
+		default:
+			t.Fatalf("Expected evt %d in LogChan", i)
+		}
+	}
 }
 
 func TestFormatLogEvent(t *testing.T) {

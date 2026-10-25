@@ -684,16 +684,22 @@ func (nf *Sneed) gameManagerStart(slot int) {
 
 func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 	var logs []string
+	var lastSeenLogID uint64
 
 	filters := nf.Player.LogFilters()
 
 	// Pre-populate with recent logs from history respecting current filters so viewer is never empty upon opening!
-	initialLogs := nf.Manager.RecentLogs(50)
-	for _, evt := range initialLogs {
-		if game.AllowsLog(evt, filters) {
-			msg := nf.Theme.FormatLogEvent(evt)
-			if msg != "" {
-				logs = append(logs, msg)
+	if nf.Manager != nil {
+		initialLogs := nf.Manager.RecentLogs(50)
+		for _, evt := range initialLogs {
+			if evt.ID > lastSeenLogID {
+				lastSeenLogID = evt.ID
+			}
+			if game.AllowsLog(evt, filters) {
+				msg := nf.Theme.FormatLogEvent(evt)
+				if msg != "" {
+					logs = append(logs, msg)
+				}
 			}
 		}
 	}
@@ -706,23 +712,32 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		logBufferCap := max(50, termHeight*2)
 
 		// 2. Non-blockingly drain pending combat logs
-		for {
-			select {
-			case evt := <-nf.Manager.LogChan:
-				if nf.Sand != nil {
-					nf.Sand.ProcessEvent(evt)
-				}
-				if game.AllowsLog(evt, filters) {
-					msg := nf.Theme.FormatLogEvent(evt)
-					if msg != "" {
-						logs = append(logs, msg)
+		if nf.Manager != nil {
+			for {
+				select {
+				case evt := <-nf.Manager.LogChan:
+					if nf.Sand != nil {
+						nf.Sand.ProcessEvent(evt)
 					}
+					// Deduplicate events already loaded from RecentLogs history
+					if evt.ID != 0 && evt.ID <= lastSeenLogID {
+						continue
+					}
+					if evt.ID > lastSeenLogID {
+						lastSeenLogID = evt.ID
+					}
+					if game.AllowsLog(evt, filters) {
+						msg := nf.Theme.FormatLogEvent(evt)
+						if msg != "" {
+							logs = append(logs, msg)
+						}
+					}
+				default:
+					goto Drained
 				}
-			default:
-				goto Drained
 			}
+		Drained:
 		}
-	Drained:
 
 		if nf.Sand != nil {
 			nf.Sand.Tick()

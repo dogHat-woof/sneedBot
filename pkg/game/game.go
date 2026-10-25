@@ -49,6 +49,7 @@ type AutoSaveStatus struct {
 
 // LogEvent represents an entry in the game event logging pipeline.
 type LogEvent struct {
+	ID          uint64
 	Type        LogType
 	CombatEvent *combat.CombatEvent
 	SystemMsg   string
@@ -67,6 +68,7 @@ type Manager struct {
 
 	history        []LogEvent
 	historyCap     int
+	logSeq         uint64
 	lastOutcome    *combat.CombatEvent
 	activeEnemy    *enemy.Instance
 	autoSaveStatus AutoSaveStatus
@@ -196,6 +198,8 @@ func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
 // If the channel buffer is full, it drops the oldest event to guarantee the freshest window.
 func (m *Manager) PushLog(evt LogEvent) {
 	m.mu.Lock()
+	m.logSeq++
+	evt.ID = m.logSeq
 	m.history = append(m.history, evt)
 	if len(m.history) > m.historyCap {
 		m.history = m.history[len(m.history)-m.historyCap:]
