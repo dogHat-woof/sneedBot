@@ -190,7 +190,7 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 
 // RenderBarsBlock generates the content lines for the Vitality & Combat Bars block.
 func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEnemy *enemy.Snapshot) []string {
-	barWidth := max(6, min(14, (innerWidth-22)/2))
+	barWidth := max(5, min(12, (innerWidth-20)/2))
 
 	// 1. Player HP
 	maxHP := max(int64(1), pSnap.MaxHP)
@@ -218,9 +218,9 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 	xpGauge := t.renderProgressBar(xpPct, barWidth, t.LightPurpleBold, t.Grey)
 	var xpText string
 	if innerWidth < 36 {
-		xpText = fmt.Sprintf("XP:      [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+		xpText = fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
 	} else {
-		xpText = fmt.Sprintf("XP:      [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+		xpText = fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
 	}
 
 	// 3. Enemy HP / Status
@@ -228,11 +228,38 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 	if activeEnemy != nil && activeEnemy.CurrentHP > 0 {
 		eMaxHP := max(int64(1), activeEnemy.MaxHP)
 		ePct := float64(activeEnemy.CurrentHP) / float64(eMaxHP)
-		eGauge := t.renderProgressBar(ePct, barWidth, t.MonsterBold, t.Grey)
-		if innerWidth < 36 {
-			foeText = fmt.Sprintf("Foe: %s [%s] %d/%d", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP)
+		ePctInt := int(ePct * 100)
+
+		foePrefix := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(activeEnemy.Name))
+		prefixLen := renderer.VisibleLen(foePrefix)
+
+		// Suffix with percentage
+		suffixPct := fmt.Sprintf(" %d/%d (%d%%)", activeEnemy.CurrentHP, eMaxHP, ePctInt)
+		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
+
+		// Compact suffix without percentage
+		suffixShort := fmt.Sprintf(" %d/%d", activeEnemy.CurrentHP, eMaxHP)
+		neededShort := prefixLen + 2 + renderer.VisibleLen(suffixShort)
+
+		if innerWidth >= 34 && neededPct+3 <= innerWidth {
+			// Fits cleanly with percentage and at least a 3-character bar
+			foeBarWidth := min(barWidth, innerWidth-neededPct)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPct)
+		} else if neededShort+3 <= innerWidth {
+			// Compact fallback without percentage
+			foeBarWidth := min(barWidth, innerWidth-neededShort)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShort)
 		} else {
-			foeText = fmt.Sprintf("Foe: %s [%s] %d/%d (%d%%)", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, activeEnemy.CurrentHP, eMaxHP, int(ePct*100))
+			// Very narrow width or very long enemy name: truncate enemy name to preserve bar and HP values
+			shortLen := renderer.VisibleLen(suffixShort)
+			maxNameLen := max(4, innerWidth-5-2-3-shortLen) // "Foe: " (5) + "[]" (2) + bar (3) + suffix
+			truncatedName := renderer.TruncateVisible(activeEnemy.Name, maxNameLen)
+			prefixTrunc := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(truncatedName))
+			foeBarWidth := max(3, innerWidth-renderer.VisibleLen(prefixTrunc)-2-shortLen)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShort)
 		}
 	} else {
 		if innerWidth < 34 {

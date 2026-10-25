@@ -2597,11 +2597,40 @@ func TestRenderBarsBlock(t *testing.T) {
 	if !strings.Contains(barsWithEnemy[1], "XP:") {
 		t.Errorf("Line 1 missing XP gauge: %s", barsWithEnemy[1])
 	}
+	if !strings.Contains(barsWithEnemy[1], "XP: [") {
+		t.Errorf("Line 1 expected clean 'XP: [' without extra spaces, got: %s", barsWithEnemy[1])
+	}
+	if strings.Contains(barsWithEnemy[1], "XP:  ") {
+		t.Errorf("Line 1 has unwanted extra spacing after XP:, got: %s", barsWithEnemy[1])
+	}
 	if !strings.Contains(barsWithEnemy[2], "Spotted Rat") || !strings.Contains(barsWithEnemy[2], "20/30") {
 		t.Errorf("Line 2 missing enemy details: %s", barsWithEnemy[2])
 	}
 
-	// 2. Without active enemy (nil or dead)
+	// 2. Long enemy name at typical half-screen width (46 cols) - must fit percentage without cut off
+	longEnemies := []string{"Truffle Rooter", "Bristleback Urchin", "Thunderhoof Stallion", "Grand Champion Ignis"}
+	for _, name := range longEnemies {
+		eSnap := &enemy.Snapshot{
+			Name:      name,
+			CurrentHP: 193,
+			MaxHP:     220,
+		}
+		lines := thm.RenderBarsBlock(46, snap, eSnap)
+		if len(lines) != 3 {
+			t.Fatalf("Expected 3 lines, got %d", len(lines))
+		}
+		for lineIdx, line := range lines {
+			if vLen := renderer.VisibleLen(line); vLen > 46 {
+				t.Errorf("[%s Line %d] Exceeds inner width 46 (%d > 46): %s", name, lineIdx, vLen, line)
+			}
+		}
+		// Percentage must be intact on Line 2 (Foe)
+		if !strings.Contains(lines[2], "(87%)") {
+			t.Errorf("[%s] Expected percentage (87%%) intact on Foe line, got: %s", name, lines[2])
+		}
+	}
+
+	// 3. Without active enemy (nil or dead)
 	barsNoEnemy := thm.RenderBarsBlock(40, snap, nil)
 	if !strings.Contains(barsNoEnemy[2], "Awaiting next encounter") {
 		t.Errorf("Line 2 expected awaiting enemy message, got: %s", barsNoEnemy[2])
