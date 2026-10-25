@@ -1012,6 +1012,23 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if len(cfg.Order) != len(AllLogViewerBlocks) {
 		t.Fatalf("Expected %d ordered blocks, got %d", len(AllLogViewerBlocks), len(cfg.Order))
 	}
+	expectedOrder := []string{
+		BlockBars,
+		BlockLocation,
+		BlockLogs,
+		BlockCombatStats,
+		BlockSorcery,
+		BlockSession,
+		BlockResources,
+		BlockAchievements,
+		BlockUpgrades,
+		BlockSand,
+	}
+	for i, b := range expectedOrder {
+		if cfg.Order[i] != b {
+			t.Errorf("Block at index %d = %s, want %s", i, cfg.Order[i], b)
+		}
+	}
 	if cfg.LayoutMode != "auto" {
 		t.Errorf("Expected default layout mode auto, got %s", cfg.LayoutMode)
 	}

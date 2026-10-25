@@ -3040,10 +3040,10 @@ func TestFormatConfigBlocksTab(t *testing.T) {
 	if line9Str == "" || line10Str == "" {
 		t.Fatalf("Failed to find lines #9 and #10 in tab3: %s", tab3)
 	}
-	line9Idx = strings.Index(line9Str, "[ ON  ]")
-	line10Idx = strings.Index(line10Str, "[ ON  ]")
-	if line9Idx != line10Idx {
-		t.Errorf("Toggle badge [ ON  ] not aligned: #9 at index %d, #10 at index %d", line9Idx, line10Idx)
+	line9Vis := renderer.VisibleLen(line9Str[:line9Idx])
+	line10Vis := renderer.VisibleLen(line10Str[:line10Idx])
+	if line9Vis != line10Vis {
+		t.Errorf("Toggle badge [ ON  ] not aligned: #9 at visual column %d, #10 at visual column %d", line9Vis, line10Vis)
 	}
 }
 
@@ -3227,7 +3227,7 @@ func TestModularLogViewerNoBracketedStatsAndLevelInBars(t *testing.T) {
 	logs := []string{"[Combat] Encounter started"}
 	sess := player.SessionStats{}
 
-	out := thm.FormatModularLogViewer("v1.0.0", 80, 35, logs, snap, nil, sess)
+	out := thm.FormatModularLogViewer("v1.0.0", 80, 48, logs, snap, nil, sess)
 
 	// 1. Bracketed stats line should NOT be at the top of modular log viewer
 	if strings.Contains(out, "[HP 50/50]") || strings.Contains(out, "[⛏️ 0 Iron]") {
@@ -4601,6 +4601,104 @@ func TestFormatSubmenuTopBar(t *testing.T) {
 		t.Errorf("Expected ticket and iron icons to have padding before numbers in upgrades menu, got:\n%s", upgradesFrame)
 	}
 }
+
+func TestDefaultModularLogViewerLayoutOrder(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("DefaultHero")
+	snap := p.Snapshot()
+	logs := []string{"[Combat] Encounter started"}
+	sess := player.SessionStats{}
+
+	// Full terminal dimensions so all blocks render without height truncation
+	out := thm.FormatModularLogViewer("v1.0.0", 100, 60, logs, snap, nil, sess)
+
+	// Verify paired and full-width block headers appear in exact row order
+	idxBars := strings.Index(out, "Vitality & Combat")
+	idxLoc := strings.Index(out, "Current Location")
+	idxLogs := strings.Index(out, "Live Combat Logs")
+	idxCombatStats := strings.Index(out, "Combat Stats")
+	idxSorcery := strings.Index(out, "Elemental Sorcery")
+	idxSession := strings.Index(out, "Session Overview")
+	idxResources := strings.Index(out, "Total Resources")
+	idxAchievements := strings.Index(out, "Closest Achievements")
+	idxUpgrades := strings.Index(out, "Closest Upgrade")
+	idxSand := strings.Index(out, "Clash Visualizer")
+
+	indices := []struct {
+		name string
+		idx  int
+	}{
+		{"Vitality & Combat", idxBars},
+		{"Current Location", idxLoc},
+		{"Live Combat Logs", idxLogs},
+		{"Combat Stats", idxCombatStats},
+		{"Elemental Sorcery", idxSorcery},
+		{"Session Overview", idxSession},
+		{"Total Resources", idxResources},
+		{"Closest Achievements", idxAchievements},
+		{"Closest Upgrade", idxUpgrades},
+		{"Clash Visualizer", idxSand},
+	}
+
+	for _, item := range indices {
+		if item.idx == -1 {
+			t.Fatalf("Missing block header %q in output:\n%s", item.name, out)
+		}
+	}
+
+	// Verify paired blocks appear on the same line
+	lines := strings.Split(out, "\n")
+	var row1Found, row3Found, row4Found, row5Found bool
+	for _, l := range lines {
+		if strings.Contains(l, "Vitality & Combat") && strings.Contains(l, "Current Location") {
+			row1Found = true
+		}
+		if strings.Contains(l, "Combat Stats") && strings.Contains(l, "Elemental Sorcery") {
+			row3Found = true
+		}
+		if strings.Contains(l, "Session Overview") && strings.Contains(l, "Total Resources") {
+			row4Found = true
+		}
+		if strings.Contains(l, "Closest Achievements") && strings.Contains(l, "Closest Upgrade") {
+			row5Found = true
+		}
+	}
+
+	if !row1Found {
+		t.Errorf("Row 1: Expected Vitality & Combat and Current Location side-by-side")
+	}
+	if !row3Found {
+		t.Errorf("Row 3: Expected Combat Stats and Elemental Sorcery side-by-side")
+	}
+	if !row4Found {
+		t.Errorf("Row 4: Expected Session Overview and Total Resources side-by-side")
+	}
+	if !row5Found {
+		t.Errorf("Row 5: Expected Closest Achievements and Closest Upgrade side-by-side")
+	}
+
+	// Verify vertical ordering of rows: Row 1 < Row 2 < Row 3 < Row 4 < Row 5 < Row 6
+	if !(idxBars < idxLogs && idxLogs < idxCombatStats && idxCombatStats < idxSession && idxSession < idxAchievements && idxAchievements < idxSand) {
+		t.Errorf("Default row ordering incorrect: bars=%d, logs=%d, stats=%d, session=%d, achievements=%d, sand=%d",
+			idxBars, idxLogs, idxCombatStats, idxSession, idxAchievements, idxSand)
+	}
+
+	// Verify reset defaults restores this exact layout
+	p.MoveLogViewerBlock(player.BlockSand, true) // move sand up
+	p.SetLogViewerConfig(player.DefaultLogViewerConfig())
+	resetSnap := p.Snapshot()
+	resetCfg := resetSnap.LogViewerConfig()
+	defCfg := player.DefaultLogViewerConfig()
+	if len(resetCfg.Order) != len(defCfg.Order) {
+		t.Fatalf("Reset order length mismatch: got %d, want %d", len(resetCfg.Order), len(defCfg.Order))
+	}
+	for i := range defCfg.Order {
+		if resetCfg.Order[i] != defCfg.Order[i] {
+			t.Errorf("Reset block at index %d = %s, want %s", i, resetCfg.Order[i], defCfg.Order[i])
+		}
+	}
+}
+
 
 
 
