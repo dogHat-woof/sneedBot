@@ -3117,8 +3117,11 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 	if !strings.Contains(menuStr, "🔨 Permanent Upgrades") {
 		t.Errorf("FormatUpgradesMenu missing Permanent Upgrades box title")
 	}
-	if !strings.Contains(menuStr, "🎟️ Lucky Ticket Redemption") {
+	if !strings.Contains(menuStr, "Lucky Ticket Redemption") || !strings.Contains(menuStr, "🎟️") {
 		t.Errorf("FormatUpgradesMenu missing Lucky Ticket Redemption box title")
+	}
+	if strings.Contains(menuStr, "🎟️Lucky") {
+		t.Errorf("Expected ticket emoji not to touch 'Lucky' in box title, got: %s", menuStr)
 	}
 
 	// Verify selection cursor

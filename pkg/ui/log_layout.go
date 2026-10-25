@@ -149,6 +149,14 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 	}
 
 	// Header: ┌── Title ──┐ (centered)
+	if renderer.VS16EmojiWidth() == 1 {
+		for _, prefix := range []string{"🎟️ ", "⚔️ ", "⛏️ ", "🗡️ ", "❤️ ", "👁️ ", "🏖️ ", "🗺️ ", "🌪️ ", "⚠️ "} {
+			if strings.HasPrefix(title, prefix) {
+				title = prefix[:len(prefix)-1] + "  " + title[len(prefix):]
+				break
+			}
+		}
+	}
 	titleVisible := renderer.VisibleLen(title)
 	if titleVisible > targetWidth-6 {
 		title = renderer.TruncateVisible(title, max(1, targetWidth-6))

@@ -406,7 +406,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	)
 	ticketLine2 := t.AltText.Sprint("1-5 Upgrades (5 is rare)")
 
-	ticketCard := t.FrameBlock("🎟️ Lucky Ticket Redemption", []string{ticketLine1, ticketLine2}, boxWidth, 4, t.GoldBold)
+	ticketCard := t.FrameBlock(fmt.Sprintf("%sLucky Ticket Redemption", padIcon("🎟️")), []string{ticketLine1, ticketLine2}, boxWidth, 4, t.GoldBold)
 	for _, l := range ticketCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
