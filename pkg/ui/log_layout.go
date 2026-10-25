@@ -415,12 +415,23 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 		)
 	}
 
-	line2 := fmt.Sprintf("Loot: %s  %s  %s  %s",
-		t.IronBold.Sprintf("⛏️%d", sess.IronGained),
-		t.SilverBold.Sprintf("🪙%d", sess.SilverGained),
-		t.GoldBold.Sprintf("👑%d", sess.GoldGained),
-		t.TicketBold.Sprintf("🎟️%d", sess.TicketsGained),
-	)
+	var line2 string
+	ironIcon := "⛏️ "
+	ticketIcon := "🎟️ "
+	if renderer.VS16EmojiWidth() == 1 {
+		ironIcon = "⛏️  "
+		ticketIcon = "🎟️  "
+	}
+	ironLoot := t.IronBold.Sprintf("%s%d", ironIcon, sess.IronGained)
+	silverLoot := t.SilverBold.Sprintf("🪙 %d", sess.SilverGained)
+	goldLoot := t.GoldBold.Sprintf("👑 %d", sess.GoldGained)
+	ticketLoot := t.TicketBold.Sprintf("%s%d", ticketIcon, sess.TicketsGained)
+
+	if innerWidth < 34 {
+		line2 = fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+	} else {
+		line2 = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+	}
 
 	petName := ""
 	if pSnap.Pet != nil && pSnap.Pet.Name != "" {
@@ -460,10 +471,16 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 
 // RenderResourcesBlock generates content lines for the Total Resources block.
 func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []string {
-	ironBadge := t.IronBold.Sprintf("⛏️ %d Iron", pSnap.Iron)
+	ironIcon := "⛏️ "
+	ticketIcon := "🎟️ "
+	if renderer.VS16EmojiWidth() == 1 {
+		ironIcon = "⛏️  "
+		ticketIcon = "🎟️  "
+	}
+	ironBadge := t.IronBold.Sprintf("%s%d Iron", ironIcon, pSnap.Iron)
 	silverBadge := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
 	goldBadge := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
-	ticketBadge := t.TicketBold.Sprintf("🎟️ %d Tickets", pSnap.Ticket)
+	ticketBadge := t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, pSnap.Ticket)
 
 	var line1, line2, line3 string
 	if innerWidth < 36 {
@@ -487,9 +504,9 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 			t.YellowBold.Sprintf("%s%d", windIcon, pSnap.Gems.Wind),
 		)
 	} else if innerWidth < 36 {
-		line3 = t.Hint.Sprintf("Lifetime Iron: ⛏️ %d", pSnap.Meta.IronGained)
+		line3 = t.Hint.Sprintf("Lifetime Iron: %s%d", ironIcon, pSnap.Meta.IronGained)
 	} else {
-		line3 = t.Hint.Sprintf("Lifetime Iron Earned: ⛏️ %d", pSnap.Meta.IronGained)
+		line3 = t.Hint.Sprintf("Lifetime Iron Earned: %s%d", ironIcon, pSnap.Meta.IronGained)
 	}
 
 	return []string{line1, line2, line3}

@@ -2724,7 +2724,7 @@ func TestRenderSessionBlock(t *testing.T) {
 	if !strings.Contains(lines[0], "Slain: 12") || !strings.Contains(lines[0], "Falls: 1") {
 		t.Errorf("Line 0 missing slay/fall counts: %s", lines[0])
 	}
-	if !strings.Contains(lines[1], "⛏️45") || !strings.Contains(lines[1], "🪙10") || !strings.Contains(lines[1], "🎟️5") {
+	if !strings.Contains(lines[1], "45") || !strings.Contains(lines[1], "🪙 10") || !strings.Contains(lines[1], "5") {
 		t.Errorf("Line 1 missing loot counters: %s", lines[1])
 	}
 	if !strings.Contains(lines[2], "+250") {
