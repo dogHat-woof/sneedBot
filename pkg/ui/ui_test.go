@@ -4557,6 +4557,41 @@ func TestFormatSubmenuTopBar(t *testing.T) {
 	if strings.Contains(upgradesFrame, "Available Currencies & Vigor") {
 		t.Errorf("Expected FormatUpgradesMenu not to contain redundant '& Vigor' in treasury card")
 	}
+
+	// 5. Adheres to active log filters configured by player
+	enemyHitEvt := game.LogEvent{
+		Type: game.LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type: combat.EventHit,
+			HitData: &combat.HitContext{
+				AttackerName: "Meadow Slime",
+				TargetName:   "sneed",
+				DamageDealt:  8,
+				IsEnemy:      true,
+			},
+		},
+	}
+
+	// Case 5a: With ShowEnemy enabled, enemy hit is shown
+	filtersWithEnemy := player.LogFilterConfig{ShowPlayer: true, ShowEnemy: true, ShowRewards: true}
+	p.SetLogFilters(filtersWithEnemy)
+	snapWithEnemy := p.Snapshot()
+	topBarWithEnemy := thm.FormatSubmenuTopBar("v1.0.0", 100, snapWithEnemy, foe, enemyHitEvt)
+	if !strings.Contains(topBarWithEnemy, "Meadow Slime") {
+		t.Errorf("Expected enemy hit to be shown when ShowEnemy is true")
+	}
+
+	// Case 5b: With ShowEnemy disabled, enemy hit is filtered out
+	filtersNoEnemy := player.LogFilterConfig{ShowPlayer: true, ShowEnemy: false, ShowRewards: true}
+	p.SetLogFilters(filtersNoEnemy)
+	snapNoEnemy := p.Snapshot()
+	topBarNoEnemy := thm.FormatSubmenuTopBar("v1.0.0", 100, snapNoEnemy, foe, enemyHitEvt)
+	if strings.Contains(topBarNoEnemy, "Hit 8 dmg") {
+		t.Errorf("Expected enemy hit to be filtered out when ShowEnemy is false")
+	}
+	if !strings.Contains(topBarNoEnemy, "Auto-combat active...") {
+		t.Errorf("Expected fallback status when log event is filtered out")
+	}
 }
 
 

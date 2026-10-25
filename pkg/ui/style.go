@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"sneeder/pkg/enemy"
+	"sneeder/pkg/game"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 
@@ -152,6 +153,20 @@ func (t *Theme) FormatSubmenuTopBar(version string, termWidth int, pSnap player.
 			activeEnemy = v
 		case string:
 			recentEvent = v
+		case game.LogEvent:
+			if game.AllowsLog(v, pSnap.LogFilters()) {
+				recentEvent = t.FormatLogEvent(v)
+			} else {
+				recentEvent = ""
+			}
+		case *game.LogEvent:
+			if v != nil {
+				if game.AllowsLog(*v, pSnap.LogFilters()) {
+					recentEvent = t.FormatLogEvent(*v)
+				} else {
+					recentEvent = ""
+				}
+			}
 		}
 	}
 

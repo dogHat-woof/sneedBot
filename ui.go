@@ -143,11 +143,24 @@ func (nf *Sneed) syncLiveCombatStatus() {
 		} else {
 			nf.Theme.ActiveEnemy = nil
 		}
-		if logs := nf.Manager.RecentLogs(1); len(logs) > 0 {
-			nf.Theme.RecentLog = nf.Theme.FormatLogEvent(logs[0])
-		} else {
-			nf.Theme.RecentLog = ""
+
+		var filters player.LogFilterConfig
+		if nf.Player != nil {
+			filters = nf.Player.LogFilters()
 		}
+
+		var latestLog string
+		logs := nf.Manager.RecentLogs(50)
+		for i := len(logs) - 1; i >= 0; i-- {
+			if game.AllowsLog(logs[i], filters) {
+				msg := nf.Theme.FormatLogEvent(logs[i])
+				if msg != "" {
+					latestLog = msg
+					break
+				}
+			}
+		}
+		nf.Theme.RecentLog = latestLog
 	}
 }
 
