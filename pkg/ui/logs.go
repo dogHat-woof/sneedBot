@@ -11,8 +11,18 @@ import (
 
 	"sneeder/pkg/combat"
 	"sneeder/pkg/game"
+	"sneeder/pkg/renderer"
 	"sneeder/pkg/sorcery"
 )
+
+// padIcon returns the icon followed by a space, adding extra padding for 1-cell VS-16 symbols
+// in terminals that advance only 1 column for them so that text/brackets never touch the glyph.
+func padIcon(icon string) string {
+	if renderer.VS16EmojiWidth() == 1 && renderer.VisibleLen(icon) == 1 {
+		return icon + "  "
+	}
+	return icon + " "
+}
 
 // FormatCombatEvent formats a combat event into a themed visual string
 func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
@@ -30,21 +40,21 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 
 		var sb strings.Builder
 		if hd.IsPet {
-			sb.WriteString("🐾 ")
+			sb.WriteString(padIcon("🐾"))
 			sb.WriteString(t.OpenBracket)
 			sb.WriteString(t.PetBold.Sprint(hd.AttackerName))
 			sb.WriteString(t.Text.Sprint(" → "))
 			sb.WriteString(t.MonsterBold.Sprint(hd.TargetName))
 			sb.WriteString(t.CloseBracket)
 		} else if hd.IsEnemy {
-			sb.WriteString("👾 ")
+			sb.WriteString(padIcon("👾"))
 			sb.WriteString(t.OpenBracket)
 			sb.WriteString(t.MonsterBold.Sprint(hd.AttackerName))
 			sb.WriteString(t.Text.Sprint(" → "))
 			sb.WriteString(t.SneedBold.Sprint(hd.TargetName))
 			sb.WriteString(t.CloseBracket)
 		} else {
-			sb.WriteString("🗡️ ")
+			sb.WriteString(padIcon("🗡️"))
 			sb.WriteString(t.OpenBracket)
 			sb.WriteString(t.SneedBold.Sprint(hd.AttackerName))
 			sb.WriteString(t.Text.Sprint(" → "))
@@ -53,11 +63,11 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 		}
 		sb.WriteString(" ")
 		if hd.IsDoubleHit && hd.IsCrit {
-			sb.WriteString(t.DoubleHitBold.Sprint("⚔️ DOUBLE!"))
+			sb.WriteString(t.DoubleHitBold.Sprintf("%sDOUBLE!", padIcon("⚔️")))
 			sb.WriteString(" ")
 			sb.WriteString(t.CritHit.Sprint("⚡ CRIT!"))
 		} else if hd.IsDoubleHit {
-			sb.WriteString(t.DoubleHitBold.Sprint("⚔️ DOUBLE HIT!"))
+			sb.WriteString(t.DoubleHitBold.Sprintf("%sDOUBLE HIT!", padIcon("⚔️")))
 		} else if hd.IsCrit {
 			sb.WriteString(t.CritHit.Sprint("⚡ CRIT!"))
 		} else {
@@ -131,28 +141,28 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 				parts = append(parts, t.XPBold.Sprintf("+%.0f XP", ce.ResourceData.XP))
 			}
 			if ce.ResourceData.Iron > 0 {
-				parts = append(parts, t.IronBold.Sprintf("⛏️ %d Iron", ce.ResourceData.Iron))
+				parts = append(parts, t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), ce.ResourceData.Iron))
 			}
 			if ce.ResourceData.Silver > 0 {
-				parts = append(parts, t.SilverBold.Sprintf("🪙 %d Silver", ce.ResourceData.Silver))
+				parts = append(parts, t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), ce.ResourceData.Silver))
 			}
 			if ce.ResourceData.Gold > 0 {
-				parts = append(parts, t.GoldBold.Sprintf("👑 %d Gold", ce.ResourceData.Gold))
+				parts = append(parts, t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), ce.ResourceData.Gold))
 			}
 			if ce.ResourceData.Ticket > 0 {
-				parts = append(parts, t.TicketBold.Sprintf("🎟️ %d Ticket", ce.ResourceData.Ticket))
+				parts = append(parts, t.TicketBold.Sprintf("%s%d Ticket", padIcon("🎟️"), ce.ResourceData.Ticket))
 			}
 			if ce.ResourceData.Gems.Earth > 0 {
-				parts = append(parts, t.GreenBold.Sprintf("🪨 %d Earth Gem", ce.ResourceData.Gems.Earth))
+				parts = append(parts, t.GreenBold.Sprintf("%s%d Earth Gem", padIcon("🪨"), ce.ResourceData.Gems.Earth))
 			}
 			if ce.ResourceData.Gems.Fire > 0 {
-				parts = append(parts, t.RedBold.Sprintf("🔥 %d Fire Gem", ce.ResourceData.Gems.Fire))
+				parts = append(parts, t.RedBold.Sprintf("%s%d Fire Gem", padIcon("🔥"), ce.ResourceData.Gems.Fire))
 			}
 			if ce.ResourceData.Gems.Water > 0 {
-				parts = append(parts, t.LightBlueBold.Sprintf("💧 %d Water Gem", ce.ResourceData.Gems.Water))
+				parts = append(parts, t.LightBlueBold.Sprintf("%s%d Water Gem", padIcon("💧"), ce.ResourceData.Gems.Water))
 			}
 			if ce.ResourceData.Gems.Wind > 0 {
-				parts = append(parts, t.YellowBold.Sprintf("🌪️ %d Wind Gem", ce.ResourceData.Gems.Wind))
+				parts = append(parts, t.YellowBold.Sprintf("%s%d Wind Gem", padIcon("🌪️"), ce.ResourceData.Gems.Wind))
 			}
 			if len(parts) > 0 {
 				return fmt.Sprintf("%s %s", t.GoldBold.Sprint("💰 Loot:"), strings.Join(parts, "  "))
@@ -182,6 +192,7 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 				casterStr = t.MonsterBold.Sprint(sd.CasterName)
 			}
 			spellStr := spellColor.Sprint(sd.SpellName)
+			iconStr := padIcon(sd.Icon)
 
 			if sd.Damage > 0 {
 				targetStr := t.MonsterBold.Sprint(sd.TargetName)
@@ -189,30 +200,30 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 					targetStr = t.SneedBold.Sprint(sd.TargetName)
 				}
 				hpLeft := max(0, sd.TargetHP)
-				return fmt.Sprintf("%s %s%s %s %s%s %s %s %s",
-					sd.Icon, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s %s %s%s %s %s %s",
+					iconStr, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
 					spellStr, t.MinHitBold.Sprintf("%d magic dmg", sd.Damage),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
 			} else if sd.Heal > 0 {
-				return fmt.Sprintf("%s %s%s%s cast %s! Restored %s %s",
-					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s%s cast %s! Restored %s %s",
+					iconStr, t.OpenBracket, casterStr, t.CloseBracket,
 					spellStr, t.HealBold.Sprintf("+%d HP", sd.Heal),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP", max(0, sd.TargetHP))))
 			} else if sd.IsHoT {
-				return fmt.Sprintf("%s %s%s%s cast %s! %s",
-					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s%s cast %s! %s",
+					iconStr, t.OpenBracket, casterStr, t.CloseBracket,
 					spellStr, spellColor.Sprint("Regenerating health over time!"))
 			} else if sd.IsDoT {
 				targetStr := t.MonsterBold.Sprint(sd.TargetName)
 				if sd.IsEnemy {
 					targetStr = t.SneedBold.Sprint(sd.TargetName)
 				}
-				return fmt.Sprintf("%s %s%s %s %s%s cast %s! %s",
-					sd.Icon, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s %s %s%s cast %s! %s",
+					iconStr, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
 					spellStr, spellColor.Sprint("Inflicted damage over time!"))
 			} else if sd.BuffDesc != "" {
-				return fmt.Sprintf("%s %s%s%s cast %s! %s",
-					sd.Icon, t.OpenBracket, casterStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s%s cast %s! %s",
+					iconStr, t.OpenBracket, casterStr, t.CloseBracket,
 					spellStr, spellColor.Sprint(sd.BuffDesc))
 			}
 		}
@@ -234,9 +245,10 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			default:
 				spellColor = t.LavenderBold
 			}
+			iconStr := padIcon(sd.Icon)
 			if sd.IsHoT && sd.Heal > 0 {
-				return fmt.Sprintf("%s %s%s%s %s %s",
-					sd.Icon, t.OpenBracket, t.SneedBold.Sprint(sd.CasterName), t.CloseBracket,
+				return fmt.Sprintf("%s%s%s%s %s %s",
+					iconStr, t.OpenBracket, t.SneedBold.Sprint(sd.CasterName), t.CloseBracket,
 					t.HealBold.Sprintf("+%d HP", sd.Heal), t.Hint.Sprintf("(%s)", sd.SpellName))
 			}
 			if sd.IsDoT && sd.Damage > 0 {
@@ -245,8 +257,8 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 					targetStr = t.SneedBold.Sprint(sd.TargetName)
 				}
 				hpLeft := max(0, sd.TargetHP)
-				return fmt.Sprintf("%s %s%s%s %s %s %s",
-					sd.Icon, t.OpenBracket, targetStr, t.CloseBracket,
+				return fmt.Sprintf("%s%s%s%s %s %s %s",
+					iconStr, t.OpenBracket, targetStr, t.CloseBracket,
 					spellColor.Sprintf("%d %s dmg", sd.Damage, sd.School),
 					t.Hint.Sprintf("(%s)", sd.SpellName),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
@@ -273,28 +285,28 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 	if evt.Type == game.LogSystem {
 		lower := strings.ToLower(evt.SystemMsg)
 		if strings.Contains(lower, "zone level up") {
-			return t.Success.Sprintf("🌟 %s", evt.SystemMsg)
+			return t.Success.Sprintf("%s%s", padIcon("🌟"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "pet level up") {
-			return t.PetBold.Sprintf("🐾 %s", evt.SystemMsg)
+			return t.PetBold.Sprintf("%s%s", padIcon("🐾"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "loot:") || strings.Contains(lower, "gained:") || strings.Contains(lower, "resource") {
-			return t.GoldBold.Sprintf("💰 %s", evt.SystemMsg)
+			return t.GoldBold.Sprintf("%s%s", padIcon("💰"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "healed") || strings.Contains(lower, "restored") {
-			return t.Heal.Sprintf("💚 %s", evt.SystemMsg)
+			return t.Heal.Sprintf("%s%s", padIcon("💚"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "remaining before revive") || strings.Contains(lower, "awaiting auto-healer") {
-			return t.Hint.Sprintf("⏳ %s", evt.SystemMsg)
+			return t.Hint.Sprintf("%s%s", padIcon("⏳"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "saved") {
-			return t.Hint.Sprintf("💾 %s", evt.SystemMsg)
+			return t.Hint.Sprintf("%s%s", padIcon("💾"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") {
-			return t.TicketBold.Sprintf("🎟️ %s", evt.SystemMsg)
+			return t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), evt.SystemMsg)
 		}
 		if strings.Contains(lower, "error") {
-			return t.Error.Sprintf("⚠️ %s", evt.SystemMsg)
+			return t.Error.Sprintf("%s%s", padIcon("⚠️"), evt.SystemMsg)
 		}
 		return t.Notify.Sprint(evt.SystemMsg)
 	}

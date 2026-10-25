@@ -3414,6 +3414,92 @@ func TestVictoryMessageUniqueThemingAndResourceLogs(t *testing.T) {
 	}
 }
 
+func TestCombatLogEmojiSpacingAndAlignment(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// Set 1-cell VS-16 profile (macOS Terminal / POSIX)
+	renderer.SetEmojiProfile(2, 1, 2)
+
+	playerHit := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "sneed",
+			TargetName:   "Dire Wolf",
+			DamageDealt:  28,
+			TargetHP:     82,
+		},
+	}
+	enemyHit := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Dire Wolf",
+			TargetName:   "sneed",
+			DamageDealt:  18,
+			TargetHP:     207,
+			IsEnemy:      true,
+		},
+	}
+	petHit := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Trusty Mouse",
+			TargetName:   "Dire Wolf",
+			DamageDealt:  5,
+			TargetHP:     77,
+			IsPet:        true,
+		},
+	}
+
+	pStr := thm.FormatCombatEvent(playerHit)
+	eStr := thm.FormatCombatEvent(enemyHit)
+	petStr := thm.FormatCombatEvent(petHit)
+
+	// 1. Verify sword icon does NOT touch the '[' bracket
+	if strings.Contains(pStr, "🗡️[") {
+		t.Errorf("Player attack has sword touching '[' bracket: %s", pStr)
+	}
+
+	// 2. Verify visual column of '[' is identical (3 cells) across player, enemy, and pet attacks
+	colP := renderer.VisibleLen(pStr[:strings.Index(pStr, "[")])
+	colE := renderer.VisibleLen(eStr[:strings.Index(eStr, "[")])
+	colPet := renderer.VisibleLen(petStr[:strings.Index(petStr, "[")])
+	if colP != colE || colE != colPet {
+		t.Errorf("Brackets '[' not aligned across combat log types: player col %d, enemy col %d, pet col %d", colP, colE, colPet)
+	}
+
+	// 3. Double Hit badge does not touch text
+	doubleHit := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Dire Wolf",
+			TargetName:   "sneed",
+			DamageDealt:  4,
+			TargetHP:     179,
+			IsDoubleHit:  true,
+			IsEnemy:      true,
+		},
+	}
+	dStr := thm.FormatCombatEvent(doubleHit)
+	if strings.Contains(dStr, "⚔️DOUBLE") {
+		t.Errorf("Double hit badge touching 'DOUBLE': %s", dStr)
+	}
+
+	// 4. Resource loot items have proper spacing
+	lootEvt := &combat.CombatEvent{
+		Type: combat.EventResource,
+		ResourceData: &combat.ResourceContext{
+			XP:     19.0,
+			Iron:   23,
+			Ticket: 1,
+			Gems:   player.Gems{Wind: 1},
+		},
+	}
+	lStr := thm.FormatCombatEvent(lootEvt)
+	if strings.Contains(lStr, "⛏️23") || strings.Contains(lStr, "🌪️1") || strings.Contains(lStr, "🎟️1") {
+		t.Errorf("Loot line has icon touching numbers: %s", lStr)
+	}
+}
+
 func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
 	if err != nil {
