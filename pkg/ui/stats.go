@@ -539,7 +539,7 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 			effectStr = castsStr
 		}
 
-		label := fmt.Sprintf("%s %s", sp.Icon, sp.Name)
+		label := fmt.Sprintf("%s%s", padIcon(sp.Icon), sp.Name)
 		rows = append(rows, PlayerStatRow{"Sorcery", label, effectStr})
 	}
 

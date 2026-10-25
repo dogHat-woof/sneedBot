@@ -3983,14 +3983,14 @@ func TestRenderResourcesBlockWithGems(t *testing.T) {
 	if len(lines) < 3 {
 		t.Fatalf("Expected 3 lines, got %d", len(lines))
 	}
-	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") || !strings.Contains(lines[2], "🌪️ 8") {
+	if !strings.Contains(lines[2], "🪨12") || !strings.Contains(lines[2], "🔥5") || !strings.Contains(lines[2], "🌪️  8") {
 		t.Errorf("Expected gem counts with padded wind gem in line 3, got: %s", lines[2])
 	}
 
 	// Test with 2-cell VS16 width profile (Windows PowerShell / Windows Terminal)
 	renderer.SetEmojiProfile(2, 2, 2)
 	linesWin := thm.RenderResourcesBlock(40, snap)
-	if !strings.Contains(linesWin[2], "🪨12") || !strings.Contains(linesWin[2], "🌪️8") {
+	if !strings.Contains(linesWin[2], "🪨12") || !strings.Contains(linesWin[2], "🌪️ 8") {
 		t.Errorf("Expected gem counts in Windows profile, got: %s", linesWin[2])
 	}
 }
@@ -4769,6 +4769,30 @@ func TestWhirlwindEmojiTerminalPadding(t *testing.T) {
 		t.Errorf("Expected '🌪️  Tailwind Surge' in RenderCombatStatsBlock under macOS profile: %s", combatLines[2])
 	}
 
+	// Total Resources block check: whirlwind must have extra space before number
+	resLines := thm.RenderResourcesBlock(40, snap)
+	if strings.Contains(resLines[2], "🌪️14") {
+		t.Errorf("Whirlwind touching numbers in Total Resources block line 3: %s", resLines[2])
+	}
+	if !strings.Contains(resLines[2], "🌪️  14") {
+		t.Errorf("Expected '🌪️  14' with 2 spaces in Total Resources block line 3 under macOS profile: %s", resLines[2])
+	}
+
+	// Player Records / Stats menu check: Pyroclasm and Tailwind Surge must not touch
+	statsMenuMac, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 80, 0, "", snap, nil)
+	if strings.Contains(statsMenuMac, "☄️Pyroclasm") {
+		t.Errorf("Comet emoji touching 'Pyroclasm' in Stats menu under macOS profile:\n%s", statsMenuMac)
+	}
+	if strings.Contains(statsMenuMac, "🌪️Tailwind") {
+		t.Errorf("Whirlwind emoji touching 'Tailwind Surge' in Stats menu under macOS profile:\n%s", statsMenuMac)
+	}
+	if !strings.Contains(statsMenuMac, "☄️  Pyroclasm") {
+		t.Errorf("Expected '☄️  Pyroclasm' in Stats menu under macOS profile:\n%s", statsMenuMac)
+	}
+	if !strings.Contains(statsMenuMac, "🌪️  Tailwind Surge") {
+		t.Errorf("Expected '🌪️  Tailwind Surge' in Stats menu under macOS profile:\n%s", statsMenuMac)
+	}
+
 	// Sand event color legend check
 	legendLines := thm.formatSandLegend(80)
 	legendCombined := strings.Join(legendLines, "\n")
@@ -4789,6 +4813,14 @@ func TestWhirlwindEmojiTerminalPadding(t *testing.T) {
 	}
 	if !strings.Contains(frameWin, "🌪️ Tailwind Surge") {
 		t.Errorf("Expected '🌪️ Tailwind Surge' with 1 space in 2-cell profile, got:\n%s", frameWin)
+	}
+
+	statsMenuWin, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 80, 0, "", snapWin, nil)
+	if !strings.Contains(statsMenuWin, "☄️ Pyroclasm") {
+		t.Errorf("Expected '☄️ Pyroclasm' with 1 space in Windows profile:\n%s", statsMenuWin)
+	}
+	if !strings.Contains(statsMenuWin, "🌪️ Tailwind Surge") {
+		t.Errorf("Expected '🌪️ Tailwind Surge' with 1 space in Windows profile:\n%s", statsMenuWin)
 	}
 }
 

@@ -150,7 +150,7 @@ func (t *Theme) FrameBlock(title string, lines []string, targetWidth int, height
 
 	// Header: ┌── Title ──┐ (centered)
 	if renderer.VS16EmojiWidth() == 1 {
-		for _, prefix := range []string{"🎟️ ", "⚔️ ", "⛏️ ", "🗡️ ", "❤️ ", "👁️ ", "🏖️ ", "🗺️ ", "🌪️ ", "⚠️ "} {
+		for _, prefix := range []string{"🎟️ ", "⚔️ ", "⛏️ ", "🗡️ ", "❤️ ", "👁️ ", "🏖️ ", "🗺️ ", "🌪️ ", "☄️ ", "⚠️ "} {
 			if strings.HasPrefix(title, prefix) {
 				title = prefix[:len(prefix)-1] + "  " + title[len(prefix):]
 				break
@@ -577,10 +577,7 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 
 	gemsTotal := pSnap.Gems.Total()
 	if gemsTotal > 0 {
-		windIcon := "🌪️"
-		if renderer.VS16EmojiWidth() == 1 {
-			windIcon = "🌪️ "
-		}
+		windIcon := padIcon("🌪️")
 		line3 = fmt.Sprintf("Gems: %s %s %s %s",
 			t.GreenBold.Sprintf("🪨%d", pSnap.Gems.Earth),
 			t.RedBold.Sprintf("🔥%d", pSnap.Gems.Fire),
