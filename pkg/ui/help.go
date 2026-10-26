@@ -219,6 +219,8 @@ func (t *Theme) buildHelpFooter(termWidth int, totalPages int, statusMsg string)
 // FormatHelpMenu renders a comprehensive guide explaining universal navigation
 // and the core idle incremental combat loop (Fight, Upgrade, Travel, Repeat)
 // with height-aware dynamic pagination and width-aware word wrapping.
+// On wide displays (termWidth >= 104), it renders Section 1 and Section 2
+// as side-by-side framed cards when vertical terminal height allows.
 func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
 	if termWidth <= 0 {
 		termWidth = 80
@@ -233,24 +235,6 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		contentWidth = max(16, termWidth-4)
 	}
 	sectionContentWidth := max(16, contentWidth-2)
-
-	var blocks []helpBlock
-
-	// ---------------------------------------------------------
-	// Section 1: Universal Navigation
-	// ---------------------------------------------------------
-	title1 := "🗺️ Universal Navigation (Flat Menus)"
-	var title1Lines []string
-	if renderer.VisibleLen(title1) <= sectionContentWidth {
-		title1Lines = []string{t.TextBold.Sprint(title1)}
-	} else {
-		title1Lines = wrapStyledLine(t.TextBold.Sprint(title1), sectionContentWidth)
-	}
-	blocks = append(blocks, helpBlock{
-		isSectionTitle: true,
-		sectionIdx:     1,
-		lines:          title1Lines,
-	})
 
 	navItems := []struct {
 		tag  string
@@ -269,58 +253,6 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		{tag: "[Esc] Back", desc: "Return to the base battle log viewer from any screen."},
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}
-
-	for _, item := range navItems {
-		var itemLines []string
-		padLen := (12 - renderer.VisibleLen(item.tag)) + 1
-		pad := strings.Repeat(" ", max(1, padLen))
-		prefix := t.TextBold.Sprint(item.tag) + t.Hint.Sprint(pad+"- ")
-		prefixWidth := 15
-
-		if sectionContentWidth >= 32 {
-			descWidth := sectionContentWidth - prefixWidth
-			if prefixWidth+renderer.VisibleLen(item.desc) <= sectionContentWidth {
-				itemLines = append(itemLines, "  "+prefix+t.Hint.Sprint(item.desc))
-			} else {
-				wrapped := wrapHelpText(item.desc, descWidth)
-				if len(wrapped) > 0 {
-					itemLines = append(itemLines, "  "+prefix+t.Hint.Sprint(wrapped[0]))
-					hangIndent := strings.Repeat(" ", prefixWidth)
-					for k := 1; k < len(wrapped); k++ {
-						itemLines = append(itemLines, "  "+hangIndent+t.Hint.Sprint(wrapped[k]))
-					}
-				}
-			}
-		} else {
-			itemLines = append(itemLines, "  "+t.TextBold.Sprint(item.tag)+t.Hint.Sprint(":"))
-			avail := max(10, sectionContentWidth-2)
-			wrapped := wrapHelpText(item.desc, avail)
-			for _, wl := range wrapped {
-				itemLines = append(itemLines, "    "+t.Hint.Sprint(wl))
-			}
-		}
-		blocks = append(blocks, helpBlock{
-			isSectionTitle: false,
-			sectionIdx:     1,
-			lines:          itemLines,
-		})
-	}
-
-	// ---------------------------------------------------------
-	// Section 2: The Gameplay Loop
-	// ---------------------------------------------------------
-	title2 := "⚔️ The Gameplay Loop (Fight, Upgrade, Cast, Travel, Repeat)"
-	var title2Lines []string
-	if renderer.VisibleLen(title2) <= sectionContentWidth {
-		title2Lines = []string{t.TextBold.Sprint(title2)}
-	} else {
-		title2Lines = wrapStyledLine(t.TextBold.Sprint(title2), sectionContentWidth)
-	}
-	blocks = append(blocks, helpBlock{
-		isSectionTitle: true,
-		sectionIdx:     2,
-		lines:          title2Lines,
-	})
 
 	loopSteps := []struct {
 		num     string
@@ -391,6 +323,193 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			summary: t.Text.Sprint("Strengthen stats, master sorcery schools, farm rare drops, and fill the Bestiary!"),
 		},
 	}
+
+	renderNavLines := func(availWidth int) []string {
+		var res []string
+		for _, item := range navItems {
+			padLen := (12 - renderer.VisibleLen(item.tag)) + 1
+			pad := strings.Repeat(" ", max(1, padLen))
+			prefix := t.TextBold.Sprint(item.tag) + t.Hint.Sprint(pad+"- ")
+			prefixWidth := 15
+
+			if availWidth >= 32 {
+				descWidth := availWidth - prefixWidth
+				if prefixWidth+renderer.VisibleLen(item.desc) <= availWidth {
+					res = append(res, "  "+prefix+t.Hint.Sprint(item.desc))
+				} else {
+					wrapped := wrapHelpText(item.desc, descWidth)
+					if len(wrapped) > 0 {
+						res = append(res, "  "+prefix+t.Hint.Sprint(wrapped[0]))
+						hangIndent := strings.Repeat(" ", prefixWidth)
+						for k := 1; k < len(wrapped); k++ {
+							res = append(res, "  "+hangIndent+t.Hint.Sprint(wrapped[k]))
+						}
+					}
+				}
+			} else {
+				res = append(res, "  "+t.TextBold.Sprint(item.tag)+t.Hint.Sprint(":"))
+				avail := max(10, availWidth-2)
+				wrapped := wrapHelpText(item.desc, avail)
+				for _, wl := range wrapped {
+					res = append(res, "    "+t.Hint.Sprint(wl))
+				}
+			}
+		}
+		return res
+	}
+
+	renderLoopLines := func(availWidth int) []string {
+		var res []string
+		for idx, step := range loopSteps {
+			if idx > 0 {
+				res = append(res, "")
+			}
+			stepTag := step.num + step.title
+			targetTagWidth := 14
+			padLen := (targetTagWidth - len(stepTag)) + 1
+			pad := strings.Repeat(" ", max(1, padLen))
+			prefix := t.AltTextBold.Sprint(stepTag) + t.AltTextBold.Sprint(pad+": ")
+			prefixWidth := 17
+
+			if availWidth >= 36 {
+				summaryWidth := availWidth - prefixWidth
+				if prefixWidth+renderer.VisibleLen(step.summary) <= availWidth {
+					res = append(res, "  "+prefix+step.summary)
+				} else {
+					wrapped := wrapStyledLine(step.summary, summaryWidth)
+					if len(wrapped) > 0 {
+						res = append(res, "  "+prefix+wrapped[0])
+						hangIndent := strings.Repeat(" ", prefixWidth)
+						for k := 1; k < len(wrapped); k++ {
+							res = append(res, "  "+hangIndent+wrapped[k])
+						}
+					}
+				}
+			} else {
+				res = append(res, "  "+t.AltTextBold.Sprint(stepTag+":"))
+				avail := max(10, availWidth-3)
+				wrapped := wrapStyledLine(step.summary, avail)
+				for _, wl := range wrapped {
+					res = append(res, "     "+wl)
+				}
+			}
+
+			for _, bullet := range step.bullets {
+				bulletWidth := max(10, availWidth-5)
+				if 5+renderer.VisibleLen(bullet) <= availWidth {
+					res = append(res, "     "+bullet)
+				} else {
+					wrapped := wrapStyledLine(bullet, bulletWidth)
+					for _, wl := range wrapped {
+						res = append(res, "     "+wl)
+					}
+				}
+			}
+		}
+		return res
+	}
+
+	// Dynamic Widescreen Side-by-Side adaptation (Section 1 Left, Section 2 Right)
+	if termWidth >= 104 {
+		sideBoxWidth := min(termWidth-4, 150)
+		colWidthA := (sideBoxWidth - 2) / 2
+		colWidthB := sideBoxWidth - 2 - colWidthA
+
+		linesA := renderNavLines(colWidthA - 4)
+		linesB := renderLoopLines(colWidthB - 4)
+
+		sideCardHeight := max(len(linesA), len(linesB)) + 2
+
+		testHeader := t.buildHelpHeader(version, termWidth, false, 1, 0, pSnap)
+		testFooter := t.buildHelpFooter(termWidth, 1, statusMsg)
+		hCount := len(strings.Split(strings.TrimRight(testHeader, "\r\n"), "\n"))
+		fCount := len(strings.Split(strings.TrimRight(testFooter, "\r\n"), "\n"))
+		neededHeight := sideCardHeight + hCount + fCount
+
+		if termHeight <= 0 || termHeight >= neededHeight-2 {
+			cardA := t.FrameBlock("🗺️ Universal Navigation", linesA, colWidthA, sideCardHeight, t.LightGreenBold)
+			cardB := t.FrameBlock("⚔️ The Gameplay Loop", linesB, colWidthB, sideCardHeight, t.LightGreenBold)
+
+			var sb LineBuilder
+			sb.Grow(4096)
+			sb.WriteString(testHeader)
+			for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+				sb.WriteLine(l)
+			}
+			sb.WriteString(testFooter)
+			return strings.TrimRight(sb.String(), "\r\n"), 1
+		}
+	}
+
+	var blocks []helpBlock
+
+	// ---------------------------------------------------------
+	// Section 1: Universal Navigation
+	// ---------------------------------------------------------
+	title1 := "🗺️ Universal Navigation (Flat Menus)"
+	var title1Lines []string
+	if renderer.VisibleLen(title1) <= sectionContentWidth {
+		title1Lines = []string{t.TextBold.Sprint(title1)}
+	} else {
+		title1Lines = wrapStyledLine(t.TextBold.Sprint(title1), sectionContentWidth)
+	}
+	blocks = append(blocks, helpBlock{
+		isSectionTitle: true,
+		sectionIdx:     1,
+		lines:          title1Lines,
+	})
+
+	for _, item := range navItems {
+		var itemLines []string
+		padLen := (12 - renderer.VisibleLen(item.tag)) + 1
+		pad := strings.Repeat(" ", max(1, padLen))
+		prefix := t.TextBold.Sprint(item.tag) + t.Hint.Sprint(pad+"- ")
+		prefixWidth := 15
+
+		if sectionContentWidth >= 32 {
+			descWidth := sectionContentWidth - prefixWidth
+			if prefixWidth+renderer.VisibleLen(item.desc) <= sectionContentWidth {
+				itemLines = append(itemLines, "  "+prefix+t.Hint.Sprint(item.desc))
+			} else {
+				wrapped := wrapHelpText(item.desc, descWidth)
+				if len(wrapped) > 0 {
+					itemLines = append(itemLines, "  "+prefix+t.Hint.Sprint(wrapped[0]))
+					hangIndent := strings.Repeat(" ", prefixWidth)
+					for k := 1; k < len(wrapped); k++ {
+						itemLines = append(itemLines, "  "+hangIndent+t.Hint.Sprint(wrapped[k]))
+					}
+				}
+			}
+		} else {
+			itemLines = append(itemLines, "  "+t.TextBold.Sprint(item.tag)+t.Hint.Sprint(":"))
+			avail := max(10, sectionContentWidth-2)
+			wrapped := wrapHelpText(item.desc, avail)
+			for _, wl := range wrapped {
+				itemLines = append(itemLines, "    "+t.Hint.Sprint(wl))
+			}
+		}
+		blocks = append(blocks, helpBlock{
+			isSectionTitle: false,
+			sectionIdx:     1,
+			lines:          itemLines,
+		})
+	}
+
+	// ---------------------------------------------------------
+	// Section 2: The Gameplay Loop
+	// ---------------------------------------------------------
+	title2 := "⚔️ The Gameplay Loop (Fight, Upgrade, Cast, Travel, Repeat)"
+	var title2Lines []string
+	if renderer.VisibleLen(title2) <= sectionContentWidth {
+		title2Lines = []string{t.TextBold.Sprint(title2)}
+	} else {
+		title2Lines = wrapStyledLine(t.TextBold.Sprint(title2), sectionContentWidth)
+	}
+	blocks = append(blocks, helpBlock{
+		isSectionTitle: true,
+		sectionIdx:     2,
+		lines:          title2Lines,
+	})
 
 	for _, step := range loopSteps {
 		var stepLines []string

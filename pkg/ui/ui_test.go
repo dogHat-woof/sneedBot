@@ -1311,6 +1311,114 @@ func TestFormatHelpMenuPaginationAndSmallHeights(t *testing.T) {
 	}
 }
 
+func TestFormatHelpMenuWidescreenSideBySide(t *testing.T) {
+	thm := NewTheme("pastel")
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{Name: "WidescreenHero"},
+		CombatStats: player.CombatStats{
+			Level: 10,
+			HP:    250,
+			MaxHP: 250,
+		},
+	}
+
+	// 1. Maximized/Wide display (width 140, height 75) -> Side-by-side mode, single page (totalPages == 1)
+	frame, totalPages := thm.FormatHelpMenu("v1.0.0", 140, 75, 0, "", snap)
+	if totalPages != 1 {
+		t.Errorf("Expected totalPages == 1 for wide tall display (140x75), got %d", totalPages)
+	}
+
+	cleanFrame := ansiPattern.ReplaceAllString(frame, "")
+	if !strings.Contains(cleanFrame, "Universal Navigation") {
+		t.Errorf("Missing Universal Navigation in widescreen Help menu")
+	}
+	if !strings.Contains(cleanFrame, "The Gameplay Loop") {
+		t.Errorf("Missing The Gameplay Loop in widescreen Help menu")
+	}
+
+	// Verify line lengths do not exceed 140 visual columns
+	for lineIdx, line := range strings.Split(frame, "\n") {
+		visLen := renderer.VisibleLen(line)
+		if visLen > 140 {
+			t.Errorf("Line %d visual length %d exceeds width 140: %q", lineIdx, visLen, line)
+		}
+	}
+
+	// 2. Unconstrained height (width 120, height 0) -> Side-by-side mode, single page (totalPages == 1)
+	frameUnconstrained, totalPagesUnconstrained := thm.FormatHelpMenu("v1.0.0", 120, 0, 0, "", snap)
+	if totalPagesUnconstrained != 1 {
+		t.Errorf("Expected totalPages == 1 for unconstrained height, got %d", totalPagesUnconstrained)
+	}
+	cleanUnconstrained := ansiPattern.ReplaceAllString(frameUnconstrained, "")
+	if !strings.Contains(cleanUnconstrained, "Universal Navigation") || !strings.Contains(cleanUnconstrained, "The Gameplay Loop") {
+		t.Errorf("Missing sections in unconstrained widescreen Help menu")
+	}
+
+	// 3. Wide but short display (width 120, height 24) -> Fallback to pagination so content isn't clipped
+	_, shortPages := thm.FormatHelpMenu("v1.0.0", 120, 24, 0, "", snap)
+	if shortPages <= 1 {
+		t.Errorf("Expected multiple pages for short height 24, got %d", shortPages)
+	}
+}
+
+func TestFormatConfigMenuWidescreen(t *testing.T) {
+	thm := NewTheme("pastel")
+	filters := player.DefaultLogFilterConfig()
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{Name: "ConfigHero"},
+		CombatStats: player.CombatStats{
+			Level: 15,
+			HP:    300,
+			MaxHP: 300,
+		},
+	}
+
+	// Tab 1: Themes on wide display (width 120)
+	tab1 := thm.FormatConfigMenu("v1.0.0", 120, 1, "", "pastel", filters, snap)
+	cleanTab1 := ansiPattern.ReplaceAllString(tab1, "")
+	if !strings.Contains(cleanTab1, "Color Themes [1-4]") || !strings.Contains(cleanTab1, "Color Themes [5-8]") {
+		t.Errorf("Config Tab 1 missing side-by-side theme cards [1-4] and [5-8], got:\n%s", cleanTab1)
+	}
+	if !strings.Contains(cleanTab1, "Theme Preview") {
+		t.Errorf("Config Tab 1 missing Theme Preview card")
+	}
+	for lineIdx, line := range strings.Split(tab1, "\n") {
+		if visLen := renderer.VisibleLen(line); visLen > 120 {
+			t.Errorf("Tab 1 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)
+		}
+	}
+
+	// Tab 2: Log Filters on wide display (width 120)
+	tab2 := thm.FormatConfigMenu("v1.0.0", 120, 2, "", "pastel", filters, snap)
+	cleanTab2 := ansiPattern.ReplaceAllString(tab2, "")
+	if !strings.Contains(cleanTab2, "Combat & Entity Filters [1-4]") || !strings.Contains(cleanTab2, "Rewards & System Filters [5-8]") {
+		t.Errorf("Config Tab 2 missing side-by-side filter cards, got:\n%s", cleanTab2)
+	}
+	if !strings.Contains(cleanTab2, "Reset All Filters to Default") {
+		t.Errorf("Config Tab 2 missing reset filter line")
+	}
+	for lineIdx, line := range strings.Split(tab2, "\n") {
+		if visLen := renderer.VisibleLen(line); visLen > 120 {
+			t.Errorf("Tab 2 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)
+		}
+	}
+
+	// Tab 3: Modular Blocks on wide display (width 120)
+	tab3 := thm.FormatConfigMenu("v1.0.0", 120, 3, "", "pastel", filters, snap, 45, 0)
+	cleanTab3 := ansiPattern.ReplaceAllString(tab3, "")
+	if !strings.Contains(cleanTab3, "Log Viewer Display Settings") {
+		t.Errorf("Config Tab 3 missing Display Settings card, got:\n%s", cleanTab3)
+	}
+	if !strings.Contains(cleanTab3, "Modular Blocks [1-5]") || !strings.Contains(cleanTab3, "Modular Blocks [6-10]") {
+		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-5] and [6-10], got:\n%s", cleanTab3)
+	}
+	for lineIdx, line := range strings.Split(tab3, "\n") {
+		if visLen := renderer.VisibleLen(line); visLen > 120 {
+			t.Errorf("Tab 3 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)
+		}
+	}
+}
+
 
 func TestInputBufferFormatting(t *testing.T) {
 	thm := NewTheme("pastel")

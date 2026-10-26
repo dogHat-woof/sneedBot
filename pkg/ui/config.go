@@ -90,33 +90,81 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	contentWidth := max(20, boxWidth-4)
 	leftPad := "  "
 
-	var filterLines []string
-	for _, opt := range options {
-		keyBadge := t.OpenBracket + t.ID.Sprint(opt.key) + t.CloseBracket
-		nameStr := fmt.Sprintf("%s %-20s", opt.icon, opt.name+":")
-		badge := formatToggleBadge(opt.enabled, t)
+	if termWidth >= 104 {
+		sideBoxWidth := min(termWidth-4, 140)
+		colWidthA := (sideBoxWidth - 2) / 2
+		colWidthB := sideBoxWidth - 2 - colWidthA
+		innerA := max(20, colWidthA-4)
+		innerB := max(20, colWidthB-4)
 
-		line1 := fmt.Sprintf("%s%s %s %s", leftPad, keyBadge, t.TextBold.Sprint(nameStr), badge)
-		filterLines = append(filterLines, line1)
+		formatOptLines := func(opts []filterOption, width int) []string {
+			var res []string
+			for idx, opt := range opts {
+				keyBadge := t.OpenBracket + t.ID.Sprint(opt.key) + t.CloseBracket
+				nameStr := fmt.Sprintf("%s %-20s", opt.icon, opt.name+":")
+				badge := formatToggleBadge(opt.enabled, t)
 
-		descLine := fmt.Sprintf("%s      %s", leftPad, t.Hint.Sprint("└─ "+opt.desc))
-		if renderer.VisibleLen(descLine) > contentWidth && boxWidth > 25 {
-			wrapped := t.WrapStatusMessage(descLine, contentWidth)
-			for wl := range strings.SplitSeq(wrapped, "\n") {
-				filterLines = append(filterLines, wl)
+				line1 := fmt.Sprintf("  %s %s %s", keyBadge, t.TextBold.Sprint(nameStr), badge)
+				res = append(res, line1)
+
+				descLine := fmt.Sprintf("        %s", t.Hint.Sprint("└─ "+opt.desc))
+				if renderer.VisibleLen(descLine) > width {
+					wrapped := t.WrapStatusMessage(descLine, width)
+					for wl := range strings.SplitSeq(wrapped, "\n") {
+						res = append(res, wl)
+					}
+				} else {
+					res = append(res, descLine)
+				}
+				if idx < len(opts)-1 {
+					res = append(res, "")
+				}
 			}
-		} else {
-			filterLines = append(filterLines, descLine)
+			return res
 		}
-		filterLines = append(filterLines, "")
-	}
 
-	resetLine := fmt.Sprintf("%s%s %s", leftPad, t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
-	filterLines = append(filterLines, resetLine)
+		filterLinesA := formatOptLines(options[:4], innerA)
+		filterLinesB := formatOptLines(options[4:], innerB)
 
-	card := t.FrameBlock("📜 Live Combat Log Filters", filterLines, boxWidth, len(filterLines)+2, t.OrangeBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+		filterLinesB = append(filterLinesB, "", fmt.Sprintf("  %s %s", t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default")))
+		filterLinesB = append(filterLinesB, fmt.Sprintf("        %s", t.Hint.Sprint("└─ Autosave OFF, Combat ON")))
+
+		cardHeight := max(len(filterLinesA), len(filterLinesB)) + 2
+		cardA := t.FrameBlock("📜 Combat & Entity Filters [1-4]", filterLinesA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🏆 Rewards & System Filters [5-8]", filterLinesB, colWidthB, cardHeight, t.OrangeBold)
+
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		var filterLines []string
+		for _, opt := range options {
+			keyBadge := t.OpenBracket + t.ID.Sprint(opt.key) + t.CloseBracket
+			nameStr := fmt.Sprintf("%s %-20s", opt.icon, opt.name+":")
+			badge := formatToggleBadge(opt.enabled, t)
+
+			line1 := fmt.Sprintf("%s%s %s %s", leftPad, keyBadge, t.TextBold.Sprint(nameStr), badge)
+			filterLines = append(filterLines, line1)
+
+			descLine := fmt.Sprintf("%s      %s", leftPad, t.Hint.Sprint("└─ "+opt.desc))
+			if renderer.VisibleLen(descLine) > contentWidth && boxWidth > 25 {
+				wrapped := t.WrapStatusMessage(descLine, contentWidth)
+				for wl := range strings.SplitSeq(wrapped, "\n") {
+					filterLines = append(filterLines, wl)
+				}
+			} else {
+				filterLines = append(filterLines, descLine)
+			}
+			filterLines = append(filterLines, "")
+		}
+
+		resetLine := fmt.Sprintf("%s%s %s", leftPad, t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
+		filterLines = append(filterLines, resetLine)
+
+		card := t.FrameBlock("📜 Live Combat Log Filters", filterLines, boxWidth, len(filterLines)+2, t.OrangeBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
@@ -189,19 +237,48 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 
 	compact := len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34
 
-	var themeLines []string
-	for _, r := range rows {
-		themeLines = append(themeLines, "  "+r.titleLine)
-		if !compact {
-			themeLines = append(themeLines, "  "+r.descLine)
-		}
-	}
+	if termWidth >= 104 {
+		sideBoxWidth := min(termWidth-4, 140)
+		colWidthA := (sideBoxWidth - 2) / 2
+		colWidthB := sideBoxWidth - 2 - colWidthA
 
-	themeCard := t.FrameBlock("🎨 Color Themes", themeLines, boxWidth, len(themeLines)+2, t.OrangeBold)
-	for _, l := range themeCard {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+		var themeLinesA, themeLinesB []string
+		for i, r := range rows {
+			if i < 4 {
+				themeLinesA = append(themeLinesA, "  "+r.titleLine)
+				themeLinesA = append(themeLinesA, "  "+r.descLine)
+			} else {
+				themeLinesB = append(themeLinesB, "  "+r.titleLine)
+				themeLinesB = append(themeLinesB, "  "+r.descLine)
+			}
+		}
+
+		cardHeight := max(len(themeLinesA), len(themeLinesB)) + 2
+		cardA := t.FrameBlock("🎨 Color Themes [1-4]", themeLinesA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🎨 Color Themes [5-8]", themeLinesB, colWidthB, cardHeight, t.OrangeBold)
+
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+		sb.WriteByte('\n')
+
+		// Update boxWidth to match the sideBoxWidth for the preview card
+		boxWidth = sideBoxWidth
+	} else {
+		var themeLines []string
+		for _, r := range rows {
+			themeLines = append(themeLines, "  "+r.titleLine)
+			if !compact {
+				themeLines = append(themeLines, "  "+r.descLine)
+			}
+		}
+
+		themeCard := t.FrameBlock("🎨 Color Themes", themeLines, boxWidth, len(themeLines)+2, t.OrangeBold)
+		for _, l := range themeCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+		sb.WriteByte('\n')
 	}
-	sb.WriteByte('\n')
 
 	// Live theme preview in a matching framed card
 	sampleTitle := t.AltTextBold.Sprint("Sample Preview: ")
@@ -307,66 +384,155 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		boxWidth = termWidth
 	}
 
-	var blockLines []string
-	blockLines = append(blockLines, layoutLine, emojiLine, "")
+	if termWidth >= 104 {
+		sideBoxWidth := min(termWidth-4, 140)
+		colWidthA := (sideBoxWidth - 2) / 2
+		colWidthB := sideBoxWidth - 2 - colWidthA
 
-	// Block entries in their current configured Order
-	for i, bID := range cfg.Order {
-		meta := blockMeta[bID]
-		enabled := cfg.Enabled[bID]
-		var keyStr string
-		if i < 9 {
-			keyStr = fmt.Sprintf("%d", i+1)
-		} else if i == 9 {
-			keyStr = "0"
-		} else {
-			keyStr = string(rune('a' + (i - 10)))
+		settingsLines := []string{layoutLine, emojiLine}
+		settingsCard := t.FrameBlock("⚙️ Log Viewer Display Settings", settingsLines, sideBoxWidth, len(settingsLines)+2, t.OrangeBold)
+		for _, l := range settingsCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-		keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
-		posBadge := t.Hint.Sprintf("#%d", i+1)
-		statusBadge := formatToggleBadge(enabled, t)
+		sb.WriteByte('\n')
 
-		cursor := "  "
-		if i == selectedIdx {
-			cursor = t.GoldBold.Sprint("► ")
+		formatBlockRow := func(i int, colWidth int) string {
+			bID := cfg.Order[i]
+			meta := blockMeta[bID]
+			enabled := cfg.Enabled[bID]
+			var keyStr string
+			if i < 9 {
+				keyStr = fmt.Sprintf("%d", i+1)
+			} else if i == 9 {
+				keyStr = "0"
+			} else {
+				keyStr = string(rune('a' + (i - 10)))
+			}
+			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
+			posBadge := t.Hint.Sprintf("#%d", i+1)
+			statusBadge := formatToggleBadge(enabled, t)
+
+			cursor := "  "
+			if i == selectedIdx {
+				cursor = t.GoldBold.Sprint("► ")
+			}
+
+			nameLen := 24
+			if colWidth < 58 {
+				nameLen = 20
+			}
+			nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), nameLen)
+
+			upBtn := t.Hint.Sprint("[ ▲ Up ]")
+			downBtn := t.Hint.Sprint("[ ▼ Down ]")
+			if i == selectedIdx {
+				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
+				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+			}
+			if colWidth < 58 {
+				upBtn = t.Hint.Sprint("[▲]")
+				downBtn = t.Hint.Sprint("[▼]")
+				if i == selectedIdx {
+					upBtn = t.Highlight.Sprint("[▲]")
+					downBtn = t.Highlight.Sprint("[▼]")
+				}
+			}
+
+			posPad := "  "
+			if i+1 >= 10 {
+				posPad = " "
+			}
+
+			return fmt.Sprintf(" %s%s %s%s%s %s %s %s",
+				cursor,
+				keyBadge,
+				posBadge,
+				posPad,
+				t.TextBold.Sprint(nameStr),
+				statusBadge,
+				upBtn,
+				downBtn,
+			)
 		}
 
-		nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), 28)
-		if boxWidth < 70 {
-			nameStr = fmt.Sprintf("%s %s", meta.icon, meta.name)
+		var rowsA, rowsB []string
+		for i := 0; i < 5 && i < len(cfg.Order); i++ {
+			rowsA = append(rowsA, formatBlockRow(i, colWidthA))
+		}
+		for i := 5; i < len(cfg.Order); i++ {
+			rowsB = append(rowsB, formatBlockRow(i, colWidthB))
 		}
 
-		upBtn := t.Hint.Sprint("[ ▲ Up ]")
-		downBtn := t.Hint.Sprint("[ ▼ Down ]")
-		if i == selectedIdx {
-			upBtn = t.Highlight.Sprint("[ ▲ Up ]")
-			downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+		cardHeight := max(len(rowsA), len(rowsB)) + 2
+		cardA := t.FrameBlock("🧩 Modular Blocks [1-5]", rowsA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🧩 Modular Blocks [6-10]", rowsB, colWidthB, cardHeight, t.OrangeBold)
+
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+		sb.WriteByte('\n')
+	} else {
+		var blockLines []string
+		blockLines = append(blockLines, layoutLine, emojiLine, "")
+
+		// Block entries in their current configured Order
+		for i, bID := range cfg.Order {
+			meta := blockMeta[bID]
+			enabled := cfg.Enabled[bID]
+			var keyStr string
+			if i < 9 {
+				keyStr = fmt.Sprintf("%d", i+1)
+			} else if i == 9 {
+				keyStr = "0"
+			} else {
+				keyStr = string(rune('a' + (i - 10)))
+			}
+			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
+			posBadge := t.Hint.Sprintf("#%d", i+1)
+			statusBadge := formatToggleBadge(enabled, t)
+
+			cursor := "  "
+			if i == selectedIdx {
+				cursor = t.GoldBold.Sprint("► ")
+			}
+
+			nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), 28)
+			if boxWidth < 70 {
+				nameStr = fmt.Sprintf("%s %s", meta.icon, meta.name)
+			}
+
+			upBtn := t.Hint.Sprint("[ ▲ Up ]")
+			downBtn := t.Hint.Sprint("[ ▼ Down ]")
+			if i == selectedIdx {
+				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
+				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+			}
+
+			posPad := "  "
+			if i+1 >= 10 {
+				posPad = " "
+			}
+
+			rowLine := fmt.Sprintf("%s%s%s %s%s%s  %s  %s %s",
+				leftPad,
+				cursor,
+				keyBadge,
+				posBadge,
+				posPad,
+				t.TextBold.Sprint(nameStr),
+				statusBadge,
+				upBtn,
+				downBtn,
+			)
+			blockLines = append(blockLines, rowLine)
 		}
 
-		posPad := "  "
-		if i+1 >= 10 {
-			posPad = " "
+		card := t.FrameBlock("🧩 Log Viewer Modular Blocks", blockLines, boxWidth, len(blockLines)+2, t.OrangeBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-
-		rowLine := fmt.Sprintf("%s%s%s %s%s%s  %s  %s %s",
-			leftPad,
-			cursor,
-			keyBadge,
-			posBadge,
-			posPad,
-			t.TextBold.Sprint(nameStr),
-			statusBadge,
-			upBtn,
-			downBtn,
-		)
-		blockLines = append(blockLines, rowLine)
+		sb.WriteByte('\n')
 	}
-
-	card := t.FrameBlock("🧩 Log Viewer Modular Blocks", blockLines, boxWidth, len(blockLines)+2, t.OrangeBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
-	}
-	sb.WriteByte('\n')
 
 	// Sample Layout Preview
 	sb.WriteLine(t.formatTextCenter(t.AltTextBold.Sprint("Sample Stack Preview:"), termWidth))
