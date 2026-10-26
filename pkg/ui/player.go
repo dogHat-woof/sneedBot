@@ -26,7 +26,8 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	sb.WriteLine(t.formatRainbowHeader("Choose Slot", termWidth))
 
 	if t.SaveDir != "" {
-		saveDirHint := "📁 Saves: " + t.SaveDir
+		displayPath := save.CollapseHomePath(t.SaveDir)
+		saveDirHint := "📁 Saves: " + displayPath
 		if renderer.VisibleLen(saveDirHint) > termWidth-4 && termWidth > 20 {
 			saveDirHint = renderer.TruncateVisible(saveDirHint, termWidth-4)
 		}

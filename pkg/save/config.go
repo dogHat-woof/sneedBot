@@ -79,7 +79,60 @@ func SaveAppConfig(cfg *AppConfig) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// ExpandPath expands leading ~ to user's home directory and cleans the path.
+// appDirOverride allows unit tests or tooling to specify a mock application root directory.
+var appDirOverride string
+
+// SetAppDirOverride sets or clears the application root directory override for testing.
+func SetAppDirOverride(dir string) {
+	appDirOverride = dir
+}
+
+// GetAppDir returns the directory where the sneedBot binary executable resides.
+// If running under 'go run' or 'go test' (inside a temporary build folder), it falls
+// back to the current working directory.
+func GetAppDir() string {
+	if appDirOverride != "" {
+		return appDirOverride
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = resolved
+		}
+		dir := filepath.Dir(exe)
+		// Check if running from a temporary build folder (e.g. go run or go test)
+		if !strings.Contains(dir, "go-build") && !strings.HasPrefix(dir, os.TempDir()) {
+			return dir
+		}
+	}
+	wd, err := os.Getwd()
+	if err == nil {
+		return wd
+	}
+	return "."
+}
+
+// DefaultSaveDir returns the canonical default save directory located in the application folder.
+func DefaultSaveDir() string {
+	return filepath.Join(GetAppDir(), DefaultSaveSubdir)
+}
+
+// CollapseHomePath replaces the user's home directory prefix with ~ for clean, compact display.
+func CollapseHomePath(path string) string {
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" {
+		if path == home {
+			return "~"
+		}
+		if strings.HasPrefix(path, home+string(filepath.Separator)) {
+			return "~" + path[len(home):]
+		}
+	}
+	return path
+}
+
+// ExpandPath expands leading ~ to user's home directory, and resolves relative paths
+// anchored to the application directory to produce an unambiguous absolute path.
 func ExpandPath(path string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -99,6 +152,9 @@ func ExpandPath(path string) string {
 		if err == nil {
 			path = filepath.Join(home, path[2:])
 		}
+	} else if !filepath.IsAbs(path) {
+		// Relative path: anchor to application directory
+		path = filepath.Join(GetAppDir(), path)
 	}
 	return filepath.Clean(path)
 }
@@ -138,9 +194,10 @@ func IsTerminal(f *os.File) bool {
 }
 
 // PromptFirstStartSaveDir prompts the user interactively on first start to specify their save directory.
-// If the user inputs an empty line or input is non-interactive, it defaults to ./saves.
+// If the user inputs an empty line or input is non-interactive, it defaults to the application saves directory.
 func PromptFirstStartSaveDir(in io.Reader, out io.Writer) (string, error) {
-	defaultDir := filepath.Join(".", DefaultSaveSubdir)
+	defaultDir := DefaultSaveDir()
+	displayDefault := CollapseHomePath(defaultDir)
 
 	// Check if in is an *os.File and if it is an interactive terminal
 	if f, ok := in.(*os.File); ok {
@@ -165,9 +222,9 @@ func PromptFirstStartSaveDir(in io.Reader, out io.Writer) (string, error) {
 	fmt.Fprintln(out, "============================================================")
 	fmt.Fprintln(out, "No save directory is currently configured.")
 	fmt.Fprintln(out, "Where would you like to store your character save files?")
-	fmt.Fprintln(out, "(e.g., ./saves, ~/OneDrive/sneed_saves, or press Enter for default)")
+	fmt.Fprintf(out, "(e.g., %s, ~/OneDrive/sneed_saves, or press Enter for default)\n", displayDefault)
 	fmt.Fprintln(out, "")
-	fmt.Fprintf(out, "Save directory [default: %s]: ", defaultDir)
+	fmt.Fprintf(out, "Save directory [default: %s]: ", displayDefault)
 
 	line, err := reader.ReadString('\n')
 	if err != nil && err != io.EOF {
@@ -177,19 +234,19 @@ func PromptFirstStartSaveDir(in io.Reader, out io.Writer) (string, error) {
 	}
 
 	chosen := strings.TrimSpace(line)
-	if chosen == "" || chosen == "./" {
+	if chosen == "" || chosen == "./" || chosen == DefaultSaveSubdir || chosen == "./"+DefaultSaveSubdir {
 		chosen = defaultDir
 	}
 
 	expanded := ExpandPath(chosen)
 	if err := ValidateAndPrepareSaveDir(expanded); err != nil {
-		fmt.Fprintf(out, "Warning: %v. Falling back to default: %s\n", err, defaultDir)
+		fmt.Fprintf(out, "Warning: %v. Falling back to default: %s\n", err, displayDefault)
 		expanded = defaultDir
 		_ = ValidateAndPrepareSaveDir(expanded)
 	}
 
 	_ = SaveAppConfig(&AppConfig{SaveDir: expanded})
-	fmt.Fprintf(out, "✓ Save directory configured: %s\n", expanded)
+	fmt.Fprintf(out, "✓ Save directory configured: %s\n", CollapseHomePath(expanded))
 	fmt.Fprintln(out, "Starting sneedBot...")
 	fmt.Fprintln(out, "")
 

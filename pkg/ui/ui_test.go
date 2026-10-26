@@ -2032,8 +2032,9 @@ func TestFormatCharacterSelectionMenuDynamicSlotsAndSaveDir(t *testing.T) {
 
 	frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 100, "")
 
-	// 1. Verify SaveDir hint is displayed
-	if !strings.Contains(frame, "/Users/dog/OneDrive/sneed_saves") {
+	// 1. Verify SaveDir hint is displayed (collapsed home path)
+	expectedDisplay := save.CollapseHomePath(thm.SaveDir)
+	if !strings.Contains(frame, expectedDisplay) {
 		t.Errorf("Expected SaveDir in character selection menu header: %s", frame)
 	}
 

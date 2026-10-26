@@ -14,6 +14,8 @@ func TestExpandPath(t *testing.T) {
 		t.Fatalf("Failed getting home dir: %v", err)
 	}
 
+	appDir := GetAppDir()
+
 	tests := []struct {
 		input    string
 		expected string
@@ -21,7 +23,8 @@ func TestExpandPath(t *testing.T) {
 		{"", ""},
 		{"~", home},
 		{"~/OneDrive/sneed_saves", filepath.Join(home, "OneDrive", "sneed_saves")},
-		{"./saves", "saves"},
+		{"./saves", filepath.Join(appDir, "saves")},
+		{"saves", filepath.Join(appDir, "saves")},
 		{"/var/tmp/sneed", "/var/tmp/sneed"},
 	}
 
@@ -92,7 +95,7 @@ func TestPromptFirstStartSaveDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PromptFirstStartSaveDir failed: %v", err)
 	}
-	expectedDefault := filepath.Join(".", DefaultSaveSubdir)
+	expectedDefault := DefaultSaveDir()
 	if dir1 != expectedDefault {
 		t.Errorf("Expected default %q, got %q", expectedDefault, dir1)
 	}
@@ -163,8 +166,31 @@ func TestResolveSaveDirHierarchy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveSaveDir first start prompt failed: %v", err)
 	}
-	expectedFirst := filepath.Join(".", DefaultSaveSubdir)
+	expectedFirst := DefaultSaveDir()
 	if resFirstStart != expectedFirst {
 		t.Errorf("Expected first start default %q, got %q", expectedFirst, resFirstStart)
+	}
+}
+
+func TestGetAppDirBinaryRelativeResolution(t *testing.T) {
+	// Scenario: Binary is located at /one/two/sneedBot.
+	// User runs from /one as `./two/sneedBot`.
+	// Relative path `./saves` or `saves` or default must resolve to `/one/two/saves`.
+	fakeAppDir := filepath.Join(string(filepath.Separator), "one", "two")
+	SetAppDirOverride(fakeAppDir)
+	defer SetAppDirOverride("")
+
+	expectedSaveDir := filepath.Join(fakeAppDir, "saves")
+
+	if defaultDir := DefaultSaveDir(); defaultDir != expectedSaveDir {
+		t.Errorf("DefaultSaveDir() = %q; want %q", defaultDir, expectedSaveDir)
+	}
+
+	if resolved := ExpandPath("./saves"); resolved != expectedSaveDir {
+		t.Errorf("ExpandPath(\"./saves\") = %q; want %q", resolved, expectedSaveDir)
+	}
+
+	if resolved := ExpandPath("saves"); resolved != expectedSaveDir {
+		t.Errorf("ExpandPath(\"saves\") = %q; want %q", resolved, expectedSaveDir)
 	}
 }
