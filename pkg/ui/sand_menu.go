@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	sandMenuKeys   = []string{"R", "Esc", "qa"}
-	sandMenuLabels = []string{"Reset Sand", "Back", "Quit"}
+	sandMenuKeys   = []string{"R", "G", "Esc", "qa"}
+	sandMenuLabels = []string{"Reset Sand", "Grain Style", "Back", "Quit"}
 )
 
 // FormatSandMenu renders the dedicated full-screen Sand Mode arena, complete with
@@ -102,14 +102,18 @@ func (t *Theme) FormatSandMenu(
 		arenaLines = []string{t.formatTextCenter(t.Hint.Sprint("Sand simulation inactive"), innerWidth)}
 	}
 
-	arenaCard := t.FrameBlock("🏖️ Falling Sand Arena", arenaLines, boxWidth, len(arenaLines)+2, t.YellowBold)
+	arenaTitle := "🏖️ Falling Sand Arena"
+	if sim != nil {
+		arenaTitle = fmt.Sprintf("🏖️ Falling Sand Arena • Grain: [G] %s", sim.GrainStyleName())
+	}
+	arenaCard := t.FrameBlock(arenaTitle, arenaLines, boxWidth, len(arenaLines)+2, t.YellowBold)
 	for _, l := range arenaCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	// 4. Event Color Legend Card (for larger terminals)
 	if showLegend {
-		legendLines := t.formatSandLegend(innerWidth)
+		legendLines := t.formatSandLegend(innerWidth, sim)
 		legendCard := t.FrameBlock("🎨 Event Color Key & Magic Schools", legendLines, boxWidth, len(legendLines)+2, t.LavenderBold)
 		for _, l := range legendCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
@@ -124,7 +128,7 @@ func (t *Theme) FormatSandMenu(
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [R] to Reset sand piles, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [R] Reset Sand, [G] Grain Style, or [Esc] Back to Logs"), termWidth))
 	}
 	sb.WriteByte('\n')
 
@@ -132,9 +136,13 @@ func (t *Theme) FormatSandMenu(
 }
 
 // formatSandLegend builds the color key explaining each event's designated grain color.
-func (t *Theme) formatSandLegend(width int) []string {
+func (t *Theme) formatSandLegend(width int, sim ...*sand.Simulation) []string {
+	grainRune := '▪'
+	if len(sim) > 0 && sim[0] != nil {
+		grainRune = sim[0].GrainRune()
+	}
 	badge := func(info sand.EventColorInfo) string {
-		dot := sand.AnsiEscape(info.Color) + "█" + "\033[0m"
+		dot := sand.AnsiEscape(info.Color) + string(grainRune) + "\033[0m"
 		return fmt.Sprintf("%s %s%s %s", dot, padIcon(info.Icon), t.TextBold.Sprint(info.Name), t.Hint.Sprint("("+info.ColorHex+")"))
 	}
 

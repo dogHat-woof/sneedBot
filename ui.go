@@ -2203,6 +2203,15 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
+		// G: Cycle Grain Style
+		if strings.EqualFold(choice, "g") {
+			if nf.Sand != nil {
+				styleName := nf.Sand.CycleGrainStyle()
+				status.Set(nf.Theme.Success.Sprintf("✔ Sand Grain Style set to: %s", styleName))
+			}
+			return false
+		}
+
 		// Esc, L, B: Return to Logs
 		if rawInput == "\x1b" || strings.EqualFold(choice, "l") || strings.EqualFold(choice, "esc") || strings.EqualFold(choice, "b") {
 			nextView = viewLogs
@@ -2239,7 +2248,7 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [R] Reset Sand, or [Esc] Back to Logs."))
+		status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [R] Reset Sand, [G] Grain Style, or [Esc] Back to Logs."))
 		return false
 	}, 100*time.Millisecond) // Tick at 100ms (10 FPS) for smooth falling sand animation
 

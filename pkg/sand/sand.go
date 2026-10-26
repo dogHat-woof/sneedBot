@@ -8,6 +8,46 @@ import (
 	"sneeder/pkg/game"
 )
 
+// GrainStyle defines the rendering character glyph and style used for sand particles.
+type GrainStyle int
+
+const (
+	GrainStyleFineSquare GrainStyle = iota // '▪' Fine Square (default)
+	GrainStyleDot                          // '•' Micro Dot
+	GrainStyleShaded                       // '░' Shaded Grain
+	GrainStyleBlock                        // '█' Solid Block
+)
+
+func (s GrainStyle) String() string {
+	switch s {
+	case GrainStyleFineSquare:
+		return "▪ Fine Square"
+	case GrainStyleDot:
+		return "• Micro Dot"
+	case GrainStyleShaded:
+		return "░ Shaded"
+	case GrainStyleBlock:
+		return "█ Solid Block"
+	default:
+		return "▪ Fine Square"
+	}
+}
+
+func (s GrainStyle) Rune() rune {
+	switch s {
+	case GrainStyleFineSquare:
+		return '▪' // U+25AA Fine Black Square
+	case GrainStyleDot:
+		return '•' // U+2022 Bullet
+	case GrainStyleShaded:
+		return '░' // U+2591 Light Shade
+	case GrainStyleBlock:
+		return '█' // U+2588 Full Block
+	default:
+		return '▪'
+	}
+}
+
 // Grain represents an individual particle of sand resting or falling in the grid.
 type Grain struct {
 	Color GrainColor
@@ -26,6 +66,7 @@ type Simulation struct {
 	petGrains    int64
 	enemyGrains  int64
 	colorCounts  map[GrainColor]int64
+	grainStyle   GrainStyle
 	particleChar rune
 	wave         *WaveVisualizer
 }
@@ -49,9 +90,48 @@ func NewSimulation(width, height int) *Simulation {
 		height:       height,
 		grid:         grid,
 		colorCounts:  make(map[GrainColor]int64),
-		particleChar: '█',
+		grainStyle:   GrainStyleFineSquare,
+		particleChar: '▪',
 		wave:         NewWaveVisualizer(),
 	}
+}
+
+// GrainStyle returns the current particle grain style.
+func (s *Simulation) GrainStyle() GrainStyle {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.grainStyle
+}
+
+// GrainStyleName returns the display name of the current grain style.
+func (s *Simulation) GrainStyleName() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.grainStyle.String()
+}
+
+// GrainRune returns the rune character corresponding to the current grain style.
+func (s *Simulation) GrainRune() rune {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.grainStyle.Rune()
+}
+
+// SetGrainStyle updates the particle rendering style.
+func (s *Simulation) SetGrainStyle(style GrainStyle) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.grainStyle = style
+	s.particleChar = style.Rune()
+}
+
+// CycleGrainStyle cycles through available grain styles and returns the new style name.
+func (s *Simulation) CycleGrainStyle() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.grainStyle = (s.grainStyle + 1) % 4
+	s.particleChar = s.grainStyle.Rune()
+	return s.grainStyle.String()
 }
 
 // GetEmitterX returns the horizontal column index where sand drops for a given owner.
@@ -63,16 +143,16 @@ func (s *Simulation) GetEmitterX(owner Owner) int {
 
 	switch owner {
 	case OwnerPlayer:
-		// Left pile (~22% from left)
-		x := (w * 22) / 100
+		// Hero pile (~30% across)
+		x := (w * 30) / 100
 		return max(1, min(w-3, x))
 	case OwnerPet:
-		// Mid-left pile slightly to the right of the player (~43% across)
-		x := (w * 43) / 100
+		// Companion pile (~46% across, nestled between Hero and Enemy)
+		x := (w * 46) / 100
 		return max(2, min(w-2, x))
 	case OwnerEnemy:
-		// Right pile (~78% across)
-		x := (w * 78) / 100
+		// Enemy pile (~64% across)
+		x := (w * 64) / 100
 		return max(3, min(w-2, x))
 	default:
 		return w / 2
@@ -91,8 +171,11 @@ func (s *Simulation) Drop(owner Owner, color GrainColor, count int) {
 	baseX := s.GetEmitterX(owner)
 
 	for range count {
-		// Natural jitter (-1, 0, +1) so sand pours in a natural stream
+		// Natural jitter with occasional wider burst splash (+/-2) for dynamic chaos
 		jitter := rand.IntN(3) - 1
+		if rand.Float64() < 0.25 {
+			jitter = rand.IntN(5) - 2
+		}
 		targetX := baseX + jitter
 		if targetX < 0 {
 			targetX = 0
@@ -209,6 +292,27 @@ func (s *Simulation) Tick() {
 			} else if rightOpen {
 				s.grid[y+1][x+1] = g
 				s.grid[y][x] = Grain{}
+			} else {
+				// 3. Dynamic avalanche tumble: if immediate diagonals are blocked,
+				// check if a steep pile edge exists 2 steps away to trigger avalanches into neighboring valleys
+				if rand.Float64() < 0.12 {
+					canSlideLeft := x > 1 && s.grid[y][x-1].Color == ColorNone && s.grid[y+1][x-2].Color == ColorNone
+					canSlideRight := x < w-2 && s.grid[y][x+1].Color == ColorNone && s.grid[y+1][x+2].Color == ColorNone
+					if canSlideLeft && canSlideRight {
+						if rand.IntN(2) == 0 {
+							s.grid[y+1][x-2] = g
+						} else {
+							s.grid[y+1][x+2] = g
+						}
+						s.grid[y][x] = Grain{}
+					} else if canSlideLeft {
+						s.grid[y+1][x-2] = g
+						s.grid[y][x] = Grain{}
+					} else if canSlideRight {
+						s.grid[y+1][x+2] = g
+						s.grid[y][x] = Grain{}
+					}
+				}
 			}
 		}
 	}
@@ -347,14 +451,15 @@ func (s *Simulation) RenderLines(targetWidth, targetHeight int) []string {
 					if inColor {
 						sb.WriteString(ansiReset)
 					}
-					sb.WriteString(AnsiSolidEscape(g.Color))
+					if s.grainStyle == GrainStyleBlock {
+						sb.WriteString(AnsiSolidEscape(g.Color))
+					} else {
+						sb.WriteString(AnsiEscape(g.Color))
+					}
 					inColor = true
 					curColor = g.Color
 				}
-				ch := g.Char
-				if ch == 0 {
-					ch = s.particleChar
-				}
+				ch := s.grainStyle.Rune()
 				sb.WriteRune(ch)
 			}
 		}

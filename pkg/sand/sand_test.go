@@ -219,3 +219,58 @@ func TestAllEventColors(t *testing.T) {
 		t.Errorf("Expected at least 10 event colors, got %d", len(colors))
 	}
 }
+
+func TestSimulationGrainStyles(t *testing.T) {
+	sim := NewSimulation(30, 8)
+	if sim.GrainStyle() != GrainStyleFineSquare {
+		t.Errorf("Expected default GrainStyleFineSquare, got %v", sim.GrainStyle())
+	}
+	if sim.GrainRune() != '▪' {
+		t.Errorf("Expected default rune '▪', got %c", sim.GrainRune())
+	}
+
+	// Cycle through styles
+	s1 := sim.CycleGrainStyle()
+	if sim.GrainStyle() != GrainStyleDot || sim.GrainRune() != '•' || !strings.Contains(s1, "Micro Dot") {
+		t.Errorf("Cycle 1 mismatch: %v, %c, %s", sim.GrainStyle(), sim.GrainRune(), s1)
+	}
+
+	s2 := sim.CycleGrainStyle()
+	if sim.GrainStyle() != GrainStyleShaded || sim.GrainRune() != '░' || !strings.Contains(s2, "Shaded") {
+		t.Errorf("Cycle 2 mismatch: %v, %c, %s", sim.GrainStyle(), sim.GrainRune(), s2)
+	}
+
+	s3 := sim.CycleGrainStyle()
+	if sim.GrainStyle() != GrainStyleBlock || sim.GrainRune() != '█' || !strings.Contains(s3, "Solid Block") {
+		t.Errorf("Cycle 3 mismatch: %v, %c, %s", sim.GrainStyle(), sim.GrainRune(), s3)
+	}
+
+	s4 := sim.CycleGrainStyle()
+	if sim.GrainStyle() != GrainStyleFineSquare || sim.GrainRune() != '▪' {
+		t.Errorf("Cycle 4 wrap around mismatch: %v, %c, %s", sim.GrainStyle(), sim.GrainRune(), s4)
+	}
+
+	// Set style directly
+	sim.SetGrainStyle(GrainStyleShaded)
+	if sim.GrainStyle() != GrainStyleShaded {
+		t.Errorf("SetGrainStyle failed")
+	}
+
+	// Render with fine grain style (uses AnsiEscape without solid background)
+	sim.SetGrainStyle(GrainStyleFineSquare)
+	sim.Drop(OwnerPlayer, ColorPlayerHit, 5)
+	for range 10 {
+		sim.Tick()
+	}
+	lines := sim.RenderLines(30, 8)
+	foundRune := false
+	for _, l := range lines {
+		if strings.ContainsRune(l, '▪') {
+			foundRune = true
+			break
+		}
+	}
+	if !foundRune {
+		t.Errorf("Expected rendered lines to contain fine square '▪'")
+	}
+}

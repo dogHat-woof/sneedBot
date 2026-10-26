@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -966,6 +967,19 @@ func TestFormatCovertTopMenu(t *testing.T) {
 	for _, emoji := range []string{"💨", "🌿", "🔥", "💧", "🌪️", "☄️", "✨", "⛏️", "🪙", "👑", "🎟️", "🪨"} {
 		if strings.Contains(frame, emoji) {
 			t.Errorf("Covert top menu must not contain emoji %s:\n%s", emoji, frame)
+		}
+	}
+
+	// Verify column alignment across table rows
+	stripAnsi := regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+	for _, line := range strings.Split(frame, "\n") {
+		clean := stripAnsi.ReplaceAllString(line, "")
+		if len(clean) >= 51 && (strings.HasPrefix(clean, "  PID") || strings.HasPrefix(clean, " 1001") || strings.HasPrefix(clean, " 2001") || strings.HasPrefix(clean, " 300")) {
+			// Check spaces at column boundaries:
+			// PID (0..4), ' ' (5), COMMAND (6..17), ' ' (18), %CPU (19..23), ' ' (24), %MEM (25..29), ' ' (30), TIME (31..39), "  " (40, 41), STATE (42..48), "  " (49, 50)
+			if clean[5] != ' ' || clean[18] != ' ' || clean[24] != ' ' || clean[30] != ' ' || clean[40] != ' ' || clean[41] != ' ' || clean[49] != ' ' || clean[50] != ' ' {
+				t.Errorf("Row columns misaligned: %q", clean)
+			}
 		}
 	}
 	if !strings.Contains(frame, "[CovertHero] cast Zephyr Flurry!") {
@@ -4336,6 +4350,19 @@ func TestFormatSandMenu(t *testing.T) {
 	outWide := thm.FormatSandMenu("v1.0.0", 120, 35, "", sim, pSnap, &eSnap)
 	if !strings.Contains(outWide, "Hero") || !strings.Contains(outWide, "Enemy") {
 		t.Errorf("Expected emitters in wide sand menu: %s", outWide)
+	}
+	if !strings.Contains(outWide, "Grain Style [G]") {
+		t.Errorf("Expected Grain Style [G] in footer: %s", outWide)
+	}
+	if !strings.Contains(outWide, "Fine Square") {
+		t.Errorf("Expected Fine Square grain style in arena title: %s", outWide)
+	}
+
+	// 4. Verify style cycling reflects in arena
+	sim.CycleGrainStyle()
+	outCycled := thm.FormatSandMenu("v1.0.0", 80, 32, "", sim, pSnap, &eSnap)
+	if !strings.Contains(outCycled, "Micro Dot") {
+		t.Errorf("Expected Micro Dot in arena title after cycle: %s", outCycled)
 	}
 }
 
