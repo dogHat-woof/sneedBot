@@ -902,6 +902,19 @@ func TestFormatCovertTopMenu(t *testing.T) {
 			},
 		},
 		{
+			Type: game.LogCombat,
+			CombatEvent: &combat.CombatEvent{
+				Type:    combat.EventMiss,
+				Message: "Cave Bat missed!",
+				HitData: &combat.HitContext{
+					AttackerName: "Cave Bat",
+					TargetName:   "CovertHero",
+					IsEnemy:      true,
+					IsMiss:       true,
+				},
+			},
+		},
+		{
 			Type:      game.LogSystem,
 			SystemMsg: "Entering Sunken Ruins...",
 		},
@@ -974,13 +987,16 @@ func TestFormatCovertTopMenu(t *testing.T) {
 	stripAnsi := regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 	for _, line := range strings.Split(frame, "\n") {
 		clean := stripAnsi.ReplaceAllString(line, "")
-		if len(clean) >= 51 && (strings.HasPrefix(clean, "  PID") || strings.HasPrefix(clean, " 1001") || strings.HasPrefix(clean, " 2001") || strings.HasPrefix(clean, " 300")) {
+		if len(clean) >= 52 && (strings.HasPrefix(clean, "  PID") || strings.HasPrefix(clean, " 1001") || strings.HasPrefix(clean, " 2001") || strings.HasPrefix(clean, " 300")) {
 			// Check spaces at column boundaries:
-			// PID (0..4), ' ' (5), COMMAND (6..17), ' ' (18), %CPU (19..23), ' ' (24), %MEM (25..29), ' ' (30), TIME (31..39), "  " (40, 41), STATE (42..48), "  " (49, 50)
-			if clean[5] != ' ' || clean[18] != ' ' || clean[24] != ' ' || clean[30] != ' ' || clean[40] != ' ' || clean[41] != ' ' || clean[49] != ' ' || clean[50] != ' ' {
+			// PID (0..4), ' ' (5), COMMAND (6..17), ' ' (18), %CPU (19..23), ' ' (24), %MEM (25..29), ' ' (30), TIME (31..39), "  " (40, 41), STATE (42..49), "  " (50, 51)
+			if clean[5] != ' ' || clean[18] != ' ' || clean[24] != ' ' || clean[30] != ' ' || clean[40] != ' ' || clean[41] != ' ' || clean[50] != ' ' || clean[51] != ' ' {
 				t.Errorf("Row columns misaligned: %q", clean)
 			}
 		}
+	}
+	if !strings.Contains(frame, "[Cave Bat] missed!") {
+		t.Errorf("Expected miss event with brackets '[Cave Bat] missed!' in top menu, got:\n%s", frame)
 	}
 	if !strings.Contains(frame, "[CovertHero] cast Zephyr Flurry!") {
 		t.Errorf("Expected spell cast without emoji in top menu, got:\n%s", frame)

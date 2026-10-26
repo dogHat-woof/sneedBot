@@ -99,7 +99,7 @@ func (t *Theme) FormatCovertTopMenu(
 	sb.WriteByte('\n')
 
 	// Line 8: Table Header (Reverse Video)
-	colHdr := fmt.Sprintf("%5s %-12s %5s %5s %9s  %-7s  %s", "PID", "COMMAND", "%CPU", "%MEM", "TIME", "STATE", "ACTION / COMBAT EVENT")
+	colHdr := fmt.Sprintf("%5s %-12s %5s %5s %9s  %-8s  %s", "PID", "COMMAND", "%CPU", "%MEM", "TIME", "STATE", "ACTION / COMBAT EVENT")
 	if renderer.VisibleLen(colHdr) < termWidth {
 		colHdr += strings.Repeat(" ", termWidth-renderer.VisibleLen(colHdr))
 	} else if renderer.VisibleLen(colHdr) > termWidth {
@@ -123,7 +123,7 @@ func (t *Theme) FormatCovertTopMenu(
 		pName = pName[:12]
 	}
 	playerAction := fmt.Sprintf("HP: %d/%d (Hit: %d, Crit: %.0f%%, Lifesteal: %.0f%%, Double: %.1f%%)", pSnap.HP, pSnap.MaxHP, pSnap.Hit, pSnap.CritChance*100.0, pSnap.Lifesteal*100.0, pSnap.DoubleHit*100.0)
-	playerRow := fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-7s  %s", 1001, pName, userCPU, hpPct, playTimeStr, playerState, playerAction)
+	playerRow := fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-8s  %s", 1001, pName, userCPU, hpPct, playTimeStr, playerState, playerAction)
 	sb.WriteLine(truncateToWidth(playerRow, termWidth))
 
 	// Row 2: Active Enemy (or Idle Spawner)
@@ -139,9 +139,9 @@ func (t *Theme) FormatCovertTopMenu(
 			eName = eName[:12]
 		}
 		eAction := fmt.Sprintf("HP: %d/%d (Hit: %d, Crit: %.0f%%, Reward: %d Fe)", activeEnemy.CurrentHP, activeEnemy.MaxHP, activeEnemy.Hit, activeEnemy.CritChance*100.0, activeEnemy.Iron)
-		enemyRow = fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-7s  %s", 2001, eName, 10.0, eHPPct, "0:01.20", eState, eAction)
+		enemyRow = fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-8s  %s", 2001, eName, 10.0, eHPPct, "0:01.20", eState, eAction)
 	} else {
-		enemyRow = fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-7s  Awaiting next encounter in %s...", 2000, "[spawner]", 0.0, 0.0, "0:00.00", "sleeping", zoneName)
+		enemyRow = fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-8s  Awaiting next encounter in %s...", 2000, "[spawner]", 0.0, 0.0, "0:00.00", "sleeping", zoneName)
 	}
 	sb.WriteLine(truncateToWidth(enemyRow, termWidth))
 
@@ -241,8 +241,29 @@ func (t *Theme) FormatCovertTopMenu(
 		if len(cmd) > 12 {
 			cmd = cmd[:12]
 		}
-		action := stripEmojis(game.FormatLogEvent(evt))
-		row := fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-7s  %s", pid, cmd, cpu, mem, "0:00.05", state, action)
+		var action string
+		if evt.CombatEvent != nil && evt.CombatEvent.Type == combat.EventMiss {
+			attacker := ""
+			if evt.CombatEvent.HitData != nil && evt.CombatEvent.HitData.AttackerName != "" {
+				attacker = evt.CombatEvent.HitData.AttackerName
+			} else if strings.HasSuffix(evt.CombatEvent.Message, " missed!") {
+				attacker = strings.TrimSuffix(evt.CombatEvent.Message, " missed!")
+			}
+			attacker = stripEmojis(attacker)
+			isDouble := evt.CombatEvent.HitData != nil && evt.CombatEvent.HitData.IsDoubleHit
+			if attacker != "" {
+				if isDouble {
+					action = fmt.Sprintf("[%s] [DOUBLE] missed!", attacker)
+				} else {
+					action = fmt.Sprintf("[%s] missed!", attacker)
+				}
+			} else {
+				action = stripEmojis(game.FormatLogEvent(evt))
+			}
+		} else {
+			action = stripEmojis(game.FormatLogEvent(evt))
+		}
+		row := fmt.Sprintf("%5d %-12s %5.1f %5.1f %9s  %-8s  %s", pid, cmd, cpu, mem, "0:00.05", state, action)
 		sb.WriteLine(truncateToWidth(row, termWidth))
 	}
 
