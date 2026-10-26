@@ -613,6 +613,36 @@ func (t *Theme) FormatStatusMessage(msg string, termWidth int) string {
 	return t.formatTextCenter(wrapped, termWidth)
 }
 
+// renderSideBySideCards takes two sets of framed card lines and stitches them side by side
+// separated by 2 spaces, with height matching and centered within termWidth.
+func (t *Theme) renderSideBySideCards(cardA, cardB []string, cardAWidth, cardBWidth, termWidth int) []string {
+	height := max(len(cardA), len(cardB))
+	if height == 0 {
+		return nil
+	}
+
+	totalCardWidth := cardAWidth + 2 + cardBWidth
+	leftPad := max(0, (termWidth-totalCardWidth)/2)
+	padStr := getSpaces(leftPad)
+
+	blankA := strings.Repeat(" ", cardAWidth)
+	blankB := strings.Repeat(" ", cardBWidth)
+
+	res := make([]string, height)
+	for i := 0; i < height; i++ {
+		lineA := blankA
+		if i < len(cardA) {
+			lineA = cardA[i]
+		}
+		lineB := blankB
+		if i < len(cardB) {
+			lineB = cardB[i]
+		}
+		res[i] = padStr + lineA + "  " + lineB
+	}
+	return res
+}
+
 // formatTextCenter calculates the real length of a themed string and centers it based on an input of width.
 // If the input string contains newlines, each line is centered independently.
 // If a string exceeds the available width, it wraps width-aware lines cleanly.

@@ -131,6 +131,54 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
 	return t.formatTextCenter(line1, termWidth) + "\n" + t.formatTextCenter(line2, termWidth)
 }
 
+// renderBestiaryEntry formats a single foe entry (discovered or undiscovered) with stats and bullets.
+func (t *Theme) renderBestiaryEntry(entry BestiaryEntry, contentWidth int) []string {
+	zoneTag := t.AltTextBold.Sprintf("[%s]", entry.ZoneName)
+
+	var nameTag string
+	if entry.Discovered {
+		nameTag = t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
+		switch entry.Rarity {
+		case enemy.RarityMythic:
+			nameTag = t.CritHit.Sprintf("★ %s (Lvl %d)", entry.EnemyName, entry.Level)
+		case enemy.RarityEpic:
+			nameTag = t.RarityEpic.Sprintf("◆ %s (Lvl %d)", entry.EnemyName, entry.Level)
+		}
+	} else {
+		nameTag = t.GreyBold.Sprint("??? (Undiscovered)")
+	}
+
+	headerLine := fmt.Sprintf("  %s %s", zoneTag, nameTag)
+
+	var items []string
+	if entry.Discovered {
+		items = []string{
+			fmt.Sprintf("%s %s", t.Hint.Sprint("Defeated:"), t.LootBold.Sprint(entry.Defeats)),
+			fmt.Sprintf("%s %s", t.Hint.Sprint("Rarity:"), t.FormatRarity(entry.Rarity)),
+			t.Hint.Sprintf("HP: %d", entry.MaxHP),
+			t.Hint.Sprintf("Atk: %d", entry.Hit),
+		}
+		if entry.Lifesteal > 0 {
+			items = append(items, t.Hint.Sprintf("Lifesteal: %.0f%%", entry.Lifesteal*100))
+		}
+		if entry.DoubleHit > 0 {
+			items = append(items, t.Hint.Sprintf("Double Hit: %.0f%%", entry.DoubleHit*100))
+		}
+	} else {
+		items = []string{
+			t.Hint.Sprint("Defeated: 0"),
+			t.Hint.Sprint("Rarity: Unknown"),
+			t.Hint.Sprintf("Defeat in %s to reveal!", entry.ZoneName),
+		}
+	}
+
+	bulletLines := formatBulletItems("    ", items, contentWidth)
+	res := make([]string, 0, 1+len(bulletLines))
+	res = append(res, headerLine)
+	res = append(res, bulletLines...)
+	return res
+}
+
 // FormatBestiaryMenu renders the Bestiary tab with dynamic height awareness and pagination.
 func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache) (string, int) {
 	entries, totalUnique, discoveredUnique := BuildBestiaryEntries(pSnap, enemyCache)
@@ -155,11 +203,18 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 		linesPerItem = 4
 	}
 	avail := termHeight - overheadLines
-	itemsPerPage := 5
+
+	useSideBySide := termWidth >= 104 && len(entries) > 0
+	itemsPerCol := 5
 	if termHeight > 32 && avail >= linesPerItem*2 {
-		itemsPerPage = max(4, avail/linesPerItem)
+		itemsPerCol = max(4, avail/linesPerItem)
 	} else if termHeight > 0 && termHeight < 24 {
-		itemsPerPage = max(2, avail/linesPerItem)
+		itemsPerCol = max(2, avail/linesPerItem)
+	}
+
+	itemsPerPage := itemsPerCol
+	if useSideBySide {
+		itemsPerPage = itemsPerCol * 2
 	}
 
 	totalPages := 1
@@ -197,67 +252,59 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 150)
+	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
 
-	var bestiaryLines []string
-	if len(entries) == 0 {
-		bestiaryLines = []string{t.Hint.Sprint("No zones unlocked yet.")}
-	} else {
-		for i := startIndex; i < endIndex; i++ {
-			entry := entries[i]
-			zoneTag := t.AltTextBold.Sprintf("[%s]", entry.ZoneName)
+	if useSideBySide {
+		count := endIndex - startIndex
+		half := (count + 1) / 2
+		col1End := startIndex + half
+		col2Start := col1End
+		col2End := endIndex
 
-			var nameTag string
-			if entry.Discovered {
-				nameTag = t.TextBold.Sprintf("%s (Lvl %d)", entry.EnemyName, entry.Level)
-				switch entry.Rarity {
-				case enemy.RarityMythic:
-					nameTag = t.CritHit.Sprintf("★ %s (Lvl %d)", entry.EnemyName, entry.Level)
-				case enemy.RarityEpic:
-					nameTag = t.RarityEpic.Sprintf("◆ %s (Lvl %d)", entry.EnemyName, entry.Level)
-				}
-			} else {
-				nameTag = t.GreyBold.Sprint("??? (Undiscovered)")
-			}
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
 
-			headerLine := fmt.Sprintf("  %s %s", zoneTag, nameTag)
-			bestiaryLines = append(bestiaryLines, headerLine)
-
-			var items []string
-			if entry.Discovered {
-				items = []string{
-					fmt.Sprintf("%s %s", t.Hint.Sprint("Defeated:"), t.LootBold.Sprint(entry.Defeats)),
-					fmt.Sprintf("%s %s", t.Hint.Sprint("Rarity:"), t.FormatRarity(entry.Rarity)),
-					t.Hint.Sprintf("HP: %d", entry.MaxHP),
-					t.Hint.Sprintf("Atk: %d", entry.Hit),
-				}
-				if entry.Lifesteal > 0 {
-					items = append(items, t.Hint.Sprintf("Lifesteal: %.0f%%", entry.Lifesteal*100))
-				}
-				if entry.DoubleHit > 0 {
-					items = append(items, t.Hint.Sprintf("Double Hit: %.0f%%", entry.DoubleHit*100))
-				}
-			} else {
-				items = []string{
-					t.Hint.Sprint("Defeated: 0"),
-					t.Hint.Sprint("Rarity: Unknown"),
-					t.Hint.Sprintf("Defeat in %s to reveal!", entry.ZoneName),
-				}
-			}
-
-			bulletLines := formatBulletItems("    ", items, boxWidth-4)
-			bestiaryLines = append(bestiaryLines, bulletLines...)
-			if i < endIndex-1 {
-				bestiaryLines = append(bestiaryLines, "")
+		var linesA, linesB []string
+		for i := startIndex; i < col1End; i++ {
+			linesA = append(linesA, t.renderBestiaryEntry(entries[i], colWidthA-4)...)
+			if i < col1End-1 {
+				linesA = append(linesA, "")
 			}
 		}
-	}
+		for i := col2Start; i < col2End; i++ {
+			linesB = append(linesB, t.renderBestiaryEntry(entries[i], colWidthB-4)...)
+			if i < col2End-1 {
+				linesB = append(linesB, "")
+			}
+		}
 
-	card := t.FrameBlock("📖 Bestiary Compendium", bestiaryLines, boxWidth, len(bestiaryLines)+2, t.LavenderBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+		cardHeight := max(len(linesA), len(linesB)) + 2
+		cardA := t.FrameBlock("📖 Bestiary Compendium", linesA, colWidthA, cardHeight, t.LavenderBold)
+		cardB := t.FrameBlock("📖 Bestiary Compendium", linesB, colWidthB, cardHeight, t.LavenderBold)
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		var bestiaryLines []string
+		if len(entries) == 0 {
+			bestiaryLines = []string{t.Hint.Sprint("No zones unlocked yet.")}
+		} else {
+			for i := startIndex; i < endIndex; i++ {
+				bestiaryLines = append(bestiaryLines, t.renderBestiaryEntry(entries[i], boxWidth-4)...)
+				if i < endIndex-1 {
+					bestiaryLines = append(bestiaryLines, "")
+				}
+			}
+		}
+
+		card := t.FrameBlock("📖 Bestiary Compendium", bestiaryLines, boxWidth, len(bestiaryLines)+2, t.LavenderBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	// 5. Controls Footer
@@ -814,6 +861,64 @@ func renderProgressBar(pct float64, barWidth int) string {
 	return strings.Repeat("█", filled) + strings.Repeat("░", empty)
 }
 
+// renderAchievementEntry formats a single achievement entry with icon, level, bonus, description, and progress bar.
+func (t *Theme) renderAchievementEntry(st player.AchievementStatus, contentWidth int) []string {
+	var lines []string
+	var rankBadge string
+	if st.IsMaxed {
+		rankBadge = t.Gold.Sprintf("★ MASTERED [Lvl %d] ★", st.MaxLevel)
+	} else {
+		rankBadge = t.TextBold.Sprintf("[Lvl %d/%d]", st.CurrentLevel, st.MaxLevel)
+	}
+
+	bonusDesc := t.Success.Sprint(st.FormatBonus())
+	titleLine := fmt.Sprintf("  %s%s %s   %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
+	if renderer.VisibleLen(titleLine) > contentWidth {
+		lines = append(lines, fmt.Sprintf("  %s%s %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge))
+		lines = append(lines, fmt.Sprintf("      %s", bonusDesc))
+	} else {
+		lines = append(lines, titleLine)
+	}
+
+	availDescWidth := max(16, contentWidth-4)
+	if renderer.VisibleLen("    "+st.Description) <= contentWidth {
+		lines = append(lines, "    "+t.TextItalic.Sprint(st.Description))
+	} else {
+		wrapped := t.WrapStatusMessage(st.Description, availDescWidth)
+		for wl := range strings.SplitSeq(wrapped, "\n") {
+			lines = append(lines, "    "+t.TextItalic.Sprint(wl))
+		}
+	}
+
+	barWidth := min(20, max(6, contentWidth-45))
+	barStr := renderProgressBar(st.ProgressPct, barWidth)
+	var progText string
+	if st.IsMaxed {
+		progText = fmt.Sprintf("Progress: [%s] %.0f %s (Max Level Reached)", t.XP.Sprint(barStr), st.CurrentValue, st.Unit)
+	} else {
+		needed := math.Max(0, st.NextLevelReq-st.CurrentValue)
+		progText = fmt.Sprintf("Progress: [%s] %.0f / %.0f %s (%.1f%%, %.0f needed for Lvl %d)",
+			t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.1f%%, %.0f req for Lvl %d)",
+				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			overflow := renderer.VisibleLen("    "+progText) - contentWidth
+			shrunkWidth := max(4, barWidth-overflow)
+			shrunkBar := renderProgressBar(st.ProgressPct, shrunkWidth)
+			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+				t.XP.Sprint(shrunkBar), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+		}
+	}
+	lines = append(lines, "    "+progText)
+	return lines
+}
+
 // FormatAchievementsMenu renders the Lifetime Milestones & Achievements tab with dynamic height awareness and pagination.
 func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
 	statuses, _ := player.EvaluateAchievements(pSnap.Meta, pSnap)
@@ -838,7 +943,13 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	if termWidth < 65 {
 		linesPerItem = 5
 	}
-	itemsPerPage := max(2, (termHeight-overheadLines)/linesPerItem)
+
+	useSideBySide := termWidth >= 104 && len(statuses) >= 2
+	itemsPerCol := max(2, (termHeight-overheadLines)/linesPerItem)
+	itemsPerPage := itemsPerCol
+	if useSideBySide {
+		itemsPerPage = itemsPerCol * 2
+	}
 
 	totalPages := 1
 	if len(statuses) > 0 {
@@ -876,76 +987,57 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 
 	// 4. Achievement Items
 	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 150)
+	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
-	contentWidth := max(20, boxWidth-4)
 
-	var achLines []string
-	for i := startIndex; i < endIndex; i++ {
-		st := statuses[i]
+	if useSideBySide {
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
 
-		var rankBadge string
-		if st.IsMaxed {
-			rankBadge = t.Gold.Sprintf("★ MASTERED [Lvl %d] ★", st.MaxLevel)
-		} else {
-			rankBadge = t.TextBold.Sprintf("[Lvl %d/%d]", st.CurrentLevel, st.MaxLevel)
+		count := endIndex - startIndex
+		half := (count + 1) / 2
+		col1End := startIndex + half
+		col2Start := col1End
+		col2End := endIndex
+
+		var linesA, linesB []string
+		for i := startIndex; i < col1End; i++ {
+			linesA = append(linesA, t.renderAchievementEntry(statuses[i], colWidthA-4)...)
+			if i < col1End-1 {
+				linesA = append(linesA, "")
+			}
 		}
-
-		bonusDesc := t.Success.Sprint(st.FormatBonus())
-		titleLine := fmt.Sprintf("  %s%s %s   %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge, bonusDesc)
-		if renderer.VisibleLen(titleLine) > contentWidth && termWidth < 70 {
-			achLines = append(achLines, fmt.Sprintf("  %s%s %s", padIcon(st.Icon), t.Highlight.Sprint(st.Name), rankBadge))
-			achLines = append(achLines, fmt.Sprintf("      %s", bonusDesc))
-		} else {
-			achLines = append(achLines, titleLine)
-		}
-
-		availDescWidth := max(16, contentWidth-4)
-		if renderer.VisibleLen("    "+st.Description) <= contentWidth {
-			achLines = append(achLines, "    "+t.TextItalic.Sprint(st.Description))
-		} else {
-			wrapped := t.WrapStatusMessage(st.Description, availDescWidth)
-			for wl := range strings.SplitSeq(wrapped, "\n") {
-				achLines = append(achLines, "    "+t.TextItalic.Sprint(wl))
+		for i := col2Start; i < col2End; i++ {
+			linesB = append(linesB, t.renderAchievementEntry(statuses[i], colWidthB-4)...)
+			if i < col2End-1 {
+				linesB = append(linesB, "")
 			}
 		}
 
-		// Visual progress bar with width-aware adaptation
-		barWidth := min(20, max(8, boxWidth-45))
-		barStr := renderProgressBar(st.ProgressPct, barWidth)
-		var progText string
-		if st.IsMaxed {
-			progText = fmt.Sprintf("Progress: [%s] %.0f %s (Max Level Reached)", t.XP.Sprint(barStr), st.CurrentValue, st.Unit)
-		} else {
-			needed := math.Max(0, st.NextLevelReq-st.CurrentValue)
-			progText = fmt.Sprintf("Progress: [%s] %.0f / %.0f %s (%.1f%%, %.0f needed for Lvl %d)",
-				t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
-			if renderer.VisibleLen("    "+progText) > contentWidth {
-				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.1f%%, %.0f req for Lvl %d)",
-					t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, st.ProgressPct*100.0, needed, st.CurrentLevel+1)
-			}
-			if renderer.VisibleLen("    "+progText) > contentWidth {
-				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
-					t.XP.Sprint(barStr), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
-			}
-			if renderer.VisibleLen("    "+progText) > contentWidth {
-				overflow := renderer.VisibleLen("    "+progText) - contentWidth
-				shrunkWidth := max(4, barWidth-overflow)
-				shrunkBar := renderProgressBar(st.ProgressPct, shrunkWidth)
-				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
-					t.XP.Sprint(shrunkBar), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
-			}
-		}
-		achLines = append(achLines, "    "+progText)
-		if i < endIndex-1 {
-			achLines = append(achLines, "")
-		}
-	}
+		cardHeight := max(len(linesA), len(linesB)) + 2
+		cardA := t.FrameBlock("🎖️ Hero Lifetime Milestones", linesA, colWidthA, cardHeight, t.LavenderBold)
+		cardB := t.FrameBlock("🎖️ Hero Lifetime Milestones", linesB, colWidthB, cardHeight, t.LavenderBold)
 
-	card := t.FrameBlock("🎖️ Hero Lifetime Milestones", achLines, boxWidth, len(achLines)+2, t.LavenderBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		contentWidth := max(20, boxWidth-4)
+		var achLines []string
+		for i := startIndex; i < endIndex; i++ {
+			achLines = append(achLines, t.renderAchievementEntry(statuses[i], contentWidth)...)
+			if i < endIndex-1 {
+				achLines = append(achLines, "")
+			}
+		}
+
+		card := t.FrameBlock("🎖️ Hero Lifetime Milestones", achLines, boxWidth, len(achLines)+2, t.LavenderBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	// 5. Controls Footer
@@ -975,9 +1067,11 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
 	eff := player.CalculateEffectiveStats(pSnap)
 
+	useSideBySide := termWidth >= 104 && (termHeight <= 0 || termHeight >= 28)
+
 	var totalPages int
 	switch {
-	case termHeight <= 0 || termHeight >= 56:
+	case useSideBySide || termHeight <= 0 || termHeight >= 56:
 		totalPages = 1
 	case termHeight < 24:
 		totalPages = 4
@@ -1008,40 +1102,42 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 
 	// 3. Section Overview
 	pageTitle := "Comprehensive Combat & Progression Attributes"
-	switch totalPages {
-	case 2:
-		if page == 0 {
-			pageTitle = "Combat Attributes (Offense & Defense)  •  Page 1 of 2"
-		} else {
-			pageTitle = "Companion & World Multipliers  •  Page 2 of 2"
-		}
-	case 4:
-		switch page {
-		case 0:
-			pageTitle = "Offensive Combat Attributes  •  Page 1 of 4"
-		case 1:
-			pageTitle = "Defense & Sustain Attributes  •  Page 2 of 4"
+	if !useSideBySide {
+		switch totalPages {
 		case 2:
-			pageTitle = "Active Companion Details  •  Page 3 of 4"
-		case 3:
-			pageTitle = "World & Economy Multipliers  •  Page 4 of 4"
+			if page == 0 {
+				pageTitle = "Combat Attributes (Offense & Defense)  •  Page 1 of 2"
+			} else {
+				pageTitle = "Companion & World Multipliers  •  Page 2 of 2"
+			}
+		case 4:
+			switch page {
+			case 0:
+				pageTitle = "Offensive Combat Attributes  •  Page 1 of 4"
+			case 1:
+				pageTitle = "Defense & Sustain Attributes  •  Page 2 of 4"
+			case 2:
+				pageTitle = "Active Companion Details  •  Page 3 of 4"
+			case 3:
+				pageTitle = "World & Economy Multipliers  •  Page 4 of 4"
+			}
 		}
 	}
 	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(pageTitle), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 150)
+	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
-	contentWidth := max(20, boxWidth-4)
 	leftPad := "  "
 
-	var attrLines []string
-	renderAttributeRow := func(icon, label, value, breakdown string) {
+	renderRowTo := func(targetLines *[]string, icon, label, value, breakdown string, maxContentWidth int) {
 		valStyled := t.TextBold.Sprint(value)
 		header := fmt.Sprintf("%s%s %-18s %s", leftPad, icon, t.Highlight.Sprint(label+":"), valStyled)
-		attrLines = append(attrLines, header)
+		*targetLines = append(*targetLines, header)
 		if breakdown == "" || (termHeight > 0 && termHeight < 24) {
 			return
 		}
@@ -1049,42 +1145,34 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		prefixStr := fmt.Sprintf("%s    %s ", leftPad, t.Hint.Sprint("Breakdown:"))
 		prefixVis := renderer.VisibleLen(prefixStr)
 
-		if prefixVis+renderer.VisibleLen(breakdown) <= contentWidth {
-			attrLines = append(attrLines, prefixStr+t.TextItalic.Sprint(breakdown))
-		} else if contentWidth > prefixVis+20 {
-			// Hanging indent aligned with breakdown text, maintaining full card indentation
-			availWidth := contentWidth - prefixVis
+		if prefixVis+renderer.VisibleLen(breakdown) <= maxContentWidth {
+			*targetLines = append(*targetLines, prefixStr+t.TextItalic.Sprint(breakdown))
+		} else if maxContentWidth > prefixVis+20 {
+			availWidth := maxContentWidth - prefixVis
 			words := wrapWords(breakdown, availWidth)
 			hangIndent := strings.Repeat(" ", prefixVis)
 			for i, wLine := range words {
 				if i == 0 {
-					attrLines = append(attrLines, prefixStr+t.TextItalic.Sprint(wLine))
+					*targetLines = append(*targetLines, prefixStr+t.TextItalic.Sprint(wLine))
 				} else {
-					attrLines = append(attrLines, hangIndent+t.TextItalic.Sprint(wLine))
+					*targetLines = append(*targetLines, hangIndent+t.TextItalic.Sprint(wLine))
 				}
 			}
 		} else {
-			// Narrow width: Breakdown label on its own line, content indented below
-			attrLines = append(attrLines, fmt.Sprintf("%s    %s", leftPad, t.Hint.Sprint("Breakdown:")))
+			*targetLines = append(*targetLines, fmt.Sprintf("%s    %s", leftPad, t.Hint.Sprint("Breakdown:")))
 			subIndent := leftPad + "      "
-			subAvail := max(15, contentWidth-renderer.VisibleLen(subIndent))
+			subAvail := max(15, maxContentWidth-renderer.VisibleLen(subIndent))
 			words := wrapWords(breakdown, subAvail)
 			for _, wLine := range words {
-				attrLines = append(attrLines, subIndent+t.TextItalic.Sprint(wLine))
+				*targetLines = append(*targetLines, subIndent+t.TextItalic.Sprint(wLine))
 			}
 		}
 	}
 
-	showOffense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 0)
-	showDefense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 1)
-	showCompanion := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 2)
-	showWorld := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 3)
+	buildCombatLines := func(cWidth int) []string {
+		var lines []string
+		lines = append(lines, t.AltTextBold.Sprint("  ⚔️ OFFENSIVE COMBAT ATTRIBUTES"))
 
-	if showOffense {
-		// Section A: Offense
-		attrLines = append(attrLines, t.AltTextBold.Sprint("  ⚔️ OFFENSIVE COMBAT ATTRIBUTES"))
-
-		// Attack Power (Hit)
 		hitVal := fmt.Sprintf("%d DMG", eff.Hit)
 		var hitBd string
 		if eff.AttackAchievementPct > 0 {
@@ -1093,44 +1181,33 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		} else {
 			hitBd = fmt.Sprintf("Base %d + Upgrades (+%d) + Pet (+%d)", eff.BaseHit, eff.UpgradeHit, eff.PetBuffHit)
 		}
-		renderAttributeRow("⚔️", "Attack Damage", hitVal, hitBd)
+		renderRowTo(&lines, "⚔️", "Attack Damage", hitVal, hitBd, cWidth)
 
-		// Hit Accuracy
 		chanceVal := fmt.Sprintf("%.1f%%", eff.Chance*100.0)
 		chanceBd := fmt.Sprintf("Base 75.0%% + Upgrades (+%.1f%%) + Pet (+%.1f%%)",
 			eff.UpgradeChance*100.0, eff.PetBuffChance*100.0)
-		renderAttributeRow("🎯", "Hit Accuracy", chanceVal, chanceBd)
+		renderRowTo(&lines, "🎯", "Hit Accuracy", chanceVal, chanceBd, cWidth)
 
-		// Attack Interval
 		speedVal := fmt.Sprintf("%.2fs per swing", eff.Interval.Seconds())
 		speedBd := fmt.Sprintf("Base 5.00s - Speed Upgrades (-%v)", eff.UpgradeIntervalReduction)
-		renderAttributeRow("⚡", "Attack Speed", speedVal, speedBd)
+		renderRowTo(&lines, "⚡", "Attack Speed", speedVal, speedBd, cWidth)
 
-		// Critical Hit
 		critVal := fmt.Sprintf("%.2f%% (%.2fx dmg)", eff.CritChance*100.0, eff.CritDamage)
 		critBd := fmt.Sprintf("Base 0.0%% + Upgrades (+%.1f%%) + Pet (+%.2f%%) + Artisan (+%.2f%%)",
 			eff.UpgradeCritChance*100.0, eff.PetBuffCritChance*100.0, eff.AchCritChance*100.0)
 		if eff.AchCritDamage > 0 {
 			critBd += fmt.Sprintf(" | Dmg: +%.1f%% Devastator", eff.AchCritDamage*100.0)
 		}
-		renderAttributeRow("💥", "Critical Strike", critVal, critBd)
+		renderRowTo(&lines, "💥", "Critical Strike", critVal, critBd, cWidth)
 
-		// Double Strike
 		doubleVal := fmt.Sprintf("%.2f%%", eff.DoubleHit*100.0)
 		doubleBd := fmt.Sprintf("Upgrades (+%.2f%%) + Pet (+%.2f%%) + High Roller (+%.2f%%)",
 			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
-		renderAttributeRow("⚡", "Double Strike", doubleVal, doubleBd)
+		renderRowTo(&lines, "⚡", "Double Strike", doubleVal, doubleBd, cWidth)
 
-		if showDefense {
-			attrLines = append(attrLines, "")
-		}
-	}
+		lines = append(lines, "")
+		lines = append(lines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
 
-	if showDefense {
-		// Section B: Defense & Sustain
-		attrLines = append(attrLines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
-
-		// Max Health
 		hpVal := fmt.Sprintf("%d / %d HP", eff.CurrentHP, eff.MaxHP)
 		var hpBd string
 		if eff.HPAchievementPct > 0 {
@@ -1139,46 +1216,35 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		} else {
 			hpBd = fmt.Sprintf("Base %d + Upgrades (+%d)", eff.BaseMaxHP, eff.UpgradeMaxHP)
 		}
-		renderAttributeRow("❤️", "Maximum Health", hpVal, hpBd)
+		renderRowTo(&lines, "❤️", "Maximum Health", hpVal, hpBd, cWidth)
 
-		// Lifesteal
 		lsVal := fmt.Sprintf("%.1f%% on hit", eff.Lifesteal*100.0)
 		lsBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeLifesteal*100.0)
-		renderAttributeRow("🩸", "Life Steal", lsVal, lsBd)
+		renderRowTo(&lines, "🩸", "Life Steal", lsVal, lsBd, cWidth)
 
-		// Passive Regen & Revive
 		healerVal := fmt.Sprintf("%.1f%% HP / %v (Revive: %v)", eff.RegenRate*100.0, eff.RegenInterval, eff.ReviveDelay)
 		healerBd := "Scales with Auto-Healer level"
-		renderAttributeRow("🩹", "Auto-Healer", healerVal, healerBd)
+		renderRowTo(&lines, "🩹", "Auto-Healer", healerVal, healerBd, cWidth)
 
-		if showCompanion {
-			attrLines = append(attrLines, "")
-		}
+		return lines
 	}
 
-	if showCompanion {
-		// Section C: Companion
-		attrLines = append(attrLines, t.AltTextBold.Sprint("  🐾 ACTIVE COMPANION DETAILS"))
+	buildWorldLines := func(cWidth int) []string {
+		var lines []string
+		lines = append(lines, t.AltTextBold.Sprint("  🐾 ACTIVE COMPANION DETAILS"))
 		if eff.PetName != "" {
 			petHeader := fmt.Sprintf("%s (Level %d)", eff.PetName, eff.PetLevel)
 			petAtk := fmt.Sprintf("%d DMG every %v", eff.PetAttack, eff.PetInterval)
 			petBuffs := fmt.Sprintf("+%d DMG, +%.1f%% Acc, +%.2f%% Crit, +%.2f%% Double",
 				eff.PetBuffHit, eff.PetBuffChance*100.0, eff.PetBuffCritChance*100.0, eff.PetBuffDoubleHit*100.0)
-			renderAttributeRow("🐾", "Companion", petHeader, "Combat: "+petAtk+" | Passive: "+petBuffs)
+			renderRowTo(&lines, "🐾", "Companion", petHeader, "Combat: "+petAtk+" | Passive: "+petBuffs, cWidth)
 		} else {
-			renderAttributeRow("🐾", "Companion", "None Equipped", "Summon and equip pets in [P] Pets menu")
+			renderRowTo(&lines, "🐾", "Companion", "None Equipped", "Summon and equip pets in [P] Pets menu", cWidth)
 		}
 
-		if showWorld {
-			attrLines = append(attrLines, "")
-		}
-	}
+		lines = append(lines, "")
+		lines = append(lines, t.AltTextBold.Sprint("  🗺️ WORLD & ECONOMY MULTIPLIERS"))
 
-	if showWorld {
-		// Section D: Economy & World Multipliers
-		attrLines = append(attrLines, t.AltTextBold.Sprint("  🗺️ WORLD & ECONOMY MULTIPLIERS"))
-
-		// Zone Mastery
 		zInfo, _ := zone.GetZoneInfo(pSnap.CurrentZone)
 		zoneName := pSnap.CurrentZone.String()
 		if zInfo.Name != "" {
@@ -1187,25 +1253,102 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		zoneVal := fmt.Sprintf("%s (Mastery Lvl %d)", zoneName, eff.ZoneLevel)
 		zoneBd := fmt.Sprintf("+%.1f%% XP & Resource Drops, %.2fx Treasure Rat Spawns from zone mastery",
 			eff.ZoneBonusPct*100.0, eff.ZoneRatMultiplier)
-		renderAttributeRow("🗺️", "Zone Mastery", zoneVal, zoneBd)
+		renderRowTo(&lines, "🗺️", "Zone Mastery", zoneVal, zoneBd, cWidth)
 
-		// Drop Multiplier
 		dropVal := fmt.Sprintf("Iron %.2fx • Silver %.2fx • Gold %.2fx",
 			eff.TotalIronMultiplier, eff.TotalSilverMultiplier, eff.TotalGoldMultiplier)
 		dropBd := fmt.Sprintf("Zone Mastery (+%.1f%%) | Iron (+%.1f%%), Silver (+%.1f%%), Gold (+%.1f%%)",
 			eff.ZoneBonusPct*100.0, eff.IronAchievementPct*100.0, eff.SilverAchievementPct*100.0, eff.GoldAchievementPct*100.0)
-		renderAttributeRow("💰", "Resource Drops", dropVal, dropBd)
+		renderRowTo(&lines, "💰", "Resource Drops", dropVal, dropBd, cWidth)
 
-		// XP Multiplier
 		xpVal := fmt.Sprintf("%.2fx multiplier (+%.1f%%)", eff.TotalXPMultiplier, (eff.TotalXPMultiplier-1.0)*100.0)
 		xpBd := fmt.Sprintf("Zone Mastery (+%.1f%%) + Bestiary Scholar (+%.2f%%)",
 			eff.ZoneBonusPct*100.0, eff.XPAchievementPct*100.0)
-		renderAttributeRow("✨", "Experience Gain", xpVal, xpBd)
+		renderRowTo(&lines, "✨", "Experience Gain", xpVal, xpBd, cWidth)
+
+		return lines
 	}
 
-	card := t.FrameBlock("⚔️ Comprehensive Combat Attributes", attrLines, boxWidth, len(attrLines)+2, t.LavenderBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	if useSideBySide {
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
+
+		linesA := buildCombatLines(colWidthA - 4)
+		linesB := buildWorldLines(colWidthB - 4)
+
+		cardHeight := max(len(linesA), len(linesB)) + 2
+		cardA := t.FrameBlock("⚔️ Combat Attributes (Offense & Defense)", linesA, colWidthA, cardHeight, t.LavenderBold)
+		cardB := t.FrameBlock("🐾 Companion & World Multipliers", linesB, colWidthB, cardHeight, t.LavenderBold)
+
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		contentWidth := max(20, boxWidth-4)
+		var attrLines []string
+		showOffense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 0)
+		showDefense := totalPages == 1 || (totalPages == 2 && page == 0) || (totalPages == 4 && page == 1)
+		showCompanion := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 2)
+		showWorld := totalPages == 1 || (totalPages == 2 && page == 1) || (totalPages == 4 && page == 3)
+
+		if showOffense || showDefense {
+			cLines := buildCombatLines(contentWidth)
+			if !showDefense {
+				// Only show first section
+				for _, l := range cLines {
+					if strings.Contains(l, "DEFENSE & SUSTAIN") {
+						break
+					}
+					attrLines = append(attrLines, l)
+				}
+			} else if !showOffense {
+				// Only show defense section
+				foundDef := false
+				for _, l := range cLines {
+					if strings.Contains(l, "DEFENSE & SUSTAIN") {
+						foundDef = true
+					}
+					if foundDef {
+						attrLines = append(attrLines, l)
+					}
+				}
+			} else {
+				attrLines = append(attrLines, cLines...)
+			}
+		}
+
+		if (showOffense || showDefense) && (showCompanion || showWorld) {
+			attrLines = append(attrLines, "")
+		}
+
+		if showCompanion || showWorld {
+			wLines := buildWorldLines(contentWidth)
+			if !showWorld {
+				for _, l := range wLines {
+					if strings.Contains(l, "WORLD & ECONOMY") {
+						break
+					}
+					attrLines = append(attrLines, l)
+				}
+			} else if !showCompanion {
+				foundWorld := false
+				for _, l := range wLines {
+					if strings.Contains(l, "WORLD & ECONOMY") {
+						foundWorld = true
+					}
+					if foundWorld {
+						attrLines = append(attrLines, l)
+					}
+				}
+			} else {
+				attrLines = append(attrLines, wLines...)
+			}
+		}
+
+		card := t.FrameBlock("⚔️ Comprehensive Combat Attributes", attrLines, boxWidth, len(attrLines)+2, t.LavenderBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	// 5. Controls Footer

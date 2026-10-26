@@ -24,7 +24,10 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatRainbowHeader("Choose Slot", termWidth))
 
-	boxWidth := min(termWidth-4, 84)
+	boxWidth := min(termWidth-4, 104)
+	if termWidth < 88 {
+		boxWidth = min(termWidth-4, 84)
+	}
 	if boxWidth < 24 {
 		boxWidth = termWidth
 	}
@@ -42,13 +45,22 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 				line = slotLabel + " " + t.Error.Sprint("[ CORRUPT / TAMPERED SAVE ]")
 			} else {
 				// 1. Pad name visually to 16 columns (CJK characters count as 2 columns each)
-				paddedName := padRight(slot.Name, 16)
+				namePad := 16
+				if boxWidth >= 96 {
+					namePad = 20
+				}
+				paddedName := padRight(slot.Name, namePad)
 
 				// 2. Format name label
 				slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
 				timeLabel := t.Hint.Sprint(slot.TimePlayed.Round(time.Second).String())
 
-				line = slotLabel + " " + slotNameLabel + " " + timeLabel
+				if boxWidth >= 96 && slot.Silver > 0 {
+					silverLabel := t.SilverBold.Sprintf("🪙 %d Silver", slot.Silver)
+					line = slotLabel + " " + slotNameLabel + "    " + timeLabel + "    " + silverLabel
+				} else {
+					line = slotLabel + " " + slotNameLabel + " " + timeLabel
+				}
 			}
 		} else {
 			if slot.IsLocked {

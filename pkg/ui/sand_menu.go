@@ -28,7 +28,10 @@ func (t *Theme) FormatSandMenu(
 		termWidth = 24
 	}
 
-	boxWidth := min(termWidth-4, 86)
+	boxWidth := min(termWidth-4, 140)
+	if termWidth < 90 {
+		boxWidth = min(termWidth-4, 86)
+	}
 	if boxWidth < 24 {
 		boxWidth = termWidth
 	}
@@ -59,9 +62,9 @@ func (t *Theme) FormatSandMenu(
 	showLegend := termHeight >= 28 || termHeight <= 0
 	var sandHeight int
 	if showLegend {
-		sandHeight = max(8, min(16, available-8))
+		sandHeight = max(8, min(32, available-8))
 	} else {
-		sandHeight = max(6, min(18, available-2))
+		sandHeight = max(6, min(38, available-2))
 	}
 
 	// 3. Render Sand Arena Box
@@ -147,6 +150,30 @@ func (t *Theme) formatSandLegend(width int, sim ...*sand.Simulation) []string {
 	}
 
 	items := sand.AllEventColors()
+	if width >= 120 {
+		var lines []string
+		for i := 0; i < len(items); i += 5 {
+			end := min(len(items), i+5)
+			var parts []string
+			for j := i; j < end; j++ {
+				parts = append(parts, badge(items[j]))
+			}
+			lines = append(lines, strings.Join(parts, "   "))
+		}
+		return lines
+	}
+	if width >= 96 {
+		var lines []string
+		for i := 0; i < len(items); i += 4 {
+			end := min(len(items), i+4)
+			var parts []string
+			for j := i; j < end; j++ {
+				parts = append(parts, badge(items[j]))
+			}
+			lines = append(lines, strings.Join(parts, "   "))
+		}
+		return lines
+	}
 	if width >= 72 {
 		var lines []string
 		for i := 0; i < len(items); i += 3 {

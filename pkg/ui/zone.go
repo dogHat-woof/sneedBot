@@ -12,6 +12,100 @@ import (
 	"sneeder/pkg/zone"
 )
 
+// renderZoneEntry formats a single zone's title, description, and mastery progress for card display.
+func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap player.Snapshot, contentWidth int) []string {
+	var lines []string
+	cursor := "  "
+	actionTag := ""
+	if i == selectedIdx {
+		cursor = t.LightBlueBold.Sprint("► ")
+		if z.ID == pSnap.CurrentZone {
+			actionTag = " " + t.Success.Sprint("[ Active ]")
+		} else {
+			actionTag = " " + t.LightBlueBold.Sprint("[ Travel → ]")
+		}
+	}
+
+	keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
+	nameBadge := t.TextBold.Sprint(z.Name)
+	lvlBadge := t.Hint.Sprintf("(Lvl %d+)", z.MinLevel)
+
+	var activeBadge string
+	if z.ID == pSnap.CurrentZone {
+		if contentWidth >= 62 || actionTag == "" {
+			activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
+		}
+	}
+
+	titleLine := fmt.Sprintf("%s%s %s %s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
+	lines = append(lines, titleLine)
+
+	// Description lines: auto-wrap to prevent clipping on smaller widths
+	availDescWidth := max(20, contentWidth-4)
+	if renderer.VisibleLen("    "+z.Description) <= contentWidth {
+		lines = append(lines, "    "+t.TextItalic.Sprint(z.Description))
+	} else {
+		for _, wl := range wrapWords(z.Description, availDescWidth) {
+			lines = append(lines, "    "+t.TextItalic.Sprint(wl))
+		}
+	}
+
+	prog := pSnap.GetZoneProgress(z.ID)
+	bonusPct := player.ZoneBonusPercent(prog.Level) * 100.0
+	ratMult := player.ZoneRatMultiplier(prog.Level)
+
+	if prog.Level >= player.MaxZoneLevel {
+		masterBadge := t.Gold.Sprint("★ Mastered (Lvl 99)")
+		buffText := t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult)
+		singleLine := fmt.Sprintf("    %s  %s", masterBadge, buffText)
+		if renderer.VisibleLen(singleLine) <= contentWidth {
+			lines = append(lines, singleLine)
+		} else {
+			lines = append(lines, "    "+masterBadge)
+			lines = append(lines, "      "+t.Hint.Sprint("Buffs: ")+buffText)
+		}
+	} else {
+		reqXP := player.RequiredZoneXP(prog.Level)
+		pct := (prog.XP / reqXP) * 100.0
+
+		singleLine := fmt.Sprintf("    %s %s  %s %s  %s %s",
+			t.Hint.Sprint("Mastery:"),
+			t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
+			t.Hint.Sprint("XP:"),
+			t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
+			t.Hint.Sprint("Buff:"),
+			t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
+		)
+
+		if renderer.VisibleLen(singleLine) <= contentWidth {
+			lines = append(lines, singleLine)
+		} else {
+			var line1 string
+			if contentWidth >= 48 {
+				line1 = fmt.Sprintf("    %s %s    %s %s",
+					t.Hint.Sprint("Mastery:"),
+					t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
+					t.Hint.Sprint("XP:"),
+					t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
+				)
+			} else {
+				line1 = fmt.Sprintf("    %s %s  %s",
+					t.Hint.Sprint("Mastery:"),
+					t.TextBold.Sprintf("Lvl %d", prog.Level),
+					t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
+				)
+			}
+
+			line2 := fmt.Sprintf("      %s %s",
+				t.Hint.Sprint("Buffs:"),
+				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
+			)
+			lines = append(lines, line1, line2)
+		}
+	}
+	return lines
+}
+
 // FormatZoneMenu returns a formatted string block of the world zones menu
 // inside the modern framed box styling with interactive arrow navigation and unique thematic borders.
 func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo, optArgs ...int) string {
@@ -49,116 +143,57 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
+	useSideBySide := termWidth >= 108 && len(availableZones) >= 2
 	boxWidth := min(termWidth-4, 84)
-	if boxWidth < 24 {
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 140)
+	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
-	contentWidth := boxWidth - 4
 
-	var zoneLines []string
-	for i, z := range availableZones {
-		cursor := "  "
-		actionTag := ""
-		if i == selectedIdx {
-			cursor = t.LightBlueBold.Sprint("► ")
-			if z.ID == pSnap.CurrentZone {
-				actionTag = " " + t.Success.Sprint("[ Active ]")
-			} else {
-				actionTag = " " + t.LightBlueBold.Sprint("[ Travel → ]")
+	if useSideBySide {
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
+
+		half := (len(availableZones) + 1) / 2
+		var linesA, linesB []string
+		for i := 0; i < half; i++ {
+			linesA = append(linesA, t.renderZoneEntry(availableZones[i], i, selectedIdx, pSnap, colWidthA-4)...)
+			if i < half-1 {
+				linesA = append(linesA, "")
+			}
+		}
+		for i := half; i < len(availableZones); i++ {
+			linesB = append(linesB, t.renderZoneEntry(availableZones[i], i, selectedIdx, pSnap, colWidthB-4)...)
+			if i < len(availableZones)-1 {
+				linesB = append(linesB, "")
 			}
 		}
 
-		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
-		nameBadge := t.TextBold.Sprint(z.Name)
-		lvlBadge := t.Hint.Sprintf("(Lvl %d+)", z.MinLevel)
+		cardHeight := max(len(linesA), len(linesB)) + 2
+		cardA := t.FrameBlock(fmt.Sprintf("🗺️ World Zones [1-%d]", half), linesA, colWidthA, cardHeight, t.LightBlueBold)
+		cardB := t.FrameBlock(fmt.Sprintf("🗺️ World Zones [%d-%d]", half+1, len(availableZones)), linesB, colWidthB, cardHeight, t.LightBlueBold)
 
-		var activeBadge string
-		if z.ID == pSnap.CurrentZone {
-			if contentWidth >= 62 || actionTag == "" {
-				activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		var zoneLines []string
+		for i, z := range availableZones {
+			zoneLines = append(zoneLines, t.renderZoneEntry(z, i, selectedIdx, pSnap, boxWidth-4)...)
+			if i < len(availableZones)-1 {
+				zoneLines = append(zoneLines, "")
 			}
 		}
 
-		titleLine := fmt.Sprintf("%s%s %s %s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
-		zoneLines = append(zoneLines, titleLine)
-
-		// Description lines: auto-wrap to prevent clipping on smaller widths
-		availDescWidth := max(20, contentWidth-4)
-		if renderer.VisibleLen("    "+z.Description) <= contentWidth {
-			zoneLines = append(zoneLines, "    "+t.TextItalic.Sprint(z.Description))
-		} else {
-			for _, wl := range wrapWords(z.Description, availDescWidth) {
-				zoneLines = append(zoneLines, "    "+t.TextItalic.Sprint(wl))
-			}
+		if len(zoneLines) == 0 {
+			zoneLines = []string{t.Hint.Sprint("No zones currently available.")}
 		}
 
-		prog := pSnap.GetZoneProgress(z.ID)
-		bonusPct := player.ZoneBonusPercent(prog.Level) * 100.0
-		ratMult := player.ZoneRatMultiplier(prog.Level)
-
-		if prog.Level >= player.MaxZoneLevel {
-			masterBadge := t.Gold.Sprint("★ Mastered (Lvl 99)")
-			buffText := t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult)
-			singleLine := fmt.Sprintf("    %s  %s", masterBadge, buffText)
-			if renderer.VisibleLen(singleLine) <= contentWidth {
-				zoneLines = append(zoneLines, singleLine)
-			} else {
-				zoneLines = append(zoneLines, "    "+masterBadge)
-				zoneLines = append(zoneLines, "      "+t.Hint.Sprint("Buffs: ")+buffText)
-			}
-		} else {
-			reqXP := player.RequiredZoneXP(prog.Level)
-			pct := (prog.XP / reqXP) * 100.0
-
-			singleLine := fmt.Sprintf("    %s %s  %s %s  %s %s",
-				t.Hint.Sprint("Mastery:"),
-				t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
-				t.Hint.Sprint("XP:"),
-				t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
-				t.Hint.Sprint("Buff:"),
-				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
-			)
-
-			if renderer.VisibleLen(singleLine) <= contentWidth {
-				zoneLines = append(zoneLines, singleLine)
-			} else {
-				// Clean multi-line layout on narrower displays
-				var line1 string
-				if contentWidth >= 48 {
-					line1 = fmt.Sprintf("    %s %s    %s %s",
-						t.Hint.Sprint("Mastery:"),
-						t.TextBold.Sprintf("Lvl %d/%d", prog.Level, player.MaxZoneLevel),
-						t.Hint.Sprint("XP:"),
-						t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
-					)
-				} else {
-					line1 = fmt.Sprintf("    %s %s  %s",
-						t.Hint.Sprint("Mastery:"),
-						t.TextBold.Sprintf("Lvl %d", prog.Level),
-						t.XP.Sprintf("%.0f/%.0f (%.0f%%)", prog.XP, reqXP, pct),
-					)
-				}
-
-				line2 := fmt.Sprintf("      %s %s",
-					t.Hint.Sprint("Buffs:"),
-					t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
-				)
-				zoneLines = append(zoneLines, line1, line2)
-			}
+		card := t.FrameBlock("🗺️ World Zones", zoneLines, boxWidth, len(zoneLines)+2, t.LightBlueBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-
-		if i < len(availableZones)-1 {
-			zoneLines = append(zoneLines, "")
-		}
-	}
-
-	if len(zoneLines) == 0 {
-		zoneLines = []string{t.Hint.Sprint("No zones currently available.")}
-	}
-
-	card := t.FrameBlock("🗺️ World Zones", zoneLines, boxWidth, len(zoneLines)+2, t.LightBlueBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))

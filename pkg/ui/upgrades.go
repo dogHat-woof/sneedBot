@@ -151,6 +151,89 @@ var (
 	smelterMenuLabels = []string{"Tabs", "Select", "Smelt Ore", "Back to Logs", "Quit"}
 )
 
+// renderUpgradeRow formats an individual permanent upgrade line with cursor, level, stat, cost, and buy button.
+func (t *Theme) renderUpgradeRow(it UpgradeDisplayItem, i, selectedIdx int, pSnap player.Snapshot, innerWidth, maxStatLen int) string {
+	cursor := "  "
+	if i == selectedIdx {
+		cursor = t.GoldBold.Sprint("► ")
+	}
+
+	keyBadge := t.OpenBracket + t.ID.Sprint(it.Key) + t.CloseBracket
+	nameBadge := padRight(it.Name, 13)
+	lvlBadge := t.Hint.Sprintf("Lvl %2d/%d", it.Level, it.MaxLevel)
+	statBadge := t.TextBold.Sprint(padRight(it.CurrentStat, maxStatLen))
+
+	canBuy := pSnap.Iron >= it.Cost.Iron &&
+		pSnap.Silver >= it.Cost.Silver &&
+		pSnap.Gold >= it.Cost.Gold &&
+		pSnap.Ticket >= it.Cost.Ticket
+
+	var buyBadge string
+	if it.Level >= it.MaxLevel {
+		buyBadge = t.Hint.Sprint("[ Maxed ]")
+	} else if canBuy {
+		if i == selectedIdx {
+			buyBadge = t.Highlight.Sprint("[ Buy → ]")
+		} else {
+			buyBadge = t.GreenBold.Sprint("[ Buy → ]")
+		}
+	} else {
+		buyBadge = t.Hint.Sprint("[ Buy → ]")
+	}
+
+	fullCost := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
+	compactCost := t.FormatCostCompact(it.Cost, it.Level, it.MaxLevel)
+
+	leftFull := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
+	leftCompact := fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, t.Pipe)
+
+	buyLen := renderer.VisibleLen(buyBadge)
+	fullCostLen := renderer.VisibleLen(fullCost)
+	compactCostLen := renderer.VisibleLen(compactCost)
+
+	var leftSide string
+	var costBadge string
+
+	// Select layout tier based on available space to guarantee buy button is never clipped
+	if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+fullCostLen <= innerWidth {
+		leftSide = leftFull
+		costBadge = fullCost
+	} else if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+compactCostLen <= innerWidth {
+		leftSide = leftFull
+		costBadge = compactCost
+	} else if renderer.VisibleLen(leftCompact)+2+buyLen+fullCostLen <= innerWidth {
+		leftSide = leftCompact
+		costBadge = fullCost
+	} else if renderer.VisibleLen(leftCompact)+2+buyLen+compactCostLen <= innerWidth {
+		leftSide = leftCompact
+		costBadge = compactCost
+	} else if renderer.VisibleLen(leftCompact)+compactCostLen <= innerWidth {
+		leftSide = leftCompact
+		costBadge = compactCost
+		buyBadge = ""
+	} else {
+		leftSide = leftCompact
+		costBadge = compactCost
+	}
+
+	leftPlusCost := leftSide + costBadge
+	used := renderer.VisibleLen(leftPlusCost)
+	curBuyLen := renderer.VisibleLen(buyBadge)
+
+	if buyBadge != "" && used+2+curBuyLen <= innerWidth {
+		spaces := getSpaces(innerWidth - used - curBuyLen)
+		return leftPlusCost + spaces + buyBadge
+	} else if buyBadge != "" && used+1+curBuyLen <= innerWidth {
+		spaces := getSpaces(innerWidth - used - curBuyLen)
+		return leftPlusCost + spaces + buyBadge
+	} else if buyBadge != "" && used+curBuyLen <= innerWidth {
+		return leftPlusCost + buyBadge
+	} else if used <= innerWidth {
+		return leftPlusCost
+	}
+	return renderer.TruncateVisible(leftPlusCost, innerWidth)
+}
+
 // FormatUpgradesMenu returns a formatted string block of the upgrades menu using
 // the modern framed box styling matching the log viewer and interactive arrow navigation.
 func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, optArgs ...int) string {
@@ -174,8 +257,11 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatUpgradesTabBar(0, termWidth))
 	sb.WriteByte('\n')
 
+	useSideBySide := termWidth >= 108
 	boxWidth := min(termWidth, 88)
-	if termWidth >= 80 {
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 140)
+	} else if termWidth >= 80 {
 		boxWidth = min(termWidth-4, 88)
 	}
 	if boxWidth < 40 {
@@ -291,95 +377,36 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		}
 	}
 
-	var upgradeRows []string
-	for i, it := range items {
-		cursor := "  "
-		if i == selectedIdx {
-			cursor = t.GoldBold.Sprint("► ")
+	if useSideBySide {
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
+
+		half := 5 // Items 1-5 on Left, 6-9 on Right
+		var rowsA, rowsB []string
+		for i := 0; i < half; i++ {
+			rowsA = append(rowsA, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthA-4, maxStatLen))
+		}
+		for i := half; i < len(items); i++ {
+			rowsB = append(rowsB, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthB-4, maxStatLen))
 		}
 
-		keyBadge := t.OpenBracket + t.ID.Sprint(it.Key) + t.CloseBracket
-		nameBadge := padRight(it.Name, 13)
-		lvlBadge := t.Hint.Sprintf("Lvl %2d/%d", it.Level, it.MaxLevel)
-		statBadge := t.TextBold.Sprint(padRight(it.CurrentStat, maxStatLen))
+		cardHeight := max(len(rowsA), len(rowsB)) + 2
+		cardA := t.FrameBlock("🔨 Core Attributes [1-5]", rowsA, colWidthA, cardHeight, t.GoldBold)
+		cardB := t.FrameBlock("⚡ Combat Masteries [6-9]", rowsB, colWidthB, cardHeight, t.GoldBold)
 
-		canBuy := pSnap.Iron >= it.Cost.Iron &&
-			pSnap.Silver >= it.Cost.Silver &&
-			pSnap.Gold >= it.Cost.Gold &&
-			pSnap.Ticket >= it.Cost.Ticket
-
-		var buyBadge string
-		if it.Level >= it.MaxLevel {
-			buyBadge = t.Hint.Sprint("[ Maxed ]")
-		} else if canBuy {
-			if i == selectedIdx {
-				buyBadge = t.Highlight.Sprint("[ Buy → ]")
-			} else {
-				buyBadge = t.GreenBold.Sprint("[ Buy → ]")
-			}
-		} else {
-			buyBadge = t.Hint.Sprint("[ Buy → ]")
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		var upgradeRows []string
+		for i, it := range items {
+			upgradeRows = append(upgradeRows, t.renderUpgradeRow(it, i, selectedIdx, pSnap, innerWidth, maxStatLen))
 		}
 
-		fullCost := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
-		compactCost := t.FormatCostCompact(it.Cost, it.Level, it.MaxLevel)
-
-		leftFull := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
-		leftCompact := fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, t.Pipe)
-
-		buyLen := renderer.VisibleLen(buyBadge)
-		fullCostLen := renderer.VisibleLen(fullCost)
-		compactCostLen := renderer.VisibleLen(compactCost)
-
-		var leftSide string
-		var costBadge string
-
-		// Select layout tier based on available space to guarantee buy button is never clipped
-		if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+fullCostLen <= innerWidth {
-			leftSide = leftFull
-			costBadge = fullCost
-		} else if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+compactCostLen <= innerWidth {
-			leftSide = leftFull
-			costBadge = compactCost
-		} else if renderer.VisibleLen(leftCompact)+2+buyLen+fullCostLen <= innerWidth {
-			leftSide = leftCompact
-			costBadge = fullCost
-		} else if renderer.VisibleLen(leftCompact)+2+buyLen+compactCostLen <= innerWidth {
-			leftSide = leftCompact
-			costBadge = compactCost
-		} else if renderer.VisibleLen(leftCompact)+compactCostLen <= innerWidth {
-			leftSide = leftCompact
-			costBadge = compactCost
-			buyBadge = ""
-		} else {
-			leftSide = leftCompact
-			costBadge = compactCost
+		upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
+		for _, l := range upgradeCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-
-		leftPlusCost := leftSide + costBadge
-		used := renderer.VisibleLen(leftPlusCost)
-		curBuyLen := renderer.VisibleLen(buyBadge)
-
-		var row string
-		if buyBadge != "" && used+2+curBuyLen <= innerWidth {
-			spaces := getSpaces(innerWidth - used - curBuyLen)
-			row = leftPlusCost + spaces + buyBadge
-		} else if buyBadge != "" && used+1+curBuyLen <= innerWidth {
-			spaces := getSpaces(innerWidth - used - curBuyLen)
-			row = leftPlusCost + spaces + buyBadge
-		} else if buyBadge != "" && used+curBuyLen <= innerWidth {
-			row = leftPlusCost + buyBadge
-		} else if used <= innerWidth {
-			row = leftPlusCost
-		} else {
-			row = renderer.TruncateVisible(leftPlusCost, innerWidth)
-		}
-		upgradeRows = append(upgradeRows, row)
-	}
-
-	upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
-	for _, l := range upgradeCard {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
 	// Ticket Redemption Box
@@ -439,9 +466,9 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatUpgradesTabBar(1, termWidth))
 	sb.WriteByte('\n')
 
-	boxWidth := min(termWidth, 88)
-	if termWidth >= 80 {
-		boxWidth = min(termWidth-4, 88)
+	boxWidth := min(termWidth-4, 120)
+	if termWidth < 88 {
+		boxWidth = min(termWidth, 88)
 	}
 	if boxWidth < 40 {
 		boxWidth = termWidth
@@ -648,9 +675,9 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatUpgradesTabBar(2, termWidth))
 	sb.WriteByte('\n')
 
-	boxWidth := min(termWidth, 88)
-	if termWidth >= 80 {
-		boxWidth = min(termWidth-4, 88)
+	boxWidth := min(termWidth-4, 120)
+	if termWidth < 88 {
+		boxWidth = min(termWidth, 88)
 	}
 	if boxWidth < 40 {
 		boxWidth = termWidth

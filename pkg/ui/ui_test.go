@@ -456,6 +456,23 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	if strings.Contains(frame80, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
 	}
+
+	// 3. Wide Terminal (120 cols): Side-by-side blocks double capacity per page
+	frameWide, totalPagesWide := thm.FormatBestiaryMenu("v1.0.0", 120, 30, 0, "", snap, eCache)
+	if totalPagesWide >= totalPages24 {
+		t.Errorf("Expected fewer pages in wide side-by-side mode (wide=%d vs narrow=%d)", totalPagesWide, totalPages24)
+	}
+	// Check that lines have two card borders side-by-side
+	foundSideBySide := false
+	for _, l := range strings.Split(frameWide, "\n") {
+		if strings.Count(l, "Bestiary Compendium") >= 2 {
+			foundSideBySide = true
+			break
+		}
+	}
+	if !foundSideBySide {
+		t.Errorf("Expected side-by-side dual Bestiary Compendium headers in wide terminal:\n%s", frameWide)
+	}
 }
 
 func TestBestiaryRarityDisplay(t *testing.T) {
@@ -1356,6 +1373,12 @@ func TestFormatZoneMenuWithMastery(t *testing.T) {
 	if !strings.Contains(narrowMenu, "Lvl 1") {
 		t.Errorf("FormatZoneMenu missing Lvl 1 in narrow layout")
 	}
+
+	// Wide terminal test (>= 108 cols, side-by-side dual blocks)
+	wideMenu := thm.FormatZoneMenu("v1.0.0", 120, "", snap, zones)
+	if !strings.Contains(wideMenu, "World Zones [1-") {
+		t.Errorf("Expected side-by-side World Zones cards in wide terminal:\n%s", wideMenu)
+	}
 }
 
 func TestFormatZoneMenuSpawnRateNoTruncation(t *testing.T) {
@@ -1547,6 +1570,12 @@ func TestFormatPetMenu(t *testing.T) {
 	narrowFrame := thm.FormatPetMenu("v1.0.0", 55, "", snap, pets, 0.0)
 	if !strings.Contains(narrowFrame, "Pet Companions") || !strings.Contains(narrowFrame, "Trusty Mouse") {
 		t.Errorf("FormatPetMenu narrow layout missing essential elements")
+	}
+
+	// 4. Wide layout test (side-by-side blocks)
+	frameWide := thm.FormatPetMenu("v1.0.0", 120, "", snap, pets, 25.0)
+	if !strings.Contains(frameWide, "Companions [1-") || !strings.Contains(frameWide, "Companions [2-") {
+		t.Errorf("Expected side-by-side companion headers in wide terminal:\n%s", frameWide)
 	}
 }
 
@@ -1924,6 +1953,22 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	if strings.Contains(frame60, "[N/P]") {
 		t.Errorf("Expected [N/P] to be omitted when totalPages == 1")
 	}
+
+	// 3. Wide Terminal (120 cols): Side-by-side blocks double capacity per page
+	frameWide, totalPagesWide := thm.FormatAchievementsMenu("v1.0.0", 120, 30, 0, "", snap)
+	if totalPagesWide >= totalPages24 {
+		t.Errorf("Expected fewer pages in wide side-by-side mode (wide=%d vs narrow=%d)", totalPagesWide, totalPages24)
+	}
+	foundSideBySide := false
+	for _, l := range strings.Split(frameWide, "\n") {
+		if strings.Count(l, "Hero Lifetime Milestones") >= 2 {
+			foundSideBySide = true
+			break
+		}
+	}
+	if !foundSideBySide {
+		t.Errorf("Expected side-by-side dual Hero Lifetime Milestones headers in wide terminal:\n%s", frameWide)
+	}
 }
 
 func TestBestiaryScholarProgressBarNonEmpty(t *testing.T) {
@@ -2077,6 +2122,15 @@ func TestFormatPlayerAttributesMenu(t *testing.T) {
 	frame20, totalPages20 := thm.FormatPlayerAttributesMenu("v1.0.0", 80, 20, 0, "", snap)
 	if totalPages20 != 4 {
 		t.Errorf("Expected 4 pages on 20-height terminal, got %d", totalPages20)
+	}
+
+	// 4. Wide terminal (120 cols, 35 lines): Shows side-by-side dual cards on single page
+	frameWide, totalPagesWide := thm.FormatPlayerAttributesMenu("v1.0.0", 120, 35, 0, "", snap)
+	if totalPagesWide != 1 {
+		t.Errorf("Expected 1 page on wide terminal with side-by-side cards, got %d", totalPagesWide)
+	}
+	if !strings.Contains(frameWide, "Combat Attributes (Offense & Defense)") || !strings.Contains(frameWide, "Companion & World Multipliers") {
+		t.Errorf("Expected side-by-side dual attribute cards in wide terminal:\n%s", frameWide)
 	}
 	lines20 := len(strings.Split(strings.TrimRight(frame20, "\r\n"), "\n"))
 	if lines20 > 20 {
@@ -3181,6 +3235,12 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 	}
 	if strings.Contains(menuStr, "Tab [1-2]") {
 		t.Errorf("FormatUpgradesMenu should not contain 'Tab [1-2]'")
+	}
+
+	// Wide layout test (>= 108 cols, side-by-side dual blocks)
+	wideMenu := thm.FormatUpgradesMenu("v1.0.0", 120, "", snap, 0, 30)
+	if !strings.Contains(wideMenu, "Core Attributes [1-5]") || !strings.Contains(wideMenu, "Combat Masteries [6-9]") {
+		t.Errorf("Expected side-by-side dual upgrade blocks in wide terminal:\n%s", wideMenu)
 	}
 }
 
