@@ -11,7 +11,6 @@ import (
 	"log"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	"sneeder/pkg/bootstrap"
@@ -70,6 +69,9 @@ func (nf *Sneed) setTheme(themeName string) {
 	if nf.Cache != nil && nf.Cache.Enemies != nil {
 		nf.Theme.EnemyCache = nf.Cache.Enemies
 	}
+	if nf.Save != nil {
+		nf.Theme.SaveDir = nf.Save.SaveDir
+	}
 }
 
 func (nf *Sneed) clearInputBuffer() {
@@ -103,7 +105,19 @@ func (nf *Sneed) createPlayer(name string) {
 	}
 }
 
-func startGame(debugMode bool, themeName string) (*Sneed, func()) {
+func startGame(debugMode bool, themeName string, cliSaveDir ...string) (*Sneed, func()) {
+	var targetSaveDir string
+	if len(cliSaveDir) > 0 {
+		targetSaveDir = cliSaveDir[0]
+	}
+
+	// Resolve Save Directory (hierarchy: CLI flag -> SNEEDBOT/NFSNEED env -> saved AppConfig -> first-start prompt)
+	saveDir, err := save.ResolveSaveDir(targetSaveDir, os.Stdin, os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed resolving save directory: %v\n", err)
+		os.Exit(1)
+	}
+
 	// Resolve Base Path
 	basePath := os.Getenv("SNEEDBOT")
 	if basePath == "" {
@@ -112,8 +126,6 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 	if basePath == "" {
 		basePath = "./"
 	}
-	// Save Directory
-	_ = os.MkdirAll(filepath.Join(basePath, "saves"), 0o755)
 
 	// Setup Logger Package
 	logRes, err := logger.Setup(logger.Config{
@@ -143,10 +155,10 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 	}
 	// Init Sand Simulation
 	nf.Sand = sand.NewSimulation(72, 16)
+	// Init Save Manager
+	nf.Save = save.NewManager(saveDir)
 	// Init Theme
 	nf.setTheme(themeName)
-	// Init Save Manager
-	nf.Save = save.NewManager(filepath.Join(basePath, "saves"))
 
 	// Load Player
 	nf.createPlayer("四川简州猫")
@@ -158,12 +170,17 @@ func startGame(debugMode bool, themeName string) (*Sneed, func()) {
 
 var (
 	Version           = "dev"
-	versionFlag       = flag.Bool("version", false, "Print version and exit.")                                       // version flag
-	debugFlag         = flag.Bool("debug", false, "Enable debug logging to file")                                   // debug logging flag
-	themeFlag         = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")     // UI color theme flag
+	versionFlag       = flag.Bool("version", false, "Print version and exit.")                                                   // version flag
+	debugFlag         = flag.Bool("debug", false, "Enable debug logging to file")                                               // debug logging flag
+	themeFlag         = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")                 // UI color theme flag
 	emojiWidthFlag    = flag.Int("emoji-width", 0, "Emoji cell width: 0 (auto-detect), 1 (compact/IDE), 2 (standard terminal)") // Emoji cell width
-	multiInstanceFlag = flag.Bool("multi-instance", false, "Allow running multiple sneedBot instances concurrently") // multi-instance flag
+	multiInstanceFlag = flag.Bool("multi-instance", false, "Allow running multiple sneedBot instances concurrently")             // multi-instance flag
+	saveDirFlag       = flag.String("save-dir", "", "Target directory path for character save files (overrides environment and config)")
 )
+
+func init() {
+	flag.StringVar(saveDirFlag, "s", "", "Shorthand for -save-dir")
+}
 
 func main() {
 	flag.Parse()
@@ -175,7 +192,7 @@ func main() {
 	fmt.Println("sneedBot initializing...")
 	// Start Game
 
-	nf, cleanupLog := startGame(*debugFlag, *themeFlag)
+	nf, cleanupLog := startGame(*debugFlag, *themeFlag, *saveDirFlag)
 	defer cleanupLog()
 	defer nf.stopGame()
 

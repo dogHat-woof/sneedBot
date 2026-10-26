@@ -88,6 +88,76 @@ func TestScanSaveSlots(t *testing.T) {
 	}
 }
 
+func TestDynamicSaveSlotGrowth(t *testing.T) {
+	tempDir := t.TempDir()
+	mgr := NewManager(tempDir)
+
+	// 1. Initially empty: shows exactly 3 slots
+	s0 := mgr.ScanSaveSlots()
+	if len(s0) != 3 {
+		t.Fatalf("Expected 3 initial slots, got %d", len(s0))
+	}
+	for i, s := range s0 {
+		if s.Exists || s.Slot != i+1 {
+			t.Errorf("Slot %d mismatch: %+v", i+1, s)
+		}
+	}
+
+	// 2. Save into slot 1: still 3 slots
+	_ = mgr.SaveAtomic(1, player.NewPlayer("Hero1"))
+	s1 := mgr.ScanSaveSlots()
+	if len(s1) != 3 || !s1[0].Exists || s1[1].Exists || s1[2].Exists {
+		t.Fatalf("Expected 3 slots with slot 1 occupied, got %+v", s1)
+	}
+
+	// 3. Save into slot 2: still 3 slots
+	_ = mgr.SaveAtomic(2, player.NewPlayer("Hero2"))
+	s2 := mgr.ScanSaveSlots()
+	if len(s2) != 3 || !s2[0].Exists || !s2[1].Exists || s2[2].Exists {
+		t.Fatalf("Expected 3 slots with slots 1 & 2 occupied, got %+v", s2)
+	}
+
+	// 4. Save into slot 3: naturally grows to 4 slots!
+	_ = mgr.SaveAtomic(3, player.NewPlayer("Hero3"))
+	s3 := mgr.ScanSaveSlots()
+	if len(s3) != 4 {
+		t.Fatalf("Expected 4 slots after filling slot 3, got %d", len(s3))
+	}
+	if !s3[0].Exists || !s3[1].Exists || !s3[2].Exists {
+		t.Errorf("Slots 1-3 should all exist")
+	}
+	if s3[3].Exists || s3[3].Slot != 4 {
+		t.Errorf("Slot 4 should be empty and available for creation: %+v", s3[3])
+	}
+
+	// 5. Save into slot 4: naturally grows to 5 slots!
+	_ = mgr.SaveAtomic(4, player.NewPlayer("Hero4"))
+	s4 := mgr.ScanSaveSlots()
+	if len(s4) != 5 {
+		t.Fatalf("Expected 5 slots after filling slot 4, got %d", len(s4))
+	}
+	if !s4[3].Exists || s4[4].Exists || s4[4].Slot != 5 {
+		t.Errorf("Slot 5 should be empty and available: %+v", s4[4])
+	}
+
+	// 6. Delete slot 4: shrinks back to 4 slots!
+	_ = mgr.DeleteSave(4)
+	sAfterDel4 := mgr.ScanSaveSlots()
+	if len(sAfterDel4) != 4 {
+		t.Fatalf("Expected 4 slots after deleting slot 4, got %d", len(sAfterDel4))
+	}
+	if sAfterDel4[3].Exists {
+		t.Errorf("Slot 4 should now be empty after deletion")
+	}
+
+	// 7. Delete slot 3: shrinks back to minimum 3 slots!
+	_ = mgr.DeleteSave(3)
+	sAfterDel3 := mgr.ScanSaveSlots()
+	if len(sAfterDel3) != 3 {
+		t.Fatalf("Expected 3 slots after deleting slot 3, got %d", len(sAfterDel3))
+	}
+}
+
 func TestCorruptSaveFile(t *testing.T) {
 	tempDir := t.TempDir()
 	mgr := NewManager(tempDir)

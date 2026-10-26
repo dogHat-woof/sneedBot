@@ -8,13 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
 )
 
 // FormatCharacterSelectionMenu returns a formatted string block of the character selection menu
 func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, version string, termWidth int, statusMsg string, isCreating ...bool) string {
-	labels := []string{"Play", "Delete", "Theme", "Quit"}
-	keys := []string{"#", "D", "C", "qa"}
+	labels := []string{"Play", "Delete", "Dir", "Theme", "Quit"}
+	keys := []string{"#", "D", "O", "C", "qa"}
 
 	var sb LineBuilder
 
@@ -23,6 +24,14 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatRainbowHeader("Choose Slot", termWidth))
+
+	if t.SaveDir != "" {
+		saveDirHint := "📁 Saves: " + t.SaveDir
+		if renderer.VisibleLen(saveDirHint) > termWidth-4 && termWidth > 20 {
+			saveDirHint = renderer.TruncateVisible(saveDirHint, termWidth-4)
+		}
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint(saveDirHint), termWidth))
+	}
 
 	boxWidth := min(termWidth-4, 104)
 	if termWidth < 88 {
@@ -91,7 +100,11 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	}
 
 	if len(isCreating) > 0 && isCreating[0] {
-		sb.WriteString(t.inputFormatter("Name"))
+		promptLabel := "Name"
+		if len(isCreating) > 1 && isCreating[1] {
+			promptLabel = "Path"
+		}
+		sb.WriteString(t.inputFormatter(promptLabel))
 	} else {
 		sb.WriteByte('\n')
 	}

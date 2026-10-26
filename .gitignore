@@ -15,4 +15,5 @@ logs/
 archive/
 # ignore the saves folder 
 saves/
+.sneedbot.json
 

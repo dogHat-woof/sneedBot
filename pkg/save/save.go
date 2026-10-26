@@ -16,8 +16,11 @@ import (
 	"sneeder/pkg/player"
 )
 
-// MaxSaveSlots is the maximum number of character save files supported.
-const MaxSaveSlots = 3
+// MinSaveSlots is the default baseline number of save slots shown to the player.
+const MinSaveSlots = 3
+
+// MaxSaveSlots is retained for backwards compatibility with tests and callers.
+const MaxSaveSlots = MinSaveSlots
 
 // DefaultSaveSalt is the secret salt used for HMAC-SHA256 checksum generation.
 const DefaultSaveSalt = "sneedBot_s00per_s3cr3t_s@lt_v1"
@@ -119,10 +122,52 @@ func (m *Manager) LockInstance() (*FileLock, error) {
 	return AcquireFileLock(m.GetInstanceLockPath())
 }
 
-func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
-	previews := make([]SaveSlotPreview, 0, MaxSaveSlots)
+// HighestSlot scans the save directory and returns the highest occupied slot number found on disk.
+func (m *Manager) HighestSlot() int {
+	if m == nil || m.SaveDir == "" {
+		return 0
+	}
+	entries, err := os.ReadDir(m.SaveDir)
+	if err != nil {
+		return 0
+	}
+	maxSlot := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		var slot int
+		if n, _ := fmt.Sscanf(name, "save_slot_%d.json", &slot); n == 1 && slot > 0 {
+			if slot > maxSlot {
+				maxSlot = slot
+			}
+		} else if n, _ := fmt.Sscanf(name, "save_slot_%d.lock", &slot); n == 1 && slot > 0 {
+			if slot > maxSlot {
+				maxSlot = slot
+			}
+		} else if n, _ := fmt.Sscanf(name, "save_slot_%d.json.bak", &slot); n == 1 && slot > 0 {
+			if slot > maxSlot {
+				maxSlot = slot
+			}
+		}
+	}
+	return maxSlot
+}
 
-	for slot := 1; slot <= MaxSaveSlots; slot++ {
+// ScanSaveSlots inspects the save directory and returns preview summaries for all active slots.
+// It displays at least MinSaveSlots (3) slots, and dynamically expands to highestSlot + 1
+// as the player creates more characters so an empty creation slot is always naturally available.
+func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
+	highest := m.HighestSlot()
+	numSlots := MinSaveSlots
+	if highest >= MinSaveSlots {
+		numSlots = highest + 1
+	}
+
+	previews := make([]SaveSlotPreview, 0, numSlots)
+
+	for slot := 1; slot <= numSlots; slot++ {
 		targetPath := m.GetSavePath(slot)
 		isLocked, lockPID := m.IsSlotLocked(slot)
 

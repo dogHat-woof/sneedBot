@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -11,6 +12,34 @@ import (
 func TestMainVersion(t *testing.T) {
 	if Version == "" {
 		t.Errorf("Expected Version to be non-empty")
+	}
+}
+
+func TestStartGameCustomSaveDir(t *testing.T) {
+	tempDir := t.TempDir()
+	customSaves := tempDir + "/my_custom_onedrive/saves"
+
+	nf, cleanup := startGame(false, "pastel", customSaves)
+	defer cleanup()
+	defer nf.stopGame()
+
+	if nf.Save == nil {
+		t.Fatalf("Expected Save manager to be initialized")
+	}
+	if nf.Save.SaveDir != customSaves {
+		t.Errorf("Expected SaveDir = %q, got %q", customSaves, nf.Save.SaveDir)
+	}
+	if nf.Theme.SaveDir != customSaves {
+		t.Errorf("Expected Theme.SaveDir = %q, got %q", customSaves, nf.Theme.SaveDir)
+	}
+
+	// Verify saving into slot 1 writes to the custom directory
+	if err := nf.Save.SaveAtomic(1, nf.Player); err != nil {
+		t.Fatalf("SaveAtomic into custom dir failed: %v", err)
+	}
+	expectedFile := customSaves + "/save_slot_1.json"
+	if _, err := os.Stat(expectedFile); err != nil {
+		t.Errorf("Expected save file %s to exist: %v", expectedFile, err)
 	}
 }
 

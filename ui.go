@@ -281,9 +281,10 @@ const (
 	stateCreate
 	stateDeletePromptSlot
 	stateDeleteConfirm
+	stateSetSaveDir
 )
 
-// renderCharacterSelectionMenu displays slots 1-3 and handles routing of selection, creation and deleting characters
+// renderCharacterSelectionMenu displays save slots and handles routing of selection, creation, deleting, and directory configuration
 func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 	var (
 		status          statusBanner
@@ -297,12 +298,16 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 		statusMsg := status.Get()
 		isCreating := currentState == stateCreate
-		if isCreating {
+		isSettingDir := currentState == stateSetSaveDir
+		if isCreating || isSettingDir {
 			nf.Renderer.ShowCursor()
 		} else {
 			nf.Renderer.HideCursor()
 		}
-		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg, isCreating)
+		if nf.Save != nil {
+			nf.Theme.SaveDir = nf.Save.SaveDir
+		}
+		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg, isCreating || isSettingDir, isSettingDir)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -310,7 +315,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		}
 
 		choice, quit := nf.processInputString(rawInput)
-		if quit && currentState != stateCreate {
+		if quit && currentState != stateCreate && currentState != stateSetSaveDir {
 			quitWholeGame = true
 			return true
 		}
@@ -326,7 +331,15 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 
 			if strings.EqualFold(choice, "d") {
 				currentState = stateDeletePromptSlot
-				status.SetWithDuration(nf.Theme.Hint.Sprint("Which save slot do you want to delete? (1-3, or 'c' to cancel):"), 0)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Which save slot do you want to delete? (1-%d, or 'c' to cancel):", len(slots)), 0)
+				return false
+			}
+
+			if strings.EqualFold(choice, "o") {
+				currentState = stateSetSaveDir
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Current save directory: %s | Enter new path (or 'c' to cancel):", nf.Save.SaveDir), 0)
 				return false
 			}
 
@@ -339,8 +352,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			idInput, err := strconv.Atoi(choice)
-			if err != nil || idInput < 1 || idInput > 3 {
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Choose slot 1-3, [D]elete, [C]ycle theme, or [qa] Quit."))
+			if choice == "0" && len(slots) >= 10 {
+				idInput = 10
+				err = nil
+			}
+			if err != nil || idInput < 1 || idInput > len(slots) {
+				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose slot 1-%d, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
 				return false
 			}
 
@@ -527,8 +544,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			idInput, err := strconv.Atoi(choice)
-			if err != nil || idInput < 1 || idInput > 3 {
-				status.SetWithDuration(nf.Theme.Error.Sprint("Invalid slot. Select 1-3 (or 'c' to cancel):"), 0)
+			if choice == "0" && len(slots) >= 10 {
+				idInput = 10
+				err = nil
+			}
+			if err != nil || idInput < 1 || idInput > len(slots) {
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d (or 'c' to cancel):", len(slots)), 0)
 				return false
 			}
 
@@ -538,7 +559,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 			if !targetSlot.Exists {
-				status.SetWithDuration(nf.Theme.Error.Sprint("That slot is already empty! Select 1-3 (or 'c' to cancel):"), 0)
+				status.SetWithDuration(nf.Theme.Error.Sprintf("That slot is already empty! Select 1-%d (or 'c' to cancel):", len(slots)), 0)
 				return false
 			}
 
@@ -565,6 +586,93 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 			currentState = stateSelect
 			pendingSlot = 0
+
+		// MODE 4: Set Save Directory
+		case stateSetSaveDir:
+			// Cancel conditions: Escape key or 'c' when buffer is empty
+			if rawInput == "\x1b" || (len(nameInputBuffer) == 0 && strings.EqualFold(strings.TrimSpace(rawInput), "c")) {
+				currentState = stateSelect
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				status.Set(nf.Theme.Hint.Sprint("Save directory change cancelled."))
+				return false
+			}
+
+			// Backspace support (\x7f or \b)
+			if strings.Contains(rawInput, "\x7f") || strings.Contains(rawInput, "\b") {
+				if len(nameInputBuffer) > 0 {
+					runes := []rune(nameInputBuffer)
+					nameInputBuffer = string(runes[:len(runes)-1])
+				}
+				nf.setInputBuffer(nameInputBuffer)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Enter new save directory: %s", nameInputBuffer), 0)
+				return false
+			}
+
+			isEnter := strings.Contains(rawInput, "\r") || strings.Contains(rawInput, "\n")
+			if !isEnter {
+				nameInputBuffer += strings.Map(func(r rune) rune {
+					if r >= 32 && r != 127 {
+						return r
+					}
+					return -1
+				}, rawInput)
+				nf.setInputBuffer(nameInputBuffer)
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Enter new save directory: %s", nameInputBuffer), 0)
+				return false
+			}
+
+			trimmed := strings.TrimRight(rawInput, "\r\n")
+			nameInputBuffer += strings.Map(func(r rune) rune {
+				if r >= 32 && r != 127 {
+					return r
+				}
+				return -1
+			}, trimmed)
+
+			targetDir := strings.TrimSpace(nameInputBuffer)
+			if strings.EqualFold(targetDir, "c") {
+				currentState = stateSelect
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				status.Set(nf.Theme.Hint.Sprint("Save directory change cancelled."))
+				return false
+			}
+
+			if targetDir == "" {
+				targetDir = "./saves"
+			}
+
+			expanded := save.ExpandPath(targetDir)
+			if err := save.ValidateAndPrepareSaveDir(expanded); err != nil {
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid directory: %v", err), 0)
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				return false
+			}
+
+			// Switch instance lock to new directory if held
+			if nf.instanceLock != nil {
+				_ = nf.instanceLock.Close()
+				nf.instanceLock = nil
+			}
+
+			// Re-initialize Save Manager and persist to config
+			_ = save.SaveAppConfig(&save.AppConfig{SaveDir: expanded})
+			nf.Save = save.NewManager(expanded)
+			nf.Theme.SaveDir = expanded
+
+			// Try re-acquiring instance lock in new directory
+			if !*multiInstanceFlag {
+				instLock, _ := nf.Save.LockInstance()
+				nf.instanceLock = instLock
+			}
+
+			currentState = stateSelect
+			nameInputBuffer = ""
+			nf.clearInputBuffer()
+			status.Set(nf.Theme.Success.Sprintf("Save directory updated to: %s", expanded))
+			return false
 		}
 
 		return false

@@ -412,6 +412,7 @@ type Theme struct {
 	EnemyCache   *enemy.Cache
 	ActiveEnemy  *enemy.Snapshot
 	RecentLog    string
+	SaveDir      string
 
 	// Rarities
 	RarityCommon   *color.Color

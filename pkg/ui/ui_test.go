@@ -2018,6 +2018,51 @@ func TestFormatCharacterSelectionMenuLockedSlots(t *testing.T) {
 	}
 }
 
+func TestFormatCharacterSelectionMenuDynamicSlotsAndSaveDir(t *testing.T) {
+	thm := NewTheme("pastel")
+	thm.SaveDir = "/Users/dog/OneDrive/sneed_saves"
+
+	slots := []save.SaveSlotPreview{
+		{Slot: 1, Exists: true, Name: "HeroOne", Level: 10, TimePlayed: 1 * time.Hour, Silver: 500},
+		{Slot: 2, Exists: true, Name: "HeroTwo", Level: 5, TimePlayed: 30 * time.Minute, Silver: 150},
+		{Slot: 3, Exists: true, Name: "HeroThree", Level: 20, TimePlayed: 5 * time.Hour, Silver: 2000},
+		{Slot: 4, Exists: true, Name: "HeroFour", Level: 1, TimePlayed: 5 * time.Minute, Silver: 10},
+		{Slot: 5, Exists: false},
+	}
+
+	frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 100, "")
+
+	// 1. Verify SaveDir hint is displayed
+	if !strings.Contains(frame, "/Users/dog/OneDrive/sneed_saves") {
+		t.Errorf("Expected SaveDir in character selection menu header: %s", frame)
+	}
+
+	// 2. Verify all 5 slots are rendered (1-4 populated, 5 empty)
+	if !strings.Contains(frame, "HeroOne") || !strings.Contains(frame, "HeroFour") {
+		t.Errorf("Expected slots 1 and 4 in rendered output")
+	}
+	if !strings.Contains(frame, "[5] [ EMPTY SLOT ]") {
+		t.Errorf("Expected slot 5 to be rendered as EMPTY SLOT")
+	}
+
+	// 3. Verify footer controls include [O] Dir
+	if !strings.Contains(frame, "Dir") || !strings.Contains(frame, "Play") {
+		t.Errorf("Expected Dir and Play options in footer controls")
+	}
+
+	// 4. Verify input prompt for setting path
+	framePath := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 100, "", true, true)
+	if !strings.Contains(framePath, "Path") {
+		t.Errorf("Expected Path prompt when setting save directory: %s", framePath)
+	}
+
+	// 5. Verify input prompt for character name
+	frameName := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 100, "", true, false)
+	if !strings.Contains(frameName, "Name") {
+		t.Errorf("Expected Name prompt when creating character: %s", frameName)
+	}
+}
+
 func TestFormatAchievementsMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("AchieveTester")

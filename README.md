@@ -243,7 +243,8 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
 - **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
 
 ### 💾 Safe Atomic Persistence & Tamper Protection
-- **3 Independent Save Slots**: Character creation, slot previews, and character deletion.
+- **Naturally Growing Save Slots**: Displays 3 initial save slots and naturally expands as more characters are created, with live previews and character deletion.
+- **Customizable Save Directory**: Configure your save directory on first start, target cloud-synced folders (e.g. OneDrive, Dropbox) via `--save-dir <path>` or `-s <path>`, or switch directories dynamically in the character selection menu (`[O] Dir`).
 - **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
 - **Tamper-Evident HMAC Checksums**: Protects save files against manual text edits (altering gold, silver, levels, or stats) using salted HMAC-SHA256 verification on load and scan.
 - **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds. Save status timestamp is continuously tracked in Player Records.
@@ -303,8 +304,10 @@ make clean-run
 # Run with flags via ARGS or directly
 make run ARGS="-theme gruvbox"
 make run ARGS="-theme panda"
+make run ARGS="-save-dir ~/OneDrive/sneed_saves"
 make run ARGS="-debug"
 ./bin/sneedBot -theme grayscale
+./bin/sneedBot -save-dir ~/OneDrive/sneed_saves
 ```
 
 ### Running Tests
