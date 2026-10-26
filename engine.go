@@ -1,5 +1,5 @@
 // engine.go is the application entrypoint for sneedBot, handling CLI flags,
-// runtime service bootstrapping, logging setup, and root lifecycle orchestration.
+// runtime service bootstrapping, and root lifecycle orchestration.
 
 package main
 
@@ -9,13 +9,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"log/slog"
 	"os"
 	"time"
 
 	"sneeder/pkg/bootstrap"
 	"sneeder/pkg/game"
-	"sneeder/pkg/logger"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/sand"
@@ -27,7 +25,6 @@ import (
 // 四川简州猫
 
 type Sneed struct {
-	Logger *slog.Logger
 	Cache  *bootstrap.GameData
 	Player *player.Player
 
@@ -105,7 +102,7 @@ func (nf *Sneed) createPlayer(name string) {
 	}
 }
 
-func startGame(debugMode bool, themeName string, cliSaveDir ...string) (*Sneed, func()) {
+func startGame(themeName string, cliSaveDir ...string) *Sneed {
 	var targetSaveDir string
 	if len(cliSaveDir) > 0 {
 		targetSaveDir = cliSaveDir[0]
@@ -118,26 +115,7 @@ func startGame(debugMode bool, themeName string, cliSaveDir ...string) (*Sneed, 
 		os.Exit(1)
 	}
 
-	// Resolve Base Path
-	basePath := os.Getenv("SNEEDBOT")
-	if basePath == "" {
-		basePath = os.Getenv("NFSNEED")
-	}
-	if basePath == "" {
-		basePath = "./"
-	}
-
-	// Setup Logger Package
-	logRes, err := logger.Setup(logger.Config{
-		DebugMode: debugMode,
-		BasePath:  basePath,
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
-		os.Exit(1)
-	}
-	nf := &Sneed{Logger: logRes.Logger}
-	nf.Logger.Info(fmt.Sprintf("== Starting SneedBot engine at %s ==", time.Now().Format("2006-01-02 15:04:05")), "debug", debugMode)
+	nf := &Sneed{}
 
 	// Setup Cache
 	cache, err := bootstrap.InitGameData()
@@ -163,15 +141,12 @@ func startGame(debugMode bool, themeName string, cliSaveDir ...string) (*Sneed, 
 	// Load Player
 	nf.createPlayer("四川简州猫")
 
-	return nf, func() {
-		_ = logRes.Closer()
-	}
+	return nf
 }
 
 var (
 	Version           = "dev"
 	versionFlag       = flag.Bool("version", false, "Print version and exit.")                                                   // version flag
-	debugFlag         = flag.Bool("debug", false, "Enable debug logging to file")                                               // debug logging flag
 	themeFlag         = flag.String("theme", "pastel", "UI color theme (pastel, neon, catppuccin, tokyonight)")                 // UI color theme flag
 	emojiWidthFlag    = flag.Int("emoji-width", 0, "Emoji cell width: 0 (auto-detect), 1 (compact/IDE), 2 (standard terminal)") // Emoji cell width
 	multiInstanceFlag = flag.Bool("multi-instance", false, "Allow running multiple sneedBot instances concurrently")             // multi-instance flag
@@ -192,8 +167,7 @@ func main() {
 	fmt.Println("sneedBot initializing...")
 	// Start Game
 
-	nf, cleanupLog := startGame(*debugFlag, *themeFlag, *saveDirFlag)
-	defer cleanupLog()
+	nf := startGame(*themeFlag, *saveDirFlag)
 	defer nf.stopGame()
 
 	// Single-instance protection: prevent multiple terminal instances in same directory
@@ -214,12 +188,6 @@ func main() {
 			defer func() { _ = instLock.Close() }()
 			nf.instanceLock = instLock
 		}
-	}
-
-	if *debugFlag {
-		snap := nf.Player.Snapshot()
-		nf.Logger.Debug("Character snapshot initialized", "base", snap.BaseStats, "combat", snap.CombatStats)
-		nf.Logger.Debug("Enemies loaded into cache", "count", len(nf.Cache.Enemies.All()))
 	}
 
 	// Enter TUI mode

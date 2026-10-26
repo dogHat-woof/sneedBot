@@ -271,7 +271,6 @@ sneedBot/
     ├── combat/             # Combat session, action pipeline, and damage math
     ├── enemy/              # Immutable enemy templates and runtime instances
     ├── game/               # Background managers (auto-combat, auto-save, regen, logs)
-    ├── logger/             # Lightweight slog wrapper
     ├── pet/                # Pet models, cache, progression curves, and snapshots
     ├── player/             # Thread-safe Player actor, upgrades, and progression curves
     ├── renderer/           # Double-buffered differential terminal rendering
@@ -305,7 +304,6 @@ make clean-run
 make run ARGS="-theme gruvbox"
 make run ARGS="-theme panda"
 make run ARGS="-save-dir ~/OneDrive/sneed_saves"
-make run ARGS="-debug"
 ./bin/sneedBot -theme grayscale
 ./bin/sneedBot -save-dir ~/OneDrive/sneed_saves
 ```

@@ -39,7 +39,6 @@ func (nf *Sneed) startInputWorker(ctx context.Context) {
 			default:
 				n, err := os.Stdin.Read(buf)
 				if err != nil {
-					nf.Logger.Error("Reading input error", "error", err)
 					return
 				}
 

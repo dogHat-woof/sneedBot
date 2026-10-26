@@ -19,8 +19,7 @@ func TestStartGameCustomSaveDir(t *testing.T) {
 	tempDir := t.TempDir()
 	customSaves := tempDir + "/my_custom_onedrive/saves"
 
-	nf, cleanup := startGame(false, "pastel", customSaves)
-	defer cleanup()
+	nf := startGame("pastel", customSaves)
 	defer nf.stopGame()
 
 	if nf.Save == nil {
@@ -58,8 +57,7 @@ func TestStartGameThemes(t *testing.T) {
 	for _, tt := range themesToTest {
 		t.Run(tt.themeName, func(t *testing.T) {
 			t.Setenv("SNEEDBOT", t.TempDir())
-			nf, cleanup := startGame(false, tt.themeName)
-			defer cleanup()
+			nf := startGame(tt.themeName)
 			defer nf.stopGame()
 
 			if nf.Theme == nil {
@@ -257,8 +255,7 @@ func TestInstanceLockingPreventsConcurrentInstances(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Setenv("SNEEDBOT", tempDir)
 
-	nf1, cleanup1 := startGame(false, "pastel")
-	defer cleanup1()
+	nf1 := startGame("pastel")
 	defer nf1.stopGame()
 
 	// 1. Acquire instance lock in instance 1
@@ -269,8 +266,7 @@ func TestInstanceLockingPreventsConcurrentInstances(t *testing.T) {
 	defer func() { _ = lock1.Close() }()
 
 	// 2. Second instance starts in same directory
-	nf2, cleanup2 := startGame(false, "pastel")
-	defer cleanup2()
+	nf2 := startGame("pastel")
 	defer nf2.stopGame()
 
 	// 3. Second instance tries to acquire instance lock -> must fail with LockError
@@ -300,8 +296,7 @@ func TestSlotLockingPreventsConcurrentPlaySameSlot(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Setenv("SNEEDBOT", tempDir)
 
-	nf1, cleanup1 := startGame(false, "pastel")
-	defer cleanup1()
+	nf1 := startGame("pastel")
 	defer nf1.stopGame()
 
 	// Instance 1 claims slot 1
@@ -312,8 +307,7 @@ func TestSlotLockingPreventsConcurrentPlaySameSlot(t *testing.T) {
 	defer func() { _ = lock1.Close() }()
 
 	// Instance 2 attempts to lock slot 1 -> must fail
-	nf2, cleanup2 := startGame(false, "pastel")
-	defer cleanup2()
+	nf2 := startGame("pastel")
 	defer nf2.stopGame()
 
 	lock2, err := nf2.Save.LockSlot(1)
