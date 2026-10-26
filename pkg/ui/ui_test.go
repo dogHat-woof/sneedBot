@@ -962,6 +962,19 @@ func TestFormatCovertTopMenu(t *testing.T) {
 		t.Errorf("Expected resource loot event with 'loot_daemon' and 'drop' state: %s", frame)
 	}
 
+	// Verify no emojis are present in the covert top menu
+	for _, emoji := range []string{"💨", "🌿", "🔥", "💧", "🌪️", "☄️", "✨", "⛏️", "🪙", "👑", "🎟️", "🪨"} {
+		if strings.Contains(frame, emoji) {
+			t.Errorf("Covert top menu must not contain emoji %s:\n%s", emoji, frame)
+		}
+	}
+	if !strings.Contains(frame, "[CovertHero] cast Zephyr Flurry!") {
+		t.Errorf("Expected spell cast without emoji in top menu, got:\n%s", frame)
+	}
+	if !strings.Contains(frame, "[CovertHero] healed +2 HP from Verdant Growth") {
+		t.Errorf("Expected status tick without emoji in top menu, got:\n%s", frame)
+	}
+
 	// Verify narrow terminal width truncation with trailing ellipsis '...'
 	narrowWidths := []int{70, 60, 50}
 	for _, nw := range narrowWidths {

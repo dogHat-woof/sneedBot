@@ -118,7 +118,7 @@ func (t *Theme) FormatCovertTopMenu(
 	if pSnap.HP <= 0 {
 		playerState = "sleeping"
 	}
-	pName := pSnap.Name
+	pName := stripEmojis(pSnap.Name)
 	if len(pName) > 12 {
 		pName = pName[:12]
 	}
@@ -134,7 +134,7 @@ func (t *Theme) FormatCovertTopMenu(
 		if activeEnemy.CurrentHP <= 0 {
 			eState = "zombie"
 		}
-		eName := activeEnemy.Name
+		eName := stripEmojis(activeEnemy.Name)
 		if len(eName) > 12 {
 			eName = eName[:12]
 		}
@@ -237,12 +237,13 @@ func (t *Theme) FormatCovertTopMenu(
 			}
 		}
 
+		cmd = stripEmojis(cmd)
 		if len(cmd) > 12 {
 			cmd = cmd[:12]
 		}
-		action := game.FormatLogEvent(evt)
+		action := stripEmojis(game.FormatLogEvent(evt))
 		row := fmt.Sprintf("%5d %-12s %5.1f %5.1f %7s  %-7s  %s", pid, cmd, cpu, mem, "0:00.05", state, action)
-		sb.WriteLine(truncateToWidth(row, termWidth))
+		sb.WriteLine(truncateToWidth(stripEmojis(row), termWidth))
 	}
 
 	return sb.String()
@@ -263,4 +264,36 @@ func truncateToWidth(s string, maxWidth int) string {
 		return truncated[:len(truncated)-4] + "..." + "\033[0m"
 	}
 	return truncated + "..."
+}
+
+// stripEmojis removes all Unicode emoji glyphs, pictographs, and variation selector sequences
+// from a string, ensuring the covert Unix top monitor remains authentic terminal text.
+func stripEmojis(s string) string {
+	var sb strings.Builder
+	sb.Grow(len(s))
+	for _, r := range s {
+		if isEmojiRune(r) {
+			continue
+		}
+		sb.WriteRune(r)
+	}
+	res := strings.TrimSpace(sb.String())
+	for strings.Contains(res, "   ") {
+		res = strings.ReplaceAll(res, "   ", "  ")
+	}
+	return res
+}
+
+func isEmojiRune(r rune) bool {
+	if r == 0xFE0E || r == 0xFE0F || r == 0x200D {
+		return true
+	}
+	if (r >= 0x1F000 && r <= 0x1FAFF) ||
+		(r >= 0x2600 && r <= 0x27BF) ||
+		(r >= 0x2300 && r <= 0x23FF) ||
+		(r >= 0x2B50 && r <= 0x2B55) ||
+		r == 0x203C || r == 0x2049 {
+		return true
+	}
+	return false
 }
