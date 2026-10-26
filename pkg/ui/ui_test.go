@@ -3968,6 +3968,60 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	}
 }
 
+func TestFormatPlayerStatsMenuWidescreen(t *testing.T) {
+	thm := NewTheme("pastel")
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+	petCache, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		t.Fatalf("Failed to load pet seeds: %v", err)
+	}
+	p := player.NewPlayer("WideRecordsHero")
+	snap := p.Snapshot()
+
+	// 1. Maximized/Tall display (140x50): single page with side-by-side cards
+	frameTall, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 140, 50, 0, "", snap, eCache, petCache)
+	if totalPages != 1 {
+		t.Errorf("Expected totalPages == 1 on wide display (140x50), got %d", totalPages)
+	}
+	cleanTall := ansiPattern.ReplaceAllString(frameTall, "")
+	if !strings.Contains(cleanTall, "Character, Combat & Sorcery") {
+		t.Errorf("Wide tall menu missing left card title 'Character, Combat & Sorcery'")
+	}
+	if !strings.Contains(cleanTall, "Progression, Records & Economy") {
+		t.Errorf("Wide tall menu missing right card title 'Progression, Records & Economy'")
+	}
+	for i, line := range strings.Split(frameTall, "\n") {
+		if w := renderer.VisibleLen(line); w > 140 {
+			t.Errorf("Line %d on 140-col terminal exceeds 140 cols (%d): %s", i, w, line)
+		}
+	}
+
+	// 2. Medium height display (120x32): 2 pages with side-by-side cards
+	frameP0, pagesMedium := thm.FormatPlayerStatsMenu("v1.0.0", 120, 32, 0, "", snap, eCache, petCache)
+	if pagesMedium != 2 {
+		t.Errorf("Expected pagesMedium == 2 on 120x32 display, got %d", pagesMedium)
+	}
+	cleanP0 := ansiPattern.ReplaceAllString(frameP0, "")
+	if !strings.Contains(cleanP0, "Character & Combat") || !strings.Contains(cleanP0, "Progression & Records") {
+		t.Errorf("Page 1 of 120x32 display missing expected card headers: %s", cleanP0)
+	}
+
+	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 120, 32, 1, "", snap, eCache, petCache)
+	cleanP1 := ansiPattern.ReplaceAllString(frameP1, "")
+	if !strings.Contains(cleanP1, "Sorcery Mastery") || !strings.Contains(cleanP1, "Resource Economy") {
+		t.Errorf("Page 2 of 120x32 display missing expected card headers: %s", cleanP1)
+	}
+
+	// 3. Unconstrained height (120x0): single page
+	_, pagesUnconstrained := thm.FormatPlayerStatsMenu("v1.0.0", 120, 0, 0, "", snap, eCache, petCache)
+	if pagesUnconstrained != 1 {
+		t.Errorf("Expected pagesUnconstrained == 1 on 120x0, got %d", pagesUnconstrained)
+	}
+}
+
 func TestFormatUpgradesTabBar(t *testing.T) {
 	thm := NewTheme("pastel")
 

@@ -650,8 +650,188 @@ func getCategoryHeader(category string) (string, string) {
 }
 
 // FormatPlayerStatsMenu renders the Player Lifetime Records tab with dynamic height awareness and pagination.
+// On wide displays (termWidth >= 104), it renders categories side-by-side across two framed cards.
 func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches ...*pet.Cache) (string, int) {
 	rows := BuildPlayerStats(pSnap, enemyCache, petCaches...)
+
+	useSideBySide := termWidth >= 104 && (termHeight <= 0 || termHeight >= 28)
+	if useSideBySide {
+		var rowsA, rowsB []PlayerStatRow
+		for _, r := range rows {
+			if r.Category == "Character" || r.Category == "Combat" || r.Category == "Sorcery" {
+				rowsA = append(rowsA, r)
+			} else {
+				rowsB = append(rowsB, r)
+			}
+		}
+
+		totalPages := 1
+		if termHeight > 0 && termHeight < 40 {
+			totalPages = 2
+		}
+		page = max(0, min(page, totalPages-1))
+
+		boxWidth := min(termWidth-2, 140)
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
+
+		renderStatRows := func(statRows []PlayerStatRow, contentWidth int) []string {
+			var res []string
+			maxLabelLen := 0
+			for _, r := range statRows {
+				if l := renderer.VisibleLen(r.Label); l > maxLabelLen {
+					maxLabelLen = l
+				}
+			}
+			targetLabelWidth := max(22, maxLabelLen+1)
+
+			var lastCat string
+			for i, row := range statRows {
+				if i == 0 || row.Category != lastCat {
+					if i > 0 {
+						res = append(res, "")
+					}
+					icon, catName := getCategoryHeader(row.Category)
+					prefix := fmt.Sprintf("── %s %s ", icon, catName)
+					prefixLen := renderer.VisibleLen(prefix)
+					ruleLen := max(3, contentWidth-prefixLen)
+					subLine := fmt.Sprintf("%s%s%s%s",
+						t.Grey.Sprint("── "),
+						icon+" ",
+						t.AltTextBold.Sprint(catName),
+						t.Grey.Sprint(" "+strings.Repeat("─", ruleLen)),
+					)
+					res = append(res, subLine)
+					lastCat = row.Category
+				}
+
+				valStr := t.TextBold.Sprint(row.Value)
+				singleLineWidth := 2 + targetLabelWidth + 1 + renderer.VisibleLen(row.Value)
+				rowTwoLines := singleLineWidth > contentWidth
+
+				if !rowTwoLines {
+					dotsPart := formatLeaderDots(row.Label, targetLabelWidth, t.Grey)
+					line := fmt.Sprintf("  %s %s", dotsPart, valStr)
+					res = append(res, line)
+				} else {
+					line1 := fmt.Sprintf("  %s:", t.TextBold.Sprint(row.Label))
+					line2 := "      " + valStr
+					res = append(res, line1)
+					if renderer.VisibleLen(line2) > contentWidth && contentWidth > 20 {
+						wrapped := t.WrapStatusMessage(strings.TrimSpace(line2), contentWidth-6)
+						for wl := range strings.SplitSeq(wrapped, "\n") {
+							res = append(res, "      "+wl)
+						}
+					} else {
+						res = append(res, line2)
+					}
+				}
+			}
+			return res
+		}
+
+		var pageRowsA, pageRowsB []PlayerStatRow
+		var cardATitle, cardBTitle string
+
+		if totalPages == 1 {
+			pageRowsA = rowsA
+			pageRowsB = rowsB
+			cardATitle = "📜 Character, Combat & Sorcery"
+			cardBTitle = "🏆 Progression, Records & Economy"
+		} else {
+			if page == 0 {
+				for _, r := range rowsA {
+					if r.Category == "Character" || r.Category == "Combat" {
+						pageRowsA = append(pageRowsA, r)
+					}
+				}
+				for _, r := range rowsB {
+					if r.Category == "Progression" || r.Category == "Records" {
+						pageRowsB = append(pageRowsB, r)
+					}
+				}
+				cardATitle = "📜 Character & Combat [1/2]"
+				cardBTitle = "🏆 Progression & Records [1/2]"
+			} else {
+				for _, r := range rowsA {
+					if r.Category == "Sorcery" {
+						pageRowsA = append(pageRowsA, r)
+					}
+				}
+				for _, r := range rowsB {
+					if r.Category == "Economy" {
+						pageRowsB = append(pageRowsB, r)
+					}
+				}
+				cardATitle = "✨ Sorcery Mastery [2/2]"
+				cardBTitle = "💰 Resource Economy [2/2]"
+			}
+		}
+
+		linesA := renderStatRows(pageRowsA, colWidthA-4)
+		linesB := renderStatRows(pageRowsB, colWidthB-4)
+
+		cardHeight := max(len(linesA), len(linesB)) + 2
+		cardA := t.FrameBlock(cardATitle, linesA, colWidthA, cardHeight, t.LavenderBold)
+		cardB := t.FrameBlock(cardBTitle, linesB, colWidthB, cardHeight, t.LavenderBold)
+
+		var sb LineBuilder
+		sb.Grow(4096)
+
+		compactHeader := termHeight > 0 && termHeight < 32
+
+		// 1. Header Banner & Title
+		if !compactHeader {
+			sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
+			sb.WriteByte('\n')
+		} else {
+			sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+		}
+		sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+		// 2. Submenu Tab Bar
+		sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth))
+		if !compactHeader || termHeight >= 28 {
+			sb.WriteByte('\n')
+		}
+
+		// 3. Section Overview & Page Tracker
+		var subHeader string
+		if totalPages > 1 {
+			subHeader = fmt.Sprintf("Hero Lifetime Dossier  •  Page %d of %d", page+1, totalPages)
+		} else {
+			subHeader = "Hero Lifetime Dossier"
+		}
+		sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
+		sb.WriteLine(t.formatDelim(termWidth))
+
+		// 4. Render Side-by-Side Cards
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+
+		// 5. Controls Footer
+		sb.WriteLine(t.formatDelim(termWidth))
+		if totalPages > 1 {
+			sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeysMultiPage, statsTabLabelsMultiPage, termWidth), termWidth))
+		} else {
+			sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
+		}
+		sb.WriteLine(t.formatDelim(termWidth))
+
+		if statusMsg != "" {
+			sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+		} else if totalPages > 1 {
+			sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
+		} else {
+			sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
+		}
+		if !compactHeader || termHeight >= 28 {
+			sb.WriteByte('\n')
+		}
+
+		return strings.TrimRight(sb.String(), "\r\n"), totalPages
+	}
 
 	linesPerItem := 1
 	if termWidth < 74 {
