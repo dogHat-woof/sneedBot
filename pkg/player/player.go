@@ -2415,6 +2415,23 @@ func (s Snapshot) TotalGameCompletionPct(bestiaryPct, petPct, sorceryPct, achPct
 	return math.Min(100.0, math.Max(0.0, total))
 }
 
+// CalculateSaveDataCompletion calculates the Total Game Completion % directly from serialized SaveData.
+func CalculateSaveDataCompletion(data SaveData, enemyCount int, allPets []*pet.Pet, allSpells []*sorcery.Spell) float64 {
+	p := NewPlayerFromSave(data)
+	snap := p.Snapshot()
+
+	bestiaryPct := snap.BestiaryCompletionPct(enemyCount)
+	_, _, petPct := snap.PetCompletionCount(allPets, bestiaryPct)
+	if len(allSpells) == 0 {
+		allSpells = sorcery.DefaultSpells()
+	}
+	_, _, sorceryPct := snap.SorceryCompletion(allSpells)
+	_, _, achPct := snap.AchievementCompletion()
+	upgradePct := snap.Upgrades.CompletionPct()
+
+	return snap.TotalGameCompletionPct(bestiaryPct, petPct, sorceryPct, achPct, upgradePct)
+}
+
 // GetSorceryProgress returns progress for a specific sorcery from the snapshot.
 func (s Snapshot) GetSorceryProgress(spellID string) sorcery.Progress {
 	if s.Spells == nil {

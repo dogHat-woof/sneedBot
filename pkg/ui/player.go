@@ -21,7 +21,8 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 
 	sb.WriteLine(t.formatASCIIBlockCenter(sneedBotLogo(), termWidth))
 	sb.WriteByte('\n')
-	sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	tagline := t.FormatRainbow(version) + "  " + t.Grey.Sprint("•") + "  " + t.Hint.Sprint("⚔️ Asynchronous Idle Dungeon Crawler")
+	sb.WriteLine(t.formatTextCenter(tagline, termWidth))
 	sb.WriteByte('\n')
 	sb.WriteLine(t.formatRainbowHeader("Choose Slot", termWidth))
 
@@ -34,13 +35,24 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint(saveDirHint), termWidth))
 	}
 
-	boxWidth := min(termWidth-4, 104)
-	if termWidth < 88 {
-		boxWidth = min(termWidth-4, 84)
+	useSideBySide := termWidth >= 104
+	var boxWidth int
+	var cardAWidth, cardBWidth int
+	if useSideBySide {
+		cardAWidth = min(58, termWidth/2+2)
+		cardBWidth = min(50, termWidth-cardAWidth-4)
+		boxWidth = cardAWidth
+	} else {
+		boxWidth = min(termWidth-4, 88)
+		if termWidth < 80 {
+			boxWidth = min(termWidth-4, 76)
+		}
+		if boxWidth < 24 {
+			boxWidth = termWidth
+		}
 	}
-	if boxWidth < 24 {
-		boxWidth = termWidth
-	}
+
+	contentWidth := boxWidth - 4
 
 	var slotLines []string
 	for i, slot := range slots {
@@ -48,35 +60,46 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		if slot.Exists {
 			slotLabel := t.OpenBracket + t.ID.Sprint(slot.Slot) + t.CloseBracket
 			if slot.IsLocked {
-				paddedName := padRight(slot.Name, 16)
+				paddedName := padRight(slot.Name, 14)
 				slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
 				line = slotLabel + " " + slotNameLabel + " " + t.Error.Sprintf("🔒 [IN USE - PID %d]", slot.LockPID)
 			} else if slot.IsCorrupt {
 				line = slotLabel + " " + t.Error.Sprint("[ CORRUPT / TAMPERED SAVE ]")
 			} else {
-				// 1. Pad name visually to 16 columns (CJK characters count as 2 columns each)
-				namePad := 16
-				if boxWidth >= 96 {
-					namePad = 20
+				// Name padding
+				namePad := 14
+				if contentWidth >= 56 {
+					namePad = 18
 				}
 				paddedName := padRight(slot.Name, namePad)
 
-				// 2. Format name label
 				slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
 				timeLabel := t.Hint.Sprint(slot.TimePlayed.Round(time.Second).String())
 
-				if boxWidth >= 96 && slot.Silver > 0 {
-					silverLabel := t.SilverBold.Sprintf("🪙 %d Silver", slot.Silver)
-					line = slotLabel + " " + slotNameLabel + "    " + timeLabel + "    " + silverLabel
+				var compLabel string
+				if contentWidth >= 48 {
+					miniBar := t.renderProgressBar(slot.CompletionPct, 6, t.YellowBold, t.Grey)
+					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%% %s", slot.CompletionPct, miniBar)
 				} else {
-					line = slotLabel + " " + slotNameLabel + " " + timeLabel
+					compLabel = t.YellowBold.Sprintf("🏆 %.1f%%", slot.CompletionPct)
+				}
+
+				if contentWidth >= 44 {
+					line = slotLabel + " " + slotNameLabel + "  " + timeLabel + "  " + compLabel
+				} else {
+					line = slotLabel + " " + slotNameLabel + " " + compLabel
 				}
 			}
 		} else {
 			if slot.IsLocked {
 				line = t.FormatRainbow("["+strconv.Itoa(slot.Slot)+"] ") + t.Error.Sprintf("🔒 [IN USE - PID %d]", slot.LockPID)
 			} else {
-				line = t.FormatRainbow("[" + strconv.Itoa(slot.Slot) + "] [ EMPTY SLOT ]")
+				emptyText := t.FormatRainbow("[" + strconv.Itoa(slot.Slot) + "] [ EMPTY SLOT ]")
+				if contentWidth >= 40 {
+					line = emptyText + " " + t.Grey.Sprint("✦ Ready for Adventure")
+				} else {
+					line = emptyText
+				}
 			}
 		}
 		slotLines = append(slotLines, "  "+line)
@@ -85,9 +108,36 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		}
 	}
 
-	card := t.FrameBlock("🎮 Save Slots & Characters", slotLines, boxWidth, len(slotLines)+2, t.YellowBold)
-	for _, l := range card {
-		sb.WriteLine(t.formatTextCenter(l, termWidth))
+	if useSideBySide {
+		intelLines := []string{
+			t.TextBold.Sprint("⚔️  Combat") + "     " + t.Hint.Sprint("Non-blocking background battles"),
+			"",
+			t.TextBold.Sprint("🔮  Sorcery") + "    " + t.Hint.Sprint("4 Elements & 8 scaling spells"),
+			"",
+			t.TextBold.Sprint("🐾  Pets") + "       " + t.Hint.Sprint("6 companions via Bestiary unlocks"),
+			"",
+			t.TextBold.Sprint("⛏️  Forge") + "      " + t.Hint.Sprint("Smelt Iron ➔ Silver ➔ Gold"),
+			"",
+			t.TextBold.Sprint("📈  Mastery") + "    " + t.Hint.Sprint("8 world zones up to Level 99"),
+			"",
+			t.TextBold.Sprint("💡  Quick Tip") + "  " + t.Hint.Sprint("Battles run while browsing menus"),
+		}
+
+		cardHeight := max(len(slotLines)+2, len(intelLines)+2)
+		cardA := t.FrameBlock("🎮 Save Slots & Characters", slotLines, cardAWidth, cardHeight, t.YellowBold)
+		cardB := t.FrameBlock("🌟 Realm Intel & Features", intelLines, cardBWidth, cardHeight, t.LightBlueBold)
+
+		stitched := t.renderSideBySideCards(cardA, cardB, cardAWidth, cardBWidth, termWidth)
+		for _, l := range stitched {
+			sb.WriteLine(l)
+		}
+	} else {
+		card := t.FrameBlock("🎮 Save Slots & Characters", slotLines, boxWidth, len(slotLines)+2, t.YellowBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("⚔️ Asynchronous Combat  •  🔮 Sorcery  •  🐾 Companions  •  🏆 Masteries"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("💡 Tip: Background combat runs automatically even while browsing menus."), termWidth))
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))

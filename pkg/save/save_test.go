@@ -86,6 +86,9 @@ func TestScanSaveSlots(t *testing.T) {
 	if slots[1].Name != "SlotTwoHero" {
 		t.Errorf("Slot 2 name = %s, want SlotTwoHero", slots[1].Name)
 	}
+	if slots[1].CompletionPct <= 0.0 || slots[1].CompletionPct > 100.0 {
+		t.Errorf("Expected positive CompletionPct in scan preview, got %f", slots[1].CompletionPct)
+	}
 }
 
 func TestDynamicSaveSlotGrowth(t *testing.T) {

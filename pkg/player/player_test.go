@@ -1267,6 +1267,13 @@ func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
 	if tot := snap.TotalGameCompletionPct(100, 50, 50, 0, 50); tot != 50.0 {
 		t.Errorf("Expected 50.0%% total game completion, got %f", tot)
 	}
+
+	// 4. CalculateSaveDataCompletion directly from SaveData
+	sd := p.SaveData()
+	comp := CalculateSaveDataCompletion(sd, 34, mockPets, nil)
+	if comp <= 0.0 || comp > 100.0 {
+		t.Errorf("Expected valid completion rate from SaveData, got %f", comp)
+	}
 }
 
 func TestSorceryProgressionAndCompletion(t *testing.T) {

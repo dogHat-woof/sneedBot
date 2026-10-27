@@ -11,9 +11,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
+	"sneeder/pkg/bootstrap"
+	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
+	"sneeder/pkg/sorcery"
 )
 
 // MinSaveSlots is the default baseline number of save slots shown to the player.
@@ -27,16 +31,54 @@ const DefaultSaveSalt = "sneedBot_s00per_s3cr3t_s@lt_v1"
 
 // SaveSlotPreview contains preview summary information for a character slot.
 type SaveSlotPreview struct {
-	Slot       int
-	Exists     bool
-	IsCorrupt  bool
-	IsLocked   bool
-	LockPID    int
-	HasBackup  bool
-	Name       string
-	Level      int64
-	Silver     int64
-	TimePlayed time.Duration
+	Slot          int
+	Exists        bool
+	IsCorrupt     bool
+	IsLocked      bool
+	LockPID       int
+	HasBackup     bool
+	Name          string
+	Level         int64
+	Silver        int64
+	CompletionPct float64
+	TimePlayed    time.Duration
+}
+
+var (
+	gameDataCache *bootstrap.GameData
+	gameDataMu    sync.Mutex
+)
+
+func getGameData() *bootstrap.GameData {
+	gameDataMu.Lock()
+	defer gameDataMu.Unlock()
+	if gameDataCache != nil {
+		return gameDataCache
+	}
+	gd, err := bootstrap.InitGameData()
+	if err == nil {
+		gameDataCache = gd
+	}
+	return gameDataCache
+}
+
+func computeSaveCompletion(sd player.SaveData) float64 {
+	gd := getGameData()
+	var enemyCount int
+	var allPets []*pet.Pet
+	var allSpells []*sorcery.Spell
+	if gd != nil {
+		if gd.Enemies != nil {
+			enemyCount = len(gd.Enemies.All())
+		}
+		if gd.Pets != nil {
+			allPets = gd.Pets.All()
+		}
+		if gd.Sorceries != nil {
+			allSpells = gd.Sorceries.All()
+		}
+	}
+	return player.CalculateSaveDataCompletion(sd, enemyCount, allPets, allSpells)
 }
 
 // SaveFile wraps the player save payload with a tamper-evident checksum.
@@ -178,16 +220,18 @@ func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
 			if bakErr == nil {
 				var sf SaveFile
 				if jsonErr := json.Unmarshal(bakData, &sf); jsonErr == nil && sf.Checksum != "" && m.VerifyChecksum(sf.SaveData, sf.Checksum) {
+					compPct := computeSaveCompletion(sf.SaveData)
 					previews = append(previews, SaveSlotPreview{
-						Slot:       slot,
-						Exists:     true,
-						IsLocked:   isLocked,
-						LockPID:    lockPID,
-						HasBackup:  true,
-						Name:       sf.Base.Name,
-						Level:      sf.Stats.Level,
-						Silver:     sf.Resources.Silver,
-						TimePlayed: sf.Metadata.TimePlayed,
+						Slot:          slot,
+						Exists:        true,
+						IsLocked:      isLocked,
+						LockPID:       lockPID,
+						HasBackup:     true,
+						Name:          sf.Base.Name,
+						Level:         sf.Stats.Level,
+						Silver:        sf.Resources.Silver,
+						CompletionPct: compPct,
+						TimePlayed:    sf.Metadata.TimePlayed,
 					})
 					continue
 				}
@@ -218,17 +262,19 @@ func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
 			if bakErr == nil {
 				var bakSf SaveFile
 				if bakJsonErr := json.Unmarshal(bakData, &bakSf); bakJsonErr == nil && bakSf.Checksum != "" && m.VerifyChecksum(bakSf.SaveData, bakSf.Checksum) {
+					compPct := computeSaveCompletion(bakSf.SaveData)
 					previews = append(previews, SaveSlotPreview{
-						Slot:       slot,
-						Exists:     true,
-						IsCorrupt:  false,
-						IsLocked:   isLocked,
-						LockPID:    lockPID,
-						HasBackup:  true,
-						Name:       bakSf.Base.Name,
-						Level:      bakSf.Stats.Level,
-						Silver:     bakSf.Resources.Silver,
-						TimePlayed: bakSf.Metadata.TimePlayed,
+						Slot:          slot,
+						Exists:        true,
+						IsCorrupt:     false,
+						IsLocked:      isLocked,
+						LockPID:       lockPID,
+						HasBackup:     true,
+						Name:          bakSf.Base.Name,
+						Level:         bakSf.Stats.Level,
+						Silver:        bakSf.Resources.Silver,
+						CompletionPct: compPct,
+						TimePlayed:    bakSf.Metadata.TimePlayed,
 					})
 					continue
 				}
@@ -244,15 +290,17 @@ func (m *Manager) ScanSaveSlots() []SaveSlotPreview {
 			continue
 		}
 
+		compPct := computeSaveCompletion(sf.SaveData)
 		previews = append(previews, SaveSlotPreview{
-			Slot:       slot,
-			Exists:     true,
-			IsLocked:   isLocked,
-			LockPID:    lockPID,
-			Name:       sf.Base.Name,
-			Level:      sf.Stats.Level,
-			Silver:     sf.Resources.Silver,
-			TimePlayed: sf.Metadata.TimePlayed,
+			Slot:          slot,
+			Exists:        true,
+			IsLocked:      isLocked,
+			LockPID:       lockPID,
+			Name:          sf.Base.Name,
+			Level:         sf.Stats.Level,
+			Silver:        sf.Resources.Silver,
+			CompletionPct: compPct,
+			TimePlayed:    sf.Metadata.TimePlayed,
 		})
 	}
 

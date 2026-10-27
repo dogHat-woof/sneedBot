@@ -2064,6 +2064,52 @@ func TestFormatCharacterSelectionMenuDynamicSlotsAndSaveDir(t *testing.T) {
 	}
 }
 
+func TestCharacterSelectionMenuCompletionRateAndAtmosphere(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	slots := []save.SaveSlotPreview{
+		{Slot: 1, Exists: true, Name: "Gandalf", Level: 50, TimePlayed: 10 * time.Hour, CompletionPct: 42.5, Silver: 9999},
+		{Slot: 2, Exists: true, Name: "Frodo", Level: 15, TimePlayed: 2 * time.Hour, CompletionPct: 14.8, Silver: 300},
+		{Slot: 3, Exists: false},
+	}
+
+	// 1. Standard width (84 columns): single card with completion rates, no silver, and atmospheric highlights
+	frameStandard := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 84, "")
+
+	// Must NOT display silver in character select peek
+	if strings.Contains(frameStandard, "9999 Silver") || strings.Contains(frameStandard, "300 Silver") {
+		t.Errorf("Expected silver to be removed from character select peek, found in frame: %s", frameStandard)
+	}
+
+	// Must display Total Game Completion %
+	if !strings.Contains(frameStandard, "42.5%") || !strings.Contains(frameStandard, "14.8%") {
+		t.Errorf("Expected Total Game Completion percentages in character select: %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "🏆") {
+		t.Errorf("Expected trophy icon for completion rate: %s", frameStandard)
+	}
+
+	// Must display atmospheric tagline and highlights
+	if !strings.Contains(frameStandard, "Asynchronous Idle Dungeon Crawler") {
+		t.Errorf("Expected game tagline in header: %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "Asynchronous Combat") || !strings.Contains(frameStandard, "Sorcery") {
+		t.Errorf("Expected realm highlights in standard view: %s", frameStandard)
+	}
+
+	// 2. Widescreen (110 columns): side-by-side cards with Realm Intel & Features
+	frameWide := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 110, "")
+	if !strings.Contains(frameWide, "Realm Intel & Features") {
+		t.Errorf("Expected widescreen to render Realm Intel & Features card: %s", frameWide)
+	}
+	if !strings.Contains(frameWide, "Save Slots & Characters") {
+		t.Errorf("Expected Save Slots card in widescreen: %s", frameWide)
+	}
+	if !strings.Contains(frameWide, "Combat") || !strings.Contains(frameWide, "Sorcery") || !strings.Contains(frameWide, "Pets") || !strings.Contains(frameWide, "Forge") {
+		t.Errorf("Expected game feature breakdown in Realm Intel card: %s", frameWide)
+	}
+}
+
 func TestFormatAchievementsMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("AchieveTester")
