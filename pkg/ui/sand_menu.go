@@ -70,6 +70,7 @@ func (t *Theme) FormatSandMenu(
 	// 3. Render Sand Arena Box
 	var arenaLines []string
 	if sim != nil {
+		t.ApplySandTheme(sim)
 		arenaLines = append(arenaLines, t.formatEmitterHeader(innerWidth, sim))
 		arenaLines = append(arenaLines, sim.RenderLines(innerWidth, sandHeight)...)
 
@@ -141,12 +142,24 @@ func (t *Theme) FormatSandMenu(
 // formatSandLegend builds the color key explaining each event's designated grain color.
 func (t *Theme) formatSandLegend(width int, sim ...*sand.Simulation) []string {
 	grainRune := '▪'
+	var activeSim *sand.Simulation
 	if len(sim) > 0 && sim[0] != nil {
-		grainRune = sim[0].GrainRune()
+		activeSim = sim[0]
+		grainRune = activeSim.GrainRune()
 	}
 	badge := func(info sand.EventColorInfo) string {
-		dot := sand.AnsiEscape(info.Color) + string(grainRune) + "\033[0m"
-		return fmt.Sprintf("%s %s%s %s", dot, padIcon(info.Icon), t.TextBold.Sprint(info.Name), t.Hint.Sprint("("+info.ColorHex+")"))
+		var esc string
+		if activeSim != nil {
+			esc = activeSim.AnsiEscape(info.Color)
+		} else {
+			esc = sand.AnsiEscape(info.Color)
+		}
+		dot := esc + string(grainRune) + "\033[0m"
+		colorLabel := info.ColorHex
+		if t.Name == "grayscale" {
+			colorLabel = "Mono"
+		}
+		return fmt.Sprintf("%s %s%s %s", dot, padIcon(info.Icon), t.TextBold.Sprint(info.Name), t.Hint.Sprint("("+colorLabel+")"))
 	}
 
 	items := sand.AllEventColors()

@@ -20,6 +20,8 @@ func (t *Theme) RenderSandBlock(innerWidth int, sim *sand.Simulation) []string {
 		}
 	}
 
+	t.ApplySandTheme(sim)
+
 	const canvasHeight = 3 // 3 rows of dynamic competing waves
 
 	// 1. Emitter & Clash Header Row
@@ -133,4 +135,48 @@ func (t *Theme) formatEmitterHeader(width int, sim *sand.Simulation) string {
 	sb.WriteString(strings.Repeat(" ", rem))
 
 	return sb.String()
+}
+
+// SandColorTheme returns foreground and solid ANSI escape maps derived from the active theme's palette.
+func (t *Theme) SandColorTheme() (map[sand.GrainColor]string, map[sand.GrainColor]string) {
+	p := t.Palette
+
+	colorMap := map[sand.GrainColor]RGB{
+		sand.ColorPlayerHit:    p.LightBlue,
+		sand.ColorPetHit:       p.Orange,
+		sand.ColorEnemyHit:     p.Red,
+		sand.ColorCrit:         p.Yellow,
+		sand.ColorDoubleHit:    p.Purple,
+		sand.ColorHeal:         p.Green,
+		sand.ColorMiss:         p.Grey,
+		sand.ColorSorceryEarth: p.Olive,
+		sand.ColorSorceryFire:  p.LightRed,
+		sand.ColorSorceryWater: p.Blue,
+		sand.ColorSorceryWind:  p.Lavender,
+		sand.ColorLoot:         p.Gold,
+		sand.ColorLevelUp:      p.Pink,
+		sand.ColorDefeat:       p.LightPurple,
+	}
+
+	escapes := make(map[sand.GrainColor]string, len(colorMap)+1)
+	solidEscapes := make(map[sand.GrainColor]string, len(colorMap)+1)
+
+	escapes[sand.ColorNone] = ""
+	solidEscapes[sand.ColorNone] = ""
+
+	for gc, rgb := range colorMap {
+		escapes[gc] = fmt.Sprintf("\033[38;2;%d;%d;%dm", rgb.R(), rgb.G(), rgb.B())
+		solidEscapes[gc] = fmt.Sprintf("\033[38;2;%d;%d;%d;48;2;%d;%d;%dm", rgb.R(), rgb.G(), rgb.B(), rgb.R(), rgb.G(), rgb.B())
+	}
+
+	return escapes, solidEscapes
+}
+
+// ApplySandTheme syncs the simulation's grain and wave color palette with the theme's active palette.
+func (t *Theme) ApplySandTheme(sim *sand.Simulation) {
+	if sim == nil {
+		return
+	}
+	escapes, solidEscapes := t.SandColorTheme()
+	sim.SetColorTheme(escapes, solidEscapes)
 }

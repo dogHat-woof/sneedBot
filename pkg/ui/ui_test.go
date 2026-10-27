@@ -4717,6 +4717,85 @@ func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
 	}
 }
 
+func TestSandModeAndWaveVisualizerThemeAdherence(t *testing.T) {
+	sim := sand.NewSimulation(50, 8)
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{DamageDealt: 50},
+		},
+	})
+	sim.ProcessEvent(game.LogEvent{
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventHit,
+			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 30},
+		},
+	})
+	sim.Tick()
+
+	// 1. Catppuccin Theme Application
+	thmCat := NewTheme("catppuccin")
+	thmCat.ApplySandTheme(sim)
+
+	catHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", CatppuccinPalette.LightBlue.R(), CatppuccinPalette.LightBlue.G(), CatppuccinPalette.LightBlue.B())
+	catEnemyEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", CatppuccinPalette.Red.R(), CatppuccinPalette.Red.G(), CatppuccinPalette.Red.B())
+
+	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != catHeroEsc {
+		t.Errorf("Expected Catppuccin Hero hit escape %q, got %q", catHeroEsc, got)
+	}
+	if got := sim.AnsiEscape(sand.ColorEnemyHit); got != catEnemyEsc {
+		t.Errorf("Expected Catppuccin Enemy hit escape %q, got %q", catEnemyEsc, got)
+	}
+
+	// Render wave lines with Catppuccin
+	catWaves := strings.Join(sim.RenderWaveLines(40, 3), "\n")
+	if !strings.Contains(catWaves, catHeroEsc) && !strings.Contains(catWaves, catEnemyEsc) {
+		t.Errorf("Expected Catppuccin RGB escapes in wave visualizer output: %s", catWaves)
+	}
+
+	// Render sand block in log viewer with Catppuccin
+	blockLines := thmCat.RenderSandBlock(40, sim)
+	blockOutput := strings.Join(blockLines, "\n")
+	if !strings.Contains(blockOutput, catHeroEsc) && !strings.Contains(blockOutput, catEnemyEsc) {
+		t.Errorf("Expected Catppuccin RGB escapes in RenderSandBlock: %s", blockOutput)
+	}
+
+	// 2. Grayscale Theme Application (Pure Monochrome)
+	thmGray := NewTheme("grayscale")
+	thmGray.ApplySandTheme(sim)
+
+	grayHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", GrayscalePalette.LightBlue.R(), GrayscalePalette.LightBlue.G(), GrayscalePalette.LightBlue.B())
+	grayEnemyEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", GrayscalePalette.Red.R(), GrayscalePalette.Red.G(), GrayscalePalette.Red.B())
+
+	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != grayHeroEsc {
+		t.Errorf("Expected Grayscale Hero hit escape %q, got %q", grayHeroEsc, got)
+	}
+	if got := sim.AnsiEscape(sand.ColorEnemyHit); got != grayEnemyEsc {
+		t.Errorf("Expected Grayscale Enemy hit escape %q, got %q", grayEnemyEsc, got)
+	}
+
+	p := player.NewPlayer("GrayHero")
+	grayMenu := thmGray.FormatSandMenu("v1.0.0", 80, 32, "", sim, p.Snapshot(), nil)
+	if !strings.Contains(grayMenu, "(Mono)") {
+		t.Errorf("Expected '(Mono)' in Grayscale Sand Mode legend: %s", grayMenu)
+	}
+
+	// 3. Neon Theme Dynamic Switch
+	thmNeon := NewTheme("neon")
+	thmNeon.ApplySandTheme(sim)
+
+	neonHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", NeonPalette.LightBlue.R(), NeonPalette.LightBlue.G(), NeonPalette.LightBlue.B())
+	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != neonHeroEsc {
+		t.Errorf("Expected Neon Hero hit escape %q, got %q", neonHeroEsc, got)
+	}
+
+	// Settled sand arena lines should immediately reflect Neon palette
+	arenaLines := strings.Join(sim.RenderLines(50, 8), "\n")
+	if !strings.Contains(arenaLines, neonHeroEsc) {
+		t.Errorf("Expected Neon RGB escapes in sand arena lines: %s", arenaLines)
+	}
+}
+
 func TestBuildPlayerStatsSorcerySection(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("Archmagus")

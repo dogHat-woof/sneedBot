@@ -258,7 +258,8 @@ var GrayscalePalette = Palette{
 
 // Theme holds all of the fatih color themes and UI styling tokens.
 type Theme struct {
-	Name string
+	Name    string
+	Palette Palette
 	// Colors
 	Blue        *color.Color
 	LightBlue   *color.Color
@@ -631,7 +632,8 @@ func setThemes(name string, p Palette) *Theme {
 	lifestealBold := getColor(p.Lavender).Add(color.Bold)
 
 	theme := &Theme{
-		Name: name,
+		Name:    name,
+		Palette: p,
 		// Raw colors
 		Blue:            getColor(p.Blue),
 		BlueBold:        getColor(p.Blue).Add(color.Bold),

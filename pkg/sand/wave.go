@@ -18,11 +18,58 @@ type WavePacket struct {
 
 // WaveVisualizer tracks competing combat waves traveling between Hero, Pet, and Enemy.
 type WaveVisualizer struct {
-	mu          sync.Mutex
-	packets     []WavePacket
-	clashTimer  int // frames remaining for center clash effect
-	tickCounter int
-	renderWidth int // most recent rendered canvas width for accurate right-edge spawning
+	mu                sync.Mutex
+	packets           []WavePacket
+	clashTimer        int // frames remaining for center clash effect
+	tickCounter       int
+	renderWidth       int // most recent rendered canvas width for accurate right-edge spawning
+	colorEscapes      map[GrainColor]string
+	colorSolidEscapes map[GrainColor]string
+}
+
+// SetColorTheme updates the active ANSI escape maps used when rendering wave pulses.
+func (w *WaveVisualizer) SetColorTheme(escapes, solidEscapes map[GrainColor]string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.colorEscapes = escapes
+	w.colorSolidEscapes = solidEscapes
+}
+
+func (w *WaveVisualizer) escapeFor(c GrainColor, solid bool) string {
+	if solid {
+		if w != nil && w.colorSolidEscapes != nil {
+			if esc, ok := w.colorSolidEscapes[c]; ok {
+				return esc
+			}
+		}
+		return AnsiSolidEscape(c)
+	}
+	if w != nil && w.colorEscapes != nil {
+		if esc, ok := w.colorEscapes[c]; ok {
+			return esc
+		}
+	}
+	return AnsiEscape(c)
+}
+
+// AnsiEscape returns the active foreground ANSI escape string for the specified grain color.
+func (w *WaveVisualizer) AnsiEscape(c GrainColor) string {
+	if w != nil {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.escapeFor(c, false)
+	}
+	return AnsiEscape(c)
+}
+
+// AnsiSolidEscape returns the active solid ANSI escape string for the specified grain color.
+func (w *WaveVisualizer) AnsiSolidEscape(c GrainColor) string {
+	if w != nil {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.escapeFor(c, true)
+	}
+	return AnsiSolidEscape(c)
 }
 
 // NewWaveVisualizer creates a new wave visualizer.
@@ -273,7 +320,7 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 						if inColor {
 							sb.WriteString(ansiReset)
 						}
-						sb.WriteString(AnsiSolidEscape(c))
+						sb.WriteString(w.escapeFor(c, true))
 						inColor = true
 						inSolid = true
 						curColor = c
@@ -284,7 +331,7 @@ func (w *WaveVisualizer) RenderWaveLines(width, height int) []string {
 						if inColor {
 							sb.WriteString(ansiReset)
 						}
-						sb.WriteString(AnsiEscape(c))
+						sb.WriteString(w.escapeFor(c, false))
 						inColor = true
 						inSolid = false
 						curColor = c

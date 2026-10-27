@@ -66,9 +66,11 @@ type Simulation struct {
 	petGrains    int64
 	enemyGrains  int64
 	colorCounts  map[GrainColor]int64
-	grainStyle   GrainStyle
-	particleChar rune
-	wave         *WaveVisualizer
+	grainStyle        GrainStyle
+	particleChar      rune
+	wave              *WaveVisualizer
+	colorEscapes      map[GrainColor]string
+	colorSolidEscapes map[GrainColor]string
 }
 
 // NewSimulation initializes a falling-sand simulation grid with default dimensions.
@@ -417,6 +419,54 @@ func (s *Simulation) Stats() (total, player, pet, enemy int64) {
 	return s.totalGrains, s.playerGrains, s.petGrains, s.enemyGrains
 }
 
+// SetColorTheme updates the active ANSI escape maps used when rendering grains and wave pulses.
+func (s *Simulation) SetColorTheme(escapes, solidEscapes map[GrainColor]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.colorEscapes = escapes
+	s.colorSolidEscapes = solidEscapes
+	if s.wave != nil {
+		s.wave.SetColorTheme(escapes, solidEscapes)
+	}
+}
+
+func (s *Simulation) escapeFor(c GrainColor, solid bool) string {
+	if solid {
+		if s != nil && s.colorSolidEscapes != nil {
+			if esc, ok := s.colorSolidEscapes[c]; ok {
+				return esc
+			}
+		}
+		return AnsiSolidEscape(c)
+	}
+	if s != nil && s.colorEscapes != nil {
+		if esc, ok := s.colorEscapes[c]; ok {
+			return esc
+		}
+	}
+	return AnsiEscape(c)
+}
+
+// AnsiEscape returns the active foreground ANSI escape string for the specified grain color.
+func (s *Simulation) AnsiEscape(c GrainColor) string {
+	if s != nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		return s.escapeFor(c, false)
+	}
+	return AnsiEscape(c)
+}
+
+// AnsiSolidEscape returns the active solid ANSI escape string for the specified grain color.
+func (s *Simulation) AnsiSolidEscape(c GrainColor) string {
+	if s != nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		return s.escapeFor(c, true)
+	}
+	return AnsiSolidEscape(c)
+}
+
 // RenderLines formats the simulation grid into colored ANSI string lines.
 // If width and height differ from current simulation dimensions, the grid is automatically resized.
 func (s *Simulation) RenderLines(targetWidth, targetHeight int) []string {
@@ -452,9 +502,9 @@ func (s *Simulation) RenderLines(targetWidth, targetHeight int) []string {
 						sb.WriteString(ansiReset)
 					}
 					if s.grainStyle == GrainStyleBlock {
-						sb.WriteString(AnsiSolidEscape(g.Color))
+						sb.WriteString(s.escapeFor(g.Color, true))
 					} else {
-						sb.WriteString(AnsiEscape(g.Color))
+						sb.WriteString(s.escapeFor(g.Color, false))
 					}
 					inColor = true
 					curColor = g.Color

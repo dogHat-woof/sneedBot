@@ -62,6 +62,7 @@ func (nf *Sneed) setTheme(themeName string) {
 	nf.Theme = ui.NewTheme(themeName)
 	if nf.Sand != nil {
 		nf.Theme.SandSim = nf.Sand
+		nf.Theme.ApplySandTheme(nf.Sand)
 	}
 	if nf.Cache != nil && nf.Cache.Enemies != nil {
 		nf.Theme.EnemyCache = nf.Cache.Enemies
