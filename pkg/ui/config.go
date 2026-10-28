@@ -289,8 +289,25 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 		t.OpenBracket + t.Success.Sprint("Victory!") + t.CloseBracket,
 		t.OpenBracket + t.Error.Sprint("Defeat") + t.CloseBracket,
 	}, " ")
-	previewLine := t.formatTextCenter(sampleTitle+sampleBadges, boxWidth-4)
-	previewCard := t.FrameBlock("👁️ Theme Preview", []string{previewLine}, boxWidth, 3, t.OrangeBold)
+	sampleContent := sampleTitle + sampleBadges
+	previewTitle := "👁️ Theme Preview"
+	previewTitleLen := renderer.VisibleLen(previewTitle)
+	sampleContentLen := renderer.VisibleLen(sampleContent)
+
+	previewBoxWidth := max(sampleContentLen+8, previewTitleLen+8)
+	if previewBoxWidth > boxWidth {
+		previewBoxWidth = boxWidth
+	}
+	if previewBoxWidth > termWidth {
+		previewBoxWidth = termWidth
+	}
+	if previewBoxWidth < 40 && termWidth >= 40 {
+		previewBoxWidth = 40
+	}
+
+	previewInnerWidth := max(10, previewBoxWidth-4)
+	previewLine := t.formatTextCenter(sampleContent, previewInnerWidth)
+	previewCard := t.FrameBlock(previewTitle, []string{previewLine}, previewBoxWidth, 3, t.OrangeBold)
 	for _, l := range previewCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
@@ -335,7 +352,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if cfg.LayoutMode == "stacked" {
 		modeBadge = t.Highlight.Sprint("[ Stacked: 1 on top of 1 ]")
 	}
-	layoutLine := fmt.Sprintf("  Layout Mode: %s   %s", modeBadge, t.Hint.Sprint("(Press [M] to change)"))
+	layoutLine := fmt.Sprintf("Layout Mode: %s   %s", modeBadge, t.Hint.Sprint("(Press [M] to change)"))
 
 	// Terminal Emoji Spacing line
 	var emojiBadge string
@@ -356,7 +373,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	default:
 		emojiBadge = t.Highlight.Sprint("[ Manual: 2-Cell (macOS / ST) ]")
 	}
-	emojiLine := fmt.Sprintf("  Emoji Spacing: %s   %s", emojiBadge, t.Hint.Sprint("(Press [E] to change)"))
+	emojiLine := fmt.Sprintf("Emoji Spacing: %s   %s", emojiBadge, t.Hint.Sprint("(Press [E] to change)"))
 
 	blockMeta := map[string]struct {
 		name string
@@ -389,8 +406,28 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 
-		settingsLines := []string{layoutLine, emojiLine}
-		settingsCard := t.FrameBlock("⚙️ Log Viewer Display Settings", settingsLines, sideBoxWidth, len(settingsLines)+2, t.OrangeBold)
+		settingsTitle := "⚙️ Log Viewer Display Settings"
+		titleLen := renderer.VisibleLen(settingsTitle)
+		layoutLen := renderer.VisibleLen(layoutLine)
+		emojiLen := renderer.VisibleLen(emojiLine)
+		maxContentLen := max(layoutLen, emojiLen)
+
+		settingsBoxWidth := max(maxContentLen+8, titleLen+8)
+		if settingsBoxWidth > sideBoxWidth {
+			settingsBoxWidth = sideBoxWidth
+		}
+		if settingsBoxWidth > termWidth {
+			settingsBoxWidth = termWidth
+		}
+		if settingsBoxWidth < 40 && termWidth >= 40 {
+			settingsBoxWidth = 40
+		}
+
+		settingsInner := max(10, settingsBoxWidth-4)
+		centeredLayoutLine := t.formatTextCenter(layoutLine, settingsInner)
+		centeredEmojiLine := t.formatTextCenter(emojiLine, settingsInner)
+
+		settingsCard := t.FrameBlock(settingsTitle, []string{centeredLayoutLine, centeredEmojiLine}, settingsBoxWidth, 4, t.OrangeBold)
 		for _, l := range settingsCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
@@ -473,7 +510,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		sb.WriteByte('\n')
 	} else {
 		var blockLines []string
-		blockLines = append(blockLines, layoutLine, emojiLine, "")
+		blockLines = append(blockLines, "  "+layoutLine, "  "+emojiLine, "")
 
 		// Block entries in their current configured Order
 		for i, bID := range cfg.Order {

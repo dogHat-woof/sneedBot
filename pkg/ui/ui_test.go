@@ -1656,6 +1656,16 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	if !strings.Contains(cleanTab1, "Theme Preview") {
 		t.Errorf("Config Tab 1 missing Theme Preview card")
 	}
+	// Verify Theme Preview card wraps snugly around content
+	for _, l := range strings.Split(cleanTab1, "\n") {
+		if strings.Contains(l, "Theme Preview") {
+			previewCardWidth := renderer.VisibleLen(strings.TrimSpace(l))
+			if previewCardWidth > 85 {
+				t.Errorf("Expected Theme Preview card to wrap snugly (<= 85 cols), got: %d", previewCardWidth)
+			}
+			break
+		}
+	}
 	for lineIdx, line := range strings.Split(tab1, "\n") {
 		if visLen := renderer.VisibleLen(line); visLen > 120 {
 			t.Errorf("Tab 1 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)
@@ -1682,6 +1692,16 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	cleanTab3 := ansiPattern.ReplaceAllString(tab3, "")
 	if !strings.Contains(cleanTab3, "Log Viewer Display Settings") {
 		t.Errorf("Config Tab 3 missing Display Settings card, got:\n%s", cleanTab3)
+	}
+	// Verify Display Settings card wraps snugly around content
+	for _, l := range strings.Split(cleanTab3, "\n") {
+		if strings.Contains(l, "Log Viewer Display Settings") {
+			settingsCardWidth := renderer.VisibleLen(strings.TrimSpace(l))
+			if settingsCardWidth > 85 {
+				t.Errorf("Expected Log Viewer Display Settings card to wrap snugly (<= 85 cols), got: %d", settingsCardWidth)
+			}
+			break
+		}
 	}
 	if !strings.Contains(cleanTab3, "Modular Blocks [1-5]") || !strings.Contains(cleanTab3, "Modular Blocks [6-10]") {
 		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-5] and [6-10], got:\n%s", cleanTab3)
