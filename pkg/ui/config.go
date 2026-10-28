@@ -91,7 +91,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	leftPad := "  "
 
 	if termWidth >= 104 {
-		sideBoxWidth := min(termWidth-4, 140)
+		sideBoxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 		innerA := max(20, colWidthA-4)
@@ -238,7 +238,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	compact := len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34
 
 	if termWidth >= 104 {
-		sideBoxWidth := min(termWidth-4, 140)
+		sideBoxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 
@@ -385,7 +385,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}
 
 	if termWidth >= 104 {
-		sideBoxWidth := min(termWidth-4, 140)
+		sideBoxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 

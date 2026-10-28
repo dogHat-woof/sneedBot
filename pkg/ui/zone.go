@@ -146,7 +146,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	useSideBySide := termWidth >= 108 && len(availableZones) >= 2
 	boxWidth := min(termWidth-4, 84)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 140)
+		boxWidth = min(termWidth-4, 140+max(0, termWidth-140)/2)
 	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}

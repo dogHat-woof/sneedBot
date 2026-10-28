@@ -502,7 +502,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	useSideBySide := termWidth >= 108
 	boxWidth := min(termWidth, 88)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 140)
+		boxWidth = min(termWidth-4, 140+max(0, termWidth-140)/2)
 	} else if termWidth >= 80 {
 		boxWidth = min(termWidth-4, 88)
 	}
@@ -664,7 +664,29 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	)
 	ticketLine2 := t.AltText.Sprint("1-5 Upgrades (5 is rare)")
 
-	ticketCard := t.FrameBlock(fmt.Sprintf("%sLucky Ticket Redemption", padIcon("🎟️")), []string{ticketLine1, ticketLine2}, boxWidth, 4, t.GoldBold)
+	ticketTitle := fmt.Sprintf("%sLucky Ticket Redemption", padIcon("🎟️"))
+	titleLen := renderer.VisibleLen(ticketTitle)
+	line1Len := renderer.VisibleLen(ticketLine1)
+	line2Len := renderer.VisibleLen(ticketLine2)
+	maxContentLen := max(line1Len, line2Len)
+
+	// Constrain box width snugly around the ticket lines + title with breathing room
+	ticketBoxWidth := max(maxContentLen+8, titleLen+8)
+	if ticketBoxWidth > boxWidth {
+		ticketBoxWidth = boxWidth
+	}
+	if ticketBoxWidth > termWidth {
+		ticketBoxWidth = termWidth
+	}
+	if ticketBoxWidth < 40 && termWidth >= 40 {
+		ticketBoxWidth = 40
+	}
+
+	ticketInnerWidth := max(10, ticketBoxWidth-4)
+	centeredTicketLine1 := t.formatTextCenter(ticketLine1, ticketInnerWidth)
+	centeredTicketLine2 := t.formatTextCenter(ticketLine2, ticketInnerWidth)
+
+	ticketCard := t.FrameBlock(ticketTitle, []string{centeredTicketLine1, centeredTicketLine2}, ticketBoxWidth, 4, t.GoldBold)
 	for _, l := range ticketCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
@@ -697,7 +719,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatUpgradesTabBar(1, termWidth))
 	sb.WriteByte('\n')
 
-	boxWidth := min(termWidth-4, 120)
+	boxWidth := min(termWidth-4, 120+max(0, termWidth-120)/2)
 	if termWidth < 88 {
 		boxWidth = min(termWidth, 88)
 	}
@@ -906,7 +928,7 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatUpgradesTabBar(2, termWidth))
 	sb.WriteByte('\n')
 
-	boxWidth := min(termWidth-4, 120)
+	boxWidth := min(termWidth-4, 120+max(0, termWidth-120)/2)
 	if termWidth < 88 {
 		boxWidth = min(termWidth, 88)
 	}

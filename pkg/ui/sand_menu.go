@@ -28,7 +28,7 @@ func (t *Theme) FormatSandMenu(
 		termWidth = 24
 	}
 
-	boxWidth := min(termWidth-4, 140)
+	boxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 	if termWidth < 90 {
 		boxWidth = min(termWidth-4, 86)
 	}

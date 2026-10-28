@@ -9,6 +9,7 @@ import (
 
 	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
+	"sneeder/pkg/renderer"
 )
 
 var (
@@ -115,7 +116,7 @@ func (t *Theme) FormatPetMenu(
 	useSideBySide := termWidth >= 104
 	boxWidth := min(termWidth, 76)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 140)
+		boxWidth = min(termWidth-4, 140+max(0, termWidth-140)/2)
 	} else if boxWidth < 40 {
 		boxWidth = termWidth
 	}
@@ -129,7 +130,19 @@ func (t *Theme) FormatPetMenu(
 	companionBadge := t.AltTextBold.Sprint("Companion: ") + activePetName
 	subHeader := fmt.Sprintf("%s    •    %s", companionBadge, bestiaryBadge)
 
-	statusCard := t.FrameBlock("🐾 Companion Status", []string{subHeader}, boxWidth, 3, t.PetBold)
+	subLen := renderer.VisibleLen(subHeader)
+	titleLen := renderer.VisibleLen("🐾 Companion Status")
+	statusBoxWidth := max(subLen+8, titleLen+8)
+	if statusBoxWidth > boxWidth {
+		statusBoxWidth = boxWidth
+	}
+	if statusBoxWidth > termWidth {
+		statusBoxWidth = termWidth
+	}
+	statusInner := max(10, statusBoxWidth-4)
+	centeredSubHeader := t.formatTextCenter(subHeader, statusInner)
+
+	statusCard := t.FrameBlock("🐾 Companion Status", []string{centeredSubHeader}, statusBoxWidth, 3, t.PetBold)
 	for _, l := range statusCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}

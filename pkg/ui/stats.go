@@ -253,7 +253,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 
 	boxWidth := min(termWidth-4, 84)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 150)
+		boxWidth = min(termWidth-4, 150+max(0, termWidth-150)/2)
 	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
@@ -671,7 +671,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		}
 		page = max(0, min(page, totalPages-1))
 
-		boxWidth := min(termWidth-2, 140)
+		boxWidth := min(termWidth-2, 140+max(0, termWidth-140)/2)
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
 
@@ -1168,7 +1168,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	// 4. Achievement Items
 	boxWidth := min(termWidth-4, 84)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 150)
+		boxWidth = min(termWidth-4, 150+max(0, termWidth-150)/2)
 	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}
@@ -1308,7 +1308,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 
 	boxWidth := min(termWidth-4, 84)
 	if useSideBySide {
-		boxWidth = min(termWidth-4, 150)
+		boxWidth = min(termWidth-4, 150+max(0, termWidth-150)/2)
 	} else if boxWidth < 24 {
 		boxWidth = termWidth
 	}

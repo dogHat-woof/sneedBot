@@ -411,7 +411,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 
 	// Dynamic Widescreen Side-by-Side adaptation (Section 1 Left, Section 2 Right)
 	if termWidth >= 104 {
-		sideBoxWidth := min(termWidth-4, 150)
+		sideBoxWidth := min(termWidth-4, 150+max(0, termWidth-150)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 

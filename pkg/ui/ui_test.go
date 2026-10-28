@@ -623,6 +623,39 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 	if !strings.Contains(trimmedContent, "Iron") || !strings.Contains(trimmedContent, "Silver") {
 		t.Errorf("Treasury content missing currencies: %s", trimmedContent)
 	}
+
+	// 6. Constrained & Centered Lucky Ticket Redemption Box on wide display
+	wideMenu := thm.FormatUpgradesMenu("v1.0.0", 180, "", snap)
+	wideLines := strings.Split(wideMenu, "\n")
+	foundTicketCardTop := false
+	for _, l := range wideLines {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Lucky Ticket Redemption") {
+			foundTicketCardTop = true
+			cardTop := strings.TrimSpace(clean)
+			ticketCardWidth := renderer.VisibleLen(cardTop)
+			if ticketCardWidth > 75 {
+				t.Errorf("Lucky ticket redemption box should be constrained snugly around its content, but got width %d", ticketCardWidth)
+			}
+			break
+		}
+	}
+	if !foundTicketCardTop {
+		t.Errorf("Expected to find Lucky Ticket Redemption card in wide menu")
+	}
+
+	// 7. Verify side-by-side cards use extra space on 180-width fullscreen (cutting unused space in half)
+	for _, l := range wideLines {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Core Attributes [1-5]") && strings.Contains(clean, "Combat Masteries [6-9]") {
+			combinedWidth := renderer.VisibleLen(strings.TrimSpace(clean))
+			// With boxWidth = 140 + (180-140)/2 = 160, combined card header width should be ~160 (well above previous 140 cap)
+			if combinedWidth < 155 {
+				t.Errorf("Expected side-by-side cards to expand into unused space (>= 155 cols), got: %d", combinedWidth)
+			}
+			break
+		}
+	}
 }
 
 func TestFormatBestiaryMenu(t *testing.T) {
