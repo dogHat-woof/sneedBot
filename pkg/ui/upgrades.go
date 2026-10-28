@@ -118,8 +118,8 @@ type UpgradeCostLayout struct {
 }
 
 // ComputeCostLayout calculates maximum currency column widths across a set of upgrade items
-// and determines if compact (emoji + number only) display mode is needed.
-func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int) UpgradeCostLayout {
+// and determines if compact (emoji + number only) display mode is needed based strictly on available width.
+func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int, optMaxStatLen ...int) UpgradeCostLayout {
 	var layout UpgradeCostLayout
 	var maxIron, maxSilver, maxGold, maxTicket int64
 
@@ -153,10 +153,6 @@ func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int) Up
 		}
 	}
 
-	hasMultiple := layout.HasSilver || layout.HasGold || layout.HasTicket
-	hasLarge := maxIron >= 1000 || maxSilver >= 1000 || maxGold >= 1000 || maxTicket >= 1000
-	layout.UseCompact = hasMultiple || hasLarge || innerWidth < 80
-
 	if maxIron > 0 {
 		layout.MaxIronLen = len(fmt.Sprintf("%d", maxIron))
 	} else {
@@ -178,6 +174,42 @@ func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int) Up
 		layout.MaxTicketLen = 1
 	}
 
+	// Measure maximum cost length when full currency names are included
+	layout.UseCompact = false
+	maxFullCostLen := 0
+	for _, it := range items {
+		if it.Level >= it.MaxLevel {
+			continue
+		}
+		costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
+		if l := renderer.VisibleLen(costBadge); l > maxFullCostLen {
+			maxFullCostLen = l
+		}
+	}
+
+	maxStatLen := 10
+	if len(optMaxStatLen) > 0 {
+		maxStatLen = optMaxStatLen[0]
+	}
+
+	// Row prefix lengths:
+	// leftFullLen: cursor (2) + key (3) + space (1) + name (13) + space (1) + lvl (9) + space (1) + stat (maxStatLen) + space (1) + pipe (1) + space (1)
+	leftFullLen := 33 + maxStatLen
+	// leftCompactLen: without stat badge
+	leftCompactLen := 32
+	buyLen := 11 // [ Buy → ] (9) + 2 spaces padding
+
+	// Only omit the name of the resource when required because there isn't enough available width
+	if innerWidth >= leftFullLen+buyLen+maxFullCostLen {
+		layout.UseCompact = false
+	} else if innerWidth >= leftCompactLen+buyLen+maxFullCostLen {
+		layout.UseCompact = false
+	} else {
+		layout.UseCompact = true
+	}
+
+	// Calculate final MaxCostLen based on the chosen mode
+	layout.MaxCostLen = 0
 	for _, it := range items {
 		costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
 		l := renderer.VisibleLen(costBadge)
@@ -228,19 +260,31 @@ func (t *Theme) FormatCostAligned(cost player.UpgradeCost, currentLvl, maxLvl in
 			parts = append(parts, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), numStr))
 		}
 	} else {
-		// Non-compact (early game: Iron only, numbers < 1000, wide display)
+		// Non-compact (retains currency word labels like "Iron", "Silver", "Gold", "Ticket")
 		if cost.Iron > 0 {
 			numStr := fmt.Sprintf("%*d", layout.MaxIronLen, cost.Iron)
 			parts = append(parts, t.IronBold.Sprintf("%s%s Iron", padIcon("⛏️"), numStr))
+		} else if layout.HasIron && (cost.Silver > 0 || cost.Gold > 0 || cost.Ticket > 0) {
+			blankLen := renderer.VisibleLen(padIcon("⛏️")) + layout.MaxIronLen + len(" Iron")
+			parts = append(parts, getSpaces(blankLen))
 		}
+
 		if cost.Silver > 0 {
 			numStr := fmt.Sprintf("%*d", layout.MaxSilverLen, cost.Silver)
 			parts = append(parts, t.SilverBold.Sprintf("%s%s Silver", padIcon("🪙"), numStr))
+		} else if layout.HasSilver && (cost.Gold > 0 || cost.Ticket > 0) {
+			blankLen := renderer.VisibleLen(padIcon("🪙")) + layout.MaxSilverLen + len(" Silver")
+			parts = append(parts, getSpaces(blankLen))
 		}
+
 		if cost.Gold > 0 {
 			numStr := fmt.Sprintf("%*d", layout.MaxGoldLen, cost.Gold)
 			parts = append(parts, t.GoldBold.Sprintf("%s%s Gold", padIcon("👑"), numStr))
+		} else if layout.HasGold && cost.Ticket > 0 {
+			blankLen := renderer.VisibleLen(padIcon("👑")) + layout.MaxGoldLen + len(" Gold")
+			parts = append(parts, getSpaces(blankLen))
 		}
+
 		if cost.Ticket > 0 {
 			numStr := fmt.Sprintf("%*d", layout.MaxTicketLen, cost.Ticket)
 			parts = append(parts, t.TicketBold.Sprintf("%s%s Ticket", padIcon("🎟️"), numStr))
@@ -251,6 +295,56 @@ func (t *Theme) FormatCostAligned(cost player.UpgradeCost, currentLvl, maxLvl in
 		return t.Hint.Sprint("Free")
 	}
 	return strings.Join(parts, "  ")
+}
+
+// formatTreasuryCard renders the "💰 Available Currencies" box constrained snugly around
+// the currency display, with centered text inside the frame.
+func (t *Theme) formatTreasuryCard(pSnap player.Snapshot, maxBoxWidth, termWidth int) []string {
+	if pSnap.Name == "" {
+		return nil
+	}
+
+	fullCurrLine := fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+		t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron),
+		t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver),
+		t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold),
+		t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
+	)
+	compactCurrLine := fmt.Sprintf("%s  %s  %s  %s",
+		t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron),
+		t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver),
+		t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold),
+		t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket),
+	)
+
+	fullLen := renderer.VisibleLen(fullCurrLine)
+	var currLine string
+	if maxBoxWidth >= fullLen+6 && termWidth >= fullLen+6 {
+		currLine = fullCurrLine
+	} else {
+		currLine = compactCurrLine
+	}
+
+	currLen := renderer.VisibleLen(currLine)
+	title := "💰 Available Currencies"
+	titleLen := renderer.VisibleLen(title)
+
+	// Constrain box width snugly around the resources + title with breathing room
+	treasuryBoxWidth := max(currLen+6, titleLen+8)
+	if treasuryBoxWidth > maxBoxWidth {
+		treasuryBoxWidth = maxBoxWidth
+	}
+	if treasuryBoxWidth > termWidth {
+		treasuryBoxWidth = termWidth
+	}
+	if treasuryBoxWidth < 30 {
+		treasuryBoxWidth = min(termWidth, 30)
+	}
+
+	treasuryInnerWidth := max(10, treasuryBoxWidth-4)
+	centeredLine := t.formatTextCenter(currLine, treasuryInnerWidth)
+
+	return t.FrameBlock(title, []string{centeredLine}, treasuryBoxWidth, 3, t.GoldBold)
 }
 
 // formatUpgradesTabBar renders the 3-tab navigation bar for Upgrades, Sorcery, and Smelter.
@@ -419,27 +513,13 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 
 	// Treasury Card
 	if pSnap.Name != "" {
-		var currLine string
-		if innerWidth < 68 {
-			currLine = fmt.Sprintf("%s  %s  %s  %s",
-				t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron),
-				t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver),
-				t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold),
-				t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket),
-			)
-		} else {
-			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
-				t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron),
-				t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver),
-				t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold),
-				t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
-			)
-		}
-		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
+		treasuryCard := t.formatTreasuryCard(pSnap, boxWidth, termWidth)
 		for _, l := range treasuryCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-		sb.WriteByte('\n')
+		if len(treasuryCard) > 0 {
+			sb.WriteByte('\n')
+		}
 	}
 
 	items := []UpgradeDisplayItem{
@@ -529,7 +609,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
 		targetInner := min(colWidthA-4, colWidthB-4)
-		layout := t.ComputeCostLayout(items, targetInner)
+		layout := t.ComputeCostLayout(items, targetInner, maxStatLen)
 
 		half := 5 // Items 1-5 on Left, 6-9 on Right
 		var rowsA, rowsB []string
@@ -548,7 +628,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			sb.WriteLine(l)
 		}
 	} else {
-		layout := t.ComputeCostLayout(items, innerWidth)
+		layout := t.ComputeCostLayout(items, innerWidth, maxStatLen)
 		var upgradeRows []string
 		for i, it := range items {
 			upgradeRows = append(upgradeRows, t.renderUpgradeRow(it, i, selectedIdx, pSnap, innerWidth, maxStatLen, layout))
@@ -837,27 +917,13 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 
 	// Treasury Card
 	if pSnap.Name != "" {
-		var currLine string
-		if innerWidth < 68 {
-			currLine = fmt.Sprintf("%s  %s  %s  %s",
-				t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron),
-				t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver),
-				t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold),
-				t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket),
-			)
-		} else {
-			currLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
-				t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron),
-				t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver),
-				t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold),
-				t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
-			)
-		}
-		treasuryCard := t.FrameBlock("💰 Available Currencies", []string{currLine}, boxWidth, 3, t.GoldBold)
+		treasuryCard := t.formatTreasuryCard(pSnap, boxWidth, termWidth)
 		for _, l := range treasuryCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
-		sb.WriteByte('\n')
+		if len(treasuryCard) > 0 {
+			sb.WriteByte('\n')
+		}
 	}
 
 	type smeltOption struct {

@@ -437,21 +437,22 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 		},
 	}
 
-	layout := thm.ComputeCostLayout(items, 80)
-	if !layout.UseCompact {
-		t.Errorf("Expected UseCompact to be true when Silver is required and Iron reaches 1725")
+	// Test constrained width (e.g. side-by-side card innerWidth 55) where compact mode is required
+	layoutConstrained := thm.ComputeCostLayout(items, 55)
+	if !layoutConstrained.UseCompact {
+		t.Errorf("Expected UseCompact to be true on constrained width 55")
 	}
-	if layout.MaxIronLen != 4 {
-		t.Errorf("Expected MaxIronLen to be 4 (for 1725), got %d", layout.MaxIronLen)
+	if layoutConstrained.MaxIronLen != 4 {
+		t.Errorf("Expected MaxIronLen to be 4 (for 1725), got %d", layoutConstrained.MaxIronLen)
 	}
-	if layout.MaxSilverLen != 2 {
-		t.Errorf("Expected MaxSilverLen to be 2 (for 82), got %d", layout.MaxSilverLen)
+	if layoutConstrained.MaxSilverLen != 2 {
+		t.Errorf("Expected MaxSilverLen to be 2 (for 82), got %d", layoutConstrained.MaxSilverLen)
 	}
 
-	// Verify formatted strings
-	cost1 := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layout)
-	cost2 := thm.FormatCostAligned(items[1].Cost, items[1].Level, items[1].MaxLevel, layout)
-	cost3 := thm.FormatCostAligned(items[2].Cost, items[2].Level, items[2].MaxLevel, layout)
+	// Verify formatted strings in compact mode
+	cost1 := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layoutConstrained)
+	cost2 := thm.FormatCostAligned(items[1].Cost, items[1].Level, items[1].MaxLevel, layoutConstrained)
+	cost3 := thm.FormatCostAligned(items[2].Cost, items[2].Level, items[2].MaxLevel, layoutConstrained)
 
 	clean1 := ansiPattern.ReplaceAllString(cost1, "")
 	clean2 := ansiPattern.ReplaceAllString(cost2, "")
@@ -475,6 +476,17 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 	if idx1 != idx3 || idx2 != idx3 {
 		t.Errorf("Misaligned 🪙 columns: row 1 index %d, row 2 index %d, row 3 index %d (row 1: %q, row 3: %q)",
 			idx1, idx2, idx3, clean1, clean3)
+	}
+
+	// Test ample width (e.g. single card innerWidth 84) where full names should remain regardless of silver > 0
+	layoutWide := thm.ComputeCostLayout(items, 84)
+	if layoutWide.UseCompact {
+		t.Errorf("Expected UseCompact to be false when ample width (84) is available, regardless of silver > 0")
+	}
+	costWide1 := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layoutWide)
+	cleanWide1 := ansiPattern.ReplaceAllString(costWide1, "")
+	if !strings.Contains(cleanWide1, "Iron") || !strings.Contains(cleanWide1, "Silver") {
+		t.Errorf("Expected full currency names on wide display, got: %q", cleanWide1)
 	}
 
 	// 2. Full Upgrades Menu layout alignment test
@@ -594,6 +606,22 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 	goldIdx2 := renderer.VisibleLen(cleanTicket[:strings.Index(cleanTicket, "👑")])
 	if goldIdx1 != goldIdx2 {
 		t.Errorf("Gold icon misaligned: %d vs %d (cleanGold: %q, cleanTicket: %q)", goldIdx1, goldIdx2, cleanGold, cleanTicket)
+	}
+
+	// 5. Constrained & Centered Treasury Card test
+	treasuryCard := thm.formatTreasuryCard(snap, 140, 160)
+	if len(treasuryCard) < 3 {
+		t.Fatalf("Expected at least 3 lines for treasury card, got %d", len(treasuryCard))
+	}
+	cleanBoxTop := ansiPattern.ReplaceAllString(treasuryCard[0], "")
+	boxW := renderer.VisibleLen(cleanBoxTop)
+	if boxW > 90 {
+		t.Errorf("Treasury box should be constrained snugly around currencies, but got width %d", boxW)
+	}
+	cleanContent := ansiPattern.ReplaceAllString(treasuryCard[1], "")
+	trimmedContent := strings.Trim(cleanContent, "│ ")
+	if !strings.Contains(trimmedContent, "Iron") || !strings.Contains(trimmedContent, "Silver") {
+		t.Errorf("Treasury content missing currencies: %s", trimmedContent)
 	}
 }
 
