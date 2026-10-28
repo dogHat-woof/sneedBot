@@ -405,6 +405,198 @@ func TestFormatCostCompact(t *testing.T) {
 	}
 }
 
+func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. Recreate the scenario from the user screenshot:
+	// Rows with mixed digit lengths: 450 Iron vs 1725 Iron, 3 Silver vs 82 Silver.
+	items := []UpgradeDisplayItem{
+		{
+			Key:         "1",
+			Name:        "Max Health",
+			Level:       19,
+			MaxLevel:    99,
+			CurrentStat: "100 HP",
+			Cost:        player.UpgradeCost{Iron: 450, Silver: 23},
+		},
+		{
+			Key:         "3",
+			Name:        "Hit Chance",
+			Level:       10,
+			MaxLevel:    99,
+			CurrentStat: "65.0%",
+			Cost:        player.UpgradeCost{Iron: 200, Silver: 3},
+		},
+		{
+			Key:         "7",
+			Name:        "Auto-Healer",
+			Level:       27,
+			MaxLevel:    99,
+			CurrentStat: "30s / 1.0%",
+			Cost:        player.UpgradeCost{Iron: 1725, Silver: 82},
+		},
+	}
+
+	layout := thm.ComputeCostLayout(items, 80)
+	if !layout.UseCompact {
+		t.Errorf("Expected UseCompact to be true when Silver is required and Iron reaches 1725")
+	}
+	if layout.MaxIronLen != 4 {
+		t.Errorf("Expected MaxIronLen to be 4 (for 1725), got %d", layout.MaxIronLen)
+	}
+	if layout.MaxSilverLen != 2 {
+		t.Errorf("Expected MaxSilverLen to be 2 (for 82), got %d", layout.MaxSilverLen)
+	}
+
+	// Verify formatted strings
+	cost1 := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layout)
+	cost2 := thm.FormatCostAligned(items[1].Cost, items[1].Level, items[1].MaxLevel, layout)
+	cost3 := thm.FormatCostAligned(items[2].Cost, items[2].Level, items[2].MaxLevel, layout)
+
+	clean1 := ansiPattern.ReplaceAllString(cost1, "")
+	clean2 := ansiPattern.ReplaceAllString(cost2, "")
+	clean3 := ansiPattern.ReplaceAllString(cost3, "")
+
+	// In compact mode, word labels like "Iron" and "Silver" should not appear
+	for _, clean := range []string{clean1, clean2, clean3} {
+		if strings.Contains(clean, "Iron") || strings.Contains(clean, "Silver") {
+			t.Errorf("Expected emoji and number only without currency labels, got: %q", clean)
+		}
+	}
+
+	// Verify that the silver icon 🪙 starts at the exact same visual column in all 3 rows
+	idx1 := renderer.VisibleLen(clean1[:strings.Index(clean1, "🪙")])
+	idx2 := renderer.VisibleLen(clean2[:strings.Index(clean2, "🪙")])
+	idx3 := renderer.VisibleLen(clean3[:strings.Index(clean3, "🪙")])
+
+	if idx1 == -1 || idx2 == -1 || idx3 == -1 {
+		t.Fatalf("Missing 🪙 icon in cleaned cost strings: %q, %q, %q", clean1, clean2, clean3)
+	}
+	if idx1 != idx3 || idx2 != idx3 {
+		t.Errorf("Misaligned 🪙 columns: row 1 index %d, row 2 index %d, row 3 index %d (row 1: %q, row 3: %q)",
+			idx1, idx2, idx3, clean1, clean3)
+	}
+
+	// 2. Full Upgrades Menu layout alignment test
+	snap := player.Snapshot{
+		BaseStats: player.BaseStats{
+			Name: "Tester",
+		},
+		Resources: player.Resources{
+			Iron:   5000,
+			Silver: 100,
+		},
+		Upgrades: player.UpgradeLevels{
+			MaxHP:      19,
+			Hit:        19,
+			HitChance:  10,
+			Speed:      10,
+			CritChance: 10,
+			CritDamage: 10,
+			AutoHealer: 27,
+			Lifesteal:  10,
+			DoubleHit:  10,
+		},
+	}
+
+	rendered := thm.FormatUpgradesMenu("v1.0.0", 88, "", snap)
+	lines := strings.Split(rendered, "\n")
+
+	var row1Clean, row7Clean string
+	for _, l := range lines {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Max Health") {
+			row1Clean = clean
+		}
+		if strings.Contains(clean, "Auto-Healer") {
+			row7Clean = clean
+		}
+	}
+
+	if row1Clean == "" || row7Clean == "" {
+		t.Fatalf("Could not locate upgrade rows in rendered menu")
+	}
+
+	colSilver1 := renderer.VisibleLen(row1Clean[:strings.Index(row1Clean, "🪙")])
+	colSilver7 := renderer.VisibleLen(row7Clean[:strings.Index(row7Clean, "🪙")])
+	if colSilver1 != colSilver7 {
+		t.Errorf("Full menu: Silver coin icon misaligned! Row 1 at col %d, Row 7 at col %d\nRow 1: %s\nRow 7: %s",
+			colSilver1, colSilver7, row1Clean, row7Clean)
+	}
+
+	colBuy1 := renderer.VisibleLen(row1Clean[:strings.Index(row1Clean, "[ Buy → ]")])
+	colBuy7 := renderer.VisibleLen(row7Clean[:strings.Index(row7Clean, "[ Buy → ]")])
+	if colBuy1 != colBuy7 {
+		t.Errorf("Full menu: Buy button misaligned! Row 1 at col %d, Row 7 at col %d", colBuy1, colBuy7)
+	}
+
+	// 3. Early game test: Iron only, numbers < 1000, wide display (innerWidth >= 80)
+	earlyItems := []UpgradeDisplayItem{
+		{
+			Key:         "1",
+			Name:        "Max Health",
+			Level:       1,
+			MaxLevel:    99,
+			CurrentStat: "15 HP",
+			Cost:        player.UpgradeCost{Iron: 10},
+		},
+		{
+			Key:         "2",
+			Name:        "Hit Damage",
+			Level:       5,
+			MaxLevel:    99,
+			CurrentStat: "8 Atk",
+			Cost:        player.UpgradeCost{Iron: 70},
+		},
+	}
+	earlyLayout := thm.ComputeCostLayout(earlyItems, 84)
+	if earlyLayout.UseCompact {
+		t.Errorf("Early game with small Iron-only costs on wide screen should retain full currency label")
+	}
+	earlyCost1 := thm.FormatCostAligned(earlyItems[0].Cost, earlyItems[0].Level, earlyItems[0].MaxLevel, earlyLayout)
+	cleanEarly1 := ansiPattern.ReplaceAllString(earlyCost1, "")
+	if !strings.Contains(cleanEarly1, "Iron") {
+		t.Errorf("Early game should include 'Iron' label when not compact, got: %s", cleanEarly1)
+	}
+
+	// 4. Endgame test with Gold and Ticket
+	endgameItems := []UpgradeDisplayItem{
+		{
+			Key:         "1",
+			Name:        "Max Health",
+			Level:       55,
+			MaxLevel:    99,
+			CurrentStat: "250 HP",
+			Cost:        player.UpgradeCost{Iron: 7600, Silver: 1900, Gold: 2},
+		},
+		{
+			Key:         "2",
+			Name:        "Hit Damage",
+			Level:       80,
+			MaxLevel:    99,
+			CurrentStat: "120 Atk",
+			Cost:        player.UpgradeCost{Iron: 10900, Silver: 7000, Gold: 20, Ticket: 2},
+		},
+	}
+	endgameLayout := thm.ComputeCostLayout(endgameItems, 84)
+	if !endgameLayout.UseCompact {
+		t.Errorf("Endgame with Gold and Tickets must be compact")
+	}
+	if !endgameLayout.HasGold || !endgameLayout.HasTicket {
+		t.Errorf("Endgame layout should detect HasGold and HasTicket")
+	}
+	costGold := thm.FormatCostAligned(endgameItems[0].Cost, endgameItems[0].Level, endgameItems[0].MaxLevel, endgameLayout)
+	costTicket := thm.FormatCostAligned(endgameItems[1].Cost, endgameItems[1].Level, endgameItems[1].MaxLevel, endgameLayout)
+	cleanGold := ansiPattern.ReplaceAllString(costGold, "")
+	cleanTicket := ansiPattern.ReplaceAllString(costTicket, "")
+
+	goldIdx1 := renderer.VisibleLen(cleanGold[:strings.Index(cleanGold, "👑")])
+	goldIdx2 := renderer.VisibleLen(cleanTicket[:strings.Index(cleanTicket, "👑")])
+	if goldIdx1 != goldIdx2 {
+		t.Errorf("Gold icon misaligned: %d vs %d (cleanGold: %q, cleanTicket: %q)", goldIdx1, goldIdx2, cleanGold, cleanTicket)
+	}
+}
+
 func TestFormatBestiaryMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")

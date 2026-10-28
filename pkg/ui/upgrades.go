@@ -103,6 +103,156 @@ func (t *Theme) FormatCostCompact(cost player.UpgradeCost, currentLvl int, maxLv
 	return strings.Join(parts, "  ")
 }
 
+// UpgradeCostLayout stores column layout widths and display mode for aligned rendering.
+type UpgradeCostLayout struct {
+	UseCompact   bool
+	MaxIronLen   int
+	MaxSilverLen int
+	MaxGoldLen   int
+	MaxTicketLen int
+	HasIron      bool
+	HasSilver    bool
+	HasGold      bool
+	HasTicket    bool
+	MaxCostLen   int
+}
+
+// ComputeCostLayout calculates maximum currency column widths across a set of upgrade items
+// and determines if compact (emoji + number only) display mode is needed.
+func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int) UpgradeCostLayout {
+	var layout UpgradeCostLayout
+	var maxIron, maxSilver, maxGold, maxTicket int64
+
+	for _, it := range items {
+		if it.Level >= it.MaxLevel {
+			continue
+		}
+		if it.Cost.Iron > 0 {
+			layout.HasIron = true
+			if it.Cost.Iron > maxIron {
+				maxIron = it.Cost.Iron
+			}
+		}
+		if it.Cost.Silver > 0 {
+			layout.HasSilver = true
+			if it.Cost.Silver > maxSilver {
+				maxSilver = it.Cost.Silver
+			}
+		}
+		if it.Cost.Gold > 0 {
+			layout.HasGold = true
+			if it.Cost.Gold > maxGold {
+				maxGold = it.Cost.Gold
+			}
+		}
+		if it.Cost.Ticket > 0 {
+			layout.HasTicket = true
+			if it.Cost.Ticket > maxTicket {
+				maxTicket = it.Cost.Ticket
+			}
+		}
+	}
+
+	hasMultiple := layout.HasSilver || layout.HasGold || layout.HasTicket
+	hasLarge := maxIron >= 1000 || maxSilver >= 1000 || maxGold >= 1000 || maxTicket >= 1000
+	layout.UseCompact = hasMultiple || hasLarge || innerWidth < 80
+
+	if maxIron > 0 {
+		layout.MaxIronLen = len(fmt.Sprintf("%d", maxIron))
+	} else {
+		layout.MaxIronLen = 1
+	}
+	if maxSilver > 0 {
+		layout.MaxSilverLen = len(fmt.Sprintf("%d", maxSilver))
+	} else {
+		layout.MaxSilverLen = 1
+	}
+	if maxGold > 0 {
+		layout.MaxGoldLen = len(fmt.Sprintf("%d", maxGold))
+	} else {
+		layout.MaxGoldLen = 1
+	}
+	if maxTicket > 0 {
+		layout.MaxTicketLen = len(fmt.Sprintf("%d", maxTicket))
+	} else {
+		layout.MaxTicketLen = 1
+	}
+
+	for _, it := range items {
+		costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
+		l := renderer.VisibleLen(costBadge)
+		if l > layout.MaxCostLen {
+			layout.MaxCostLen = l
+		}
+	}
+
+	return layout
+}
+
+// FormatCostAligned formats an UpgradeCost into an aligned visual string with right-aligned numbers
+// and emoji+number only display when compact mode is active.
+func (t *Theme) FormatCostAligned(cost player.UpgradeCost, currentLvl, maxLvl int, layout UpgradeCostLayout) string {
+	if currentLvl >= maxLvl {
+		return t.Success.Sprint("★ MAX")
+	}
+
+	var parts []string
+	if layout.UseCompact {
+		// Emoji + Number only without currency word labels
+		if cost.Iron > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxIronLen, cost.Iron)
+			parts = append(parts, t.IronBold.Sprintf("%s%s", padIcon("⛏️"), numStr))
+		} else if layout.HasIron && (cost.Silver > 0 || cost.Gold > 0 || cost.Ticket > 0) {
+			blankLen := renderer.VisibleLen(padIcon("⛏️")) + layout.MaxIronLen
+			parts = append(parts, getSpaces(blankLen))
+		}
+
+		if cost.Silver > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxSilverLen, cost.Silver)
+			parts = append(parts, t.SilverBold.Sprintf("%s%s", padIcon("🪙"), numStr))
+		} else if layout.HasSilver && (cost.Gold > 0 || cost.Ticket > 0) {
+			blankLen := renderer.VisibleLen(padIcon("🪙")) + layout.MaxSilverLen
+			parts = append(parts, getSpaces(blankLen))
+		}
+
+		if cost.Gold > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxGoldLen, cost.Gold)
+			parts = append(parts, t.GoldBold.Sprintf("%s%s", padIcon("👑"), numStr))
+		} else if layout.HasGold && cost.Ticket > 0 {
+			blankLen := renderer.VisibleLen(padIcon("👑")) + layout.MaxGoldLen
+			parts = append(parts, getSpaces(blankLen))
+		}
+
+		if cost.Ticket > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxTicketLen, cost.Ticket)
+			parts = append(parts, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), numStr))
+		}
+	} else {
+		// Non-compact (early game: Iron only, numbers < 1000, wide display)
+		if cost.Iron > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxIronLen, cost.Iron)
+			parts = append(parts, t.IronBold.Sprintf("%s%s Iron", padIcon("⛏️"), numStr))
+		}
+		if cost.Silver > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxSilverLen, cost.Silver)
+			parts = append(parts, t.SilverBold.Sprintf("%s%s Silver", padIcon("🪙"), numStr))
+		}
+		if cost.Gold > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxGoldLen, cost.Gold)
+			parts = append(parts, t.GoldBold.Sprintf("%s%s Gold", padIcon("👑"), numStr))
+		}
+		if cost.Ticket > 0 {
+			numStr := fmt.Sprintf("%*d", layout.MaxTicketLen, cost.Ticket)
+			parts = append(parts, t.TicketBold.Sprintf("%s%s Ticket", padIcon("🎟️"), numStr))
+		}
+	}
+
+	if len(parts) == 0 {
+		return t.Hint.Sprint("Free")
+	}
+	return strings.Join(parts, "  ")
+}
+
 // formatUpgradesTabBar renders the 3-tab navigation bar for Upgrades, Sorcery, and Smelter.
 func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int) string {
 	var parts []string
@@ -152,7 +302,14 @@ var (
 )
 
 // renderUpgradeRow formats an individual permanent upgrade line with cursor, level, stat, cost, and buy button.
-func (t *Theme) renderUpgradeRow(it UpgradeDisplayItem, i, selectedIdx int, pSnap player.Snapshot, innerWidth, maxStatLen int) string {
+func (t *Theme) renderUpgradeRow(it UpgradeDisplayItem, i, selectedIdx int, pSnap player.Snapshot, innerWidth, maxStatLen int, optLayout ...UpgradeCostLayout) string {
+	var layout UpgradeCostLayout
+	if len(optLayout) > 0 {
+		layout = optLayout[0]
+	} else {
+		layout = t.ComputeCostLayout([]UpgradeDisplayItem{it}, innerWidth)
+	}
+
 	cursor := "  "
 	if i == selectedIdx {
 		cursor = t.GoldBold.Sprint("► ")
@@ -181,39 +338,30 @@ func (t *Theme) renderUpgradeRow(it UpgradeDisplayItem, i, selectedIdx int, pSna
 		buyBadge = t.Hint.Sprint("[ Buy → ]")
 	}
 
-	fullCost := t.FormatCost(it.Cost, it.Level, it.MaxLevel)
-	compactCost := t.FormatCostCompact(it.Cost, it.Level, it.MaxLevel)
+	costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
 
 	leftFull := fmt.Sprintf("%s%s %s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, statBadge, t.Pipe)
 	leftCompact := fmt.Sprintf("%s%s %s %s %s ", cursor, keyBadge, t.TextBold.Sprint(nameBadge), lvlBadge, t.Pipe)
 
 	buyLen := renderer.VisibleLen(buyBadge)
-	fullCostLen := renderer.VisibleLen(fullCost)
-	compactCostLen := renderer.VisibleLen(compactCost)
+	effectiveCostLen := layout.MaxCostLen
+	if l := renderer.VisibleLen(costBadge); l > effectiveCostLen {
+		effectiveCostLen = l
+	}
 
 	var leftSide string
-	var costBadge string
 
-	// Select layout tier based on available space to guarantee buy button is never clipped
-	if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+fullCostLen <= innerWidth {
+	// Select layout tier based on available space to guarantee buy button is never clipped.
+	// Using effectiveCostLen ensures uniform left-side padding and alignment across all rows in the group.
+	if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+effectiveCostLen <= innerWidth {
 		leftSide = leftFull
-		costBadge = fullCost
-	} else if innerWidth >= 54 && renderer.VisibleLen(leftFull)+2+buyLen+compactCostLen <= innerWidth {
-		leftSide = leftFull
-		costBadge = compactCost
-	} else if renderer.VisibleLen(leftCompact)+2+buyLen+fullCostLen <= innerWidth {
+	} else if renderer.VisibleLen(leftCompact)+2+buyLen+effectiveCostLen <= innerWidth {
 		leftSide = leftCompact
-		costBadge = fullCost
-	} else if renderer.VisibleLen(leftCompact)+2+buyLen+compactCostLen <= innerWidth {
+	} else if renderer.VisibleLen(leftCompact)+effectiveCostLen <= innerWidth {
 		leftSide = leftCompact
-		costBadge = compactCost
-	} else if renderer.VisibleLen(leftCompact)+compactCostLen <= innerWidth {
-		leftSide = leftCompact
-		costBadge = compactCost
 		buyBadge = ""
 	} else {
 		leftSide = leftCompact
-		costBadge = compactCost
 	}
 
 	leftPlusCost := leftSide + costBadge
@@ -380,14 +528,16 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if useSideBySide {
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
+		targetInner := min(colWidthA-4, colWidthB-4)
+		layout := t.ComputeCostLayout(items, targetInner)
 
 		half := 5 // Items 1-5 on Left, 6-9 on Right
 		var rowsA, rowsB []string
 		for i := 0; i < half; i++ {
-			rowsA = append(rowsA, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthA-4, maxStatLen))
+			rowsA = append(rowsA, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthA-4, maxStatLen, layout))
 		}
 		for i := half; i < len(items); i++ {
-			rowsB = append(rowsB, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthB-4, maxStatLen))
+			rowsB = append(rowsB, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthB-4, maxStatLen, layout))
 		}
 
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
@@ -398,9 +548,10 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			sb.WriteLine(l)
 		}
 	} else {
+		layout := t.ComputeCostLayout(items, innerWidth)
 		var upgradeRows []string
 		for i, it := range items {
-			upgradeRows = append(upgradeRows, t.renderUpgradeRow(it, i, selectedIdx, pSnap, innerWidth, maxStatLen))
+			upgradeRows = append(upgradeRows, t.renderUpgradeRow(it, i, selectedIdx, pSnap, innerWidth, maxStatLen, layout))
 		}
 
 		upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
