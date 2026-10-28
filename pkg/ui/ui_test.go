@@ -656,6 +656,27 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 			break
 		}
 	}
+
+	// 8. Constrained & Centered Gem Pouch & Focus Card in Sorcery Menu on wide display
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	snap.SorceryCache = sc
+	sorceryMenu := thm.FormatSorceryMenu("v1.0.0", 180, "", snap, sc.All(), 0, 35)
+	foundPouchCardTop := false
+	for _, l := range strings.Split(sorceryMenu, "\n") {
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Elemental Gem Pouch & Focus") {
+			foundPouchCardTop = true
+			cardTop := strings.TrimSpace(clean)
+			pouchCardWidth := renderer.VisibleLen(cardTop)
+			if pouchCardWidth > 85 {
+				t.Errorf("Gem pouch & focus card should be constrained snugly (<= 85 cols), got width %d", pouchCardWidth)
+			}
+			break
+		}
+	}
+	if !foundPouchCardTop {
+		t.Errorf("Expected to find Elemental Gem Pouch & Focus card in wide sorcery menu")
+	}
 }
 
 func TestFormatBestiaryMenu(t *testing.T) {

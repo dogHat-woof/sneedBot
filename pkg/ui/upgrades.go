@@ -731,21 +731,27 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	// 1. Gem Pouch & Active Focus Card
 	var gemLine, focusLine string
 	gems := pSnap.Gems
-	gemLine = fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+	gemFull := fmt.Sprintf("%s    •    %s    •    %s    •    %s",
 		t.GreenBold.Sprintf("🪨 %d Earth", gems.Earth),
 		t.RedBold.Sprintf("🔥 %d Fire", gems.Fire),
 		t.LightBlueBold.Sprintf("💧 %d Water", gems.Water),
 		t.YellowBold.Sprintf("%s%d Wind", padIcon("🌪️"), gems.Wind),
 	)
-	if innerWidth < 68 {
-		gemLine = fmt.Sprintf("%s  %s  %s  %s",
-			t.GreenBold.Sprintf("🪨%d", gems.Earth),
-			t.RedBold.Sprintf("🔥%d", gems.Fire),
-			t.LightBlueBold.Sprintf("💧%d", gems.Water),
-			t.YellowBold.Sprintf("%s%d", padIcon("🌪️"), gems.Wind),
-		)
+	gemCompact := fmt.Sprintf("%s  %s  %s  %s",
+		t.GreenBold.Sprintf("🪨%d", gems.Earth),
+		t.RedBold.Sprintf("🔥%d", gems.Fire),
+		t.LightBlueBold.Sprintf("💧%d", gems.Water),
+		t.YellowBold.Sprintf("%s%d", padIcon("🌪️"), gems.Wind),
+	)
+
+	fullGemLen := renderer.VisibleLen(gemFull)
+	if boxWidth >= fullGemLen+6 && termWidth >= fullGemLen+6 {
+		gemLine = gemFull
+	} else {
+		gemLine = gemCompact
 	}
 
+	availFocusWidth := boxWidth - 4
 	if pSnap.EquippedSorcery != "" && pSnap.Sorcery != nil {
 		cdSec := pSnap.Sorcery.Interval.Seconds()
 		focusLine = fmt.Sprintf("Active Focus: %s%s (%s)",
@@ -753,28 +759,52 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 			t.TextBold.Sprintf("Cooldown: %.1fs • %s", cdSec, pSnap.Sorcery.EffectDesc),
 		)
-		if renderer.VisibleLen(focusLine) > innerWidth {
+		if renderer.VisibleLen(focusLine) > availFocusWidth {
 			focusLine = fmt.Sprintf("Active Focus: %s%s (%s)",
 				padIcon(pSnap.Sorcery.Icon),
 				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 				t.TextBold.Sprintf("%.1fs CD", cdSec),
 			)
 		}
-		if renderer.VisibleLen(focusLine) > innerWidth {
+		if renderer.VisibleLen(focusLine) > availFocusWidth {
 			focusLine = fmt.Sprintf("Active Focus: %s%s",
 				padIcon(pSnap.Sorcery.Icon),
 				t.GoldBold.Sprintf("%s (Lvl %d/99)", pSnap.Sorcery.Name, pSnap.Sorcery.Level),
 			)
 		}
 	} else {
-		if innerWidth < 68 {
-			focusLine = t.Hint.Sprint("Active Focus: None ([Enter] to equip unlocked spell)")
+		focusFull := t.Hint.Sprint("Active Focus: None (Select an unlocked spell and press [Enter] to equip)")
+		focusShort := t.Hint.Sprint("Active Focus: None ([Enter] to equip unlocked spell)")
+		if renderer.VisibleLen(focusFull) <= availFocusWidth {
+			focusLine = focusFull
 		} else {
-			focusLine = t.Hint.Sprint("Active Focus: None (Select an unlocked spell and press [Enter] to equip)")
+			focusLine = focusShort
 		}
 	}
 
-	pouchCard := t.FrameBlock("💎 Elemental Gem Pouch & Focus", []string{gemLine, focusLine}, boxWidth, 4, t.GoldBold)
+	pouchTitle := "💎 Elemental Gem Pouch & Focus"
+	titleLen := renderer.VisibleLen(pouchTitle)
+	gemLen := renderer.VisibleLen(gemLine)
+	focusLen := renderer.VisibleLen(focusLine)
+	maxContentLen := max(gemLen, focusLen)
+
+	// Constrain box width snugly around gem lines + title with breathing room
+	pouchBoxWidth := max(maxContentLen+8, titleLen+8)
+	if pouchBoxWidth > boxWidth {
+		pouchBoxWidth = boxWidth
+	}
+	if pouchBoxWidth > termWidth {
+		pouchBoxWidth = termWidth
+	}
+	if pouchBoxWidth < 40 && termWidth >= 40 {
+		pouchBoxWidth = 40
+	}
+
+	pouchInnerWidth := max(10, pouchBoxWidth-4)
+	centeredGemLine := t.formatTextCenter(gemLine, pouchInnerWidth)
+	centeredFocusLine := t.formatTextCenter(focusLine, pouchInnerWidth)
+
+	pouchCard := t.FrameBlock(pouchTitle, []string{centeredGemLine, centeredFocusLine}, pouchBoxWidth, 4, t.GoldBold)
 	for _, l := range pouchCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
