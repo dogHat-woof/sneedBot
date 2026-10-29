@@ -355,6 +355,67 @@ func (t *Theme) formatTreasuryCard(pSnap player.Snapshot, maxBoxWidth, termWidth
 	return t.FrameBlock(title, []string{centeredLine}, treasuryBoxWidth, 3, t.GoldBold)
 }
 
+// formatPrestigeTreasuryCard renders the "🔮 Available Catalysts & Reagents" box
+// showing Night Crystals, Elemental Gems (Earth, Fire, Water, Wind), and Lucky Tickets.
+func (t *Theme) formatPrestigeTreasuryCard(pSnap player.Snapshot, maxBoxWidth, termWidth int) []string {
+	if pSnap.Name == "" {
+		return nil
+	}
+
+	var fullItems, compactItems []string
+	fullItems = append(fullItems, t.PurpleBold.Sprintf("%s%d Crystals", padIcon("🔮"), pSnap.NightCrystal))
+	compactItems = append(compactItems, t.PurpleBold.Sprintf("%s%d", padIcon("🔮"), pSnap.NightCrystal))
+
+	fullItems = append(fullItems, t.GreenBold.Sprintf("%s%d Earth", padIcon("🌱"), pSnap.Gems.Earth))
+	compactItems = append(compactItems, t.GreenBold.Sprintf("%s%d", padIcon("🌱"), pSnap.Gems.Earth))
+
+	fullItems = append(fullItems, t.RedBold.Sprintf("%s%d Fire", padIcon("🔥"), pSnap.Gems.Fire))
+	compactItems = append(compactItems, t.RedBold.Sprintf("%s%d", padIcon("🔥"), pSnap.Gems.Fire))
+
+	fullItems = append(fullItems, t.LightBlueBold.Sprintf("%s%d Water", padIcon("💧"), pSnap.Gems.Water))
+	compactItems = append(compactItems, t.LightBlueBold.Sprintf("%s%d", padIcon("💧"), pSnap.Gems.Water))
+
+	fullItems = append(fullItems, t.YellowBold.Sprintf("%s%d Wind", padIcon("💨"), pSnap.Gems.Wind))
+	compactItems = append(compactItems, t.YellowBold.Sprintf("%s%d", padIcon("💨"), pSnap.Gems.Wind))
+
+	fullItems = append(fullItems, t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket))
+	compactItems = append(compactItems, t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket))
+
+	fullCurrLine := strings.Join(fullItems, "    •    ")
+	compactCurrLine := strings.Join(compactItems, "  ")
+
+	fullLen := renderer.VisibleLen(fullCurrLine)
+	var currLine string
+	var currLen int
+
+	if fullLen+8 <= maxBoxWidth && fullLen+8 <= termWidth {
+		currLine = fullCurrLine
+		currLen = fullLen
+	} else {
+		currLine = compactCurrLine
+		currLen = renderer.VisibleLen(compactCurrLine)
+	}
+
+	title := "🔮 Available Catalysts & Reagents"
+	titleLen := renderer.VisibleLen(title)
+
+	treasuryBoxWidth := max(currLen+6, titleLen+8)
+	if treasuryBoxWidth > maxBoxWidth {
+		treasuryBoxWidth = maxBoxWidth
+	}
+	if treasuryBoxWidth > termWidth {
+		treasuryBoxWidth = termWidth
+	}
+	if treasuryBoxWidth < 30 {
+		treasuryBoxWidth = min(termWidth, 30)
+	}
+
+	treasuryInnerWidth := max(10, treasuryBoxWidth-4)
+	centeredLine := t.formatTextCenter(currLine, treasuryInnerWidth)
+
+	return t.FrameBlock(title, []string{centeredLine}, treasuryBoxWidth, 3, t.PurpleBold)
+}
+
 // formatUpgradesTabBar renders the navigation bar for Upgrades, Sorcery, Smelter, and optional Prestige.
 func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige ...bool) string {
 	var parts []string
@@ -368,13 +429,19 @@ func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige .
 		{2, "Sorcery Spellbook", "Sorcery"},
 		{3, "Smelter Exchange", "Smelter"},
 	}
-	if len(hasPrestige) > 0 && hasPrestige[0] {
+	withPrestige := len(hasPrestige) > 0 && hasPrestige[0]
+	if withPrestige {
 		tabs = append(tabs, tabEntry{4, "Abyssal Prestige", "Prestige"})
 	}
 
-	useShort := termWidth < 80
+	minFullWidth := 80
+	if withPrestige {
+		minFullWidth = 108
+	}
+
+	useShort := termWidth < minFullWidth
 	sep := "  "
-	if termWidth >= 88 {
+	if termWidth >= 96 {
 		sep = "    "
 	}
 
@@ -394,6 +461,12 @@ func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige .
 		}
 	}
 
+	if termWidth < 68 && len(tabs) >= 4 {
+		line1 := strings.Join(parts[:2], "  ")
+		line2 := strings.Join(parts[2:], "  ")
+		return t.formatTextCenter(line1, termWidth) + "\n" + t.formatTextCenter(line2, termWidth)
+	}
+
 	return t.formatTextCenter(strings.Join(parts, sep), termWidth)
 }
 
@@ -404,8 +477,8 @@ var (
 	sorceryMenuLabels = []string{"Tabs", "Select", "Equip / Unlock", "Upgrade Spell", "Back to Logs", "Quit"}
 	smelterMenuKeys   = []string{"Tab", "↑/↓", "Enter / 1-8", "Esc", "qa"}
 	smelterMenuLabels = []string{"Tabs", "Select", "Smelt Ore", "Back to Logs", "Quit"}
-	prestigeMenuKeys   = []string{"Tab", "↑/↓", "1-6 / Enter", "U", "R", "Esc", "qa"}
-	prestigeMenuLabels = []string{"Tabs", "Select", "Buy Prestige", "Transcend Spell", "Roll Ticket", "Back to Logs", "Quit"}
+	prestigeMenuKeys   = []string{"Tab", "↑/↓", "1-7 / Enter", "U", "R / A", "Esc", "qa"}
+	prestigeMenuLabels = []string{"Tabs", "Select", "Buy Prestige", "Transcend Spell", "Roll Tickets", "Back to Logs", "Quit"}
 )
 
 // renderUpgradeRow formats an individual permanent upgrade line with cursor, level, stat, cost, and buy button.
@@ -1296,7 +1369,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 
 	// Treasury Card
 	if pSnap.Name != "" {
-		treasuryCard := t.formatTreasuryCard(pSnap, boxWidth, termWidth)
+		treasuryCard := t.formatPrestigeTreasuryCard(pSnap, boxWidth, termWidth)
 		for _, l := range treasuryCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
@@ -1325,6 +1398,14 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		},
 		{
 			Key:         "3",
+			Type:        player.PrestigeSpeed,
+			Name:        "Attack Speed",
+			Level:       pSnap.Prestige.Speed,
+			CurrentStat: fmt.Sprintf("-%dms CD", pSnap.Prestige.Speed*10),
+			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.Speed),
+		},
+		{
+			Key:         "4",
 			Type:        player.PrestigeCritDamage,
 			Name:        "Crit Damage",
 			Level:       pSnap.Prestige.CritDamage,
@@ -1332,7 +1413,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.CritDamage),
 		},
 		{
-			Key:         "4",
+			Key:         "5",
 			Type:        player.PrestigeAutoHealer,
 			Name:        "Auto-Healer",
 			Level:       pSnap.Prestige.AutoHealer,
@@ -1340,15 +1421,15 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.AutoHealer),
 		},
 		{
-			Key:         "5",
+			Key:         "6",
 			Type:        player.PrestigeLifesteal,
 			Name:        "Lifesteal",
 			Level:       pSnap.Prestige.Lifesteal,
-			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.Lifesteal)*1.0),
+			CurrentStat: fmt.Sprintf("+%.2f%%", float64(pSnap.Prestige.Lifesteal)*0.1),
 			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.Lifesteal),
 		},
 		{
-			Key:         "6",
+			Key:         "7",
 			Type:        player.PrestigeDoubleHit,
 			Name:        "Double Hit",
 			Level:       pSnap.Prestige.DoubleHit,
@@ -1456,7 +1537,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		}
 
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
-		cardA := t.FrameBlock("🔮 Abyssal Masteries [1-6]", rowsA, colWidthA, cardHeight, t.PurpleBold)
+		cardA := t.FrameBlock("🔮 Abyssal Masteries [1-7]", rowsA, colWidthA, cardHeight, t.PurpleBold)
 		cardB := t.FrameBlock("⚡ Sorcery Transcendence (Past 99)", rowsB, colWidthB, cardHeight, t.PurpleBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
@@ -1464,7 +1545,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		}
 	} else {
 		var rows []string
-		rows = append(rows, t.PurpleBold.Sprint("── 🔮 Abyssal Masteries [1-6] ──"))
+		rows = append(rows, t.PurpleBold.Sprint("── 🔮 Abyssal Masteries [1-7] ──"))
 		for i, it := range items {
 			rows = append(rows, renderPrestigeRow(it, i, boxWidth-4))
 		}
@@ -1484,15 +1565,17 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 
 	// Abyssal Lucky Ticket Redemption Box
 	ticketTitle := t.TicketBold.Sprint("🎟️ Abyssal Lucky Ticket Roll")
-	ticketLine1 := fmt.Sprintf("%s %s %s %s %s %s",
-		t.GoldBold.Sprint("[R] Roll Abyssal Ticket"),
+	ticketLine1 := fmt.Sprintf("%s %s %s %s %s %s %s %s",
+		t.GoldBold.Sprint("[R] Roll 1 Ticket"),
 		t.Pipe,
-		t.TicketBold.Sprintf("1 🎟️ (%d Available)", pSnap.Ticket),
+		t.YellowBold.Sprint("[A] Roll ALL Tickets"),
 		t.Pipe,
-		t.PurpleBold.Sprint("20% Success"),
-		t.Hint.Sprint("/ 80% Fizzle"),
+		t.TicketBold.Sprintf("%d 🎟️ Available", pSnap.Ticket),
+		t.Pipe,
+		t.PurpleBold.Sprint("10% Success"),
+		t.Hint.Sprint("/ 90% Fizzle"),
 	)
-	ticketLine2 := t.Hint.Sprint("20% chance grants 1 random prestige mastery upgrade; 80% chance yields nothing.")
+	ticketLine2 := t.Hint.Sprint("10% chance per ticket grants 1 random prestige mastery upgrade; 90% chance yields nothing.")
 
 	ticketCardWidth := min(boxWidth, 80)
 	ticketLines := []string{
@@ -1511,7 +1594,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter [1-6] to upgrade prestige stat, [U] transcend spell, [R] roll ticket, [Tab] switch tabs, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Enter [1-7] to upgrade prestige stat, [U] transcend spell, [R] roll 1 ticket, [A] roll all, [Tab] switch tabs, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 

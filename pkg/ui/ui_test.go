@@ -4431,6 +4431,18 @@ func TestFormatUpgradesTabBar(t *testing.T) {
 	if !strings.Contains(barNarrow, "[1] Upgrades") || !strings.Contains(barNarrow, "[2] Sorcery") || !strings.Contains(barNarrow, "[3] Smelter (Active)") {
 		t.Errorf("TabBar narrow mismatch: %s", barNarrow)
 	}
+
+	// Prestige tab bar on width 100 (should use short names: Upgrades, Sorcery, Smelter, Prestige without wrapping)
+	barPres100 := thm.formatUpgradesTabBar(3, 100, true)
+	if !strings.Contains(barPres100, "[4] Prestige (Active)") || strings.Contains(barPres100, "\n") {
+		t.Errorf("TabBar prestige on 100 col should be single line with short names: %s", barPres100)
+	}
+
+	// Prestige tab bar on width 120 (full names)
+	barPres120 := thm.formatUpgradesTabBar(3, 120, true)
+	if !strings.Contains(barPres120, "[4] Abyssal Prestige (Active)") {
+		t.Errorf("TabBar prestige on 120 col should use full name: %s", barPres120)
+	}
 }
 
 func TestFormatSmelterMenu(t *testing.T) {

@@ -450,16 +450,18 @@ type PrestigeUpgradeType int
 const (
 	PrestigeMaxHP PrestigeUpgradeType = iota + 1
 	PrestigeHit
+	PrestigeSpeed
 	PrestigeCritDamage
 	PrestigeAutoHealer
 	PrestigeLifesteal
 	PrestigeDoubleHit
 )
 
-// AllPrestigeUpgradeTypes contains all 6 allowed prestige stat upgrade types.
+// AllPrestigeUpgradeTypes contains all allowed prestige stat upgrade types.
 var AllPrestigeUpgradeTypes = []PrestigeUpgradeType{
 	PrestigeMaxHP,
 	PrestigeHit,
+	PrestigeSpeed,
 	PrestigeCritDamage,
 	PrestigeAutoHealer,
 	PrestigeLifesteal,
@@ -473,6 +475,8 @@ func (u PrestigeUpgradeType) Name() string {
 		return "Max Health"
 	case PrestigeHit:
 		return "Hit Damage"
+	case PrestigeSpeed:
+		return "Attack Speed"
 	case PrestigeCritDamage:
 		return "Crit Damage"
 	case PrestigeAutoHealer:
@@ -490,6 +494,7 @@ func (u PrestigeUpgradeType) Name() string {
 type PrestigeUpgrades struct {
 	MaxHP      int `json:"max_hp"`
 	Hit        int `json:"hit"`
+	Speed      int `json:"speed,omitempty"`
 	CritDamage int `json:"crit_damage"`
 	AutoHealer int `json:"auto_healer"`
 	Lifesteal  int `json:"lifesteal"`
@@ -503,6 +508,8 @@ func (p PrestigeUpgrades) Get(t PrestigeUpgradeType) int {
 		return p.MaxHP
 	case PrestigeHit:
 		return p.Hit
+	case PrestigeSpeed:
+		return p.Speed
 	case PrestigeCritDamage:
 		return p.CritDamage
 	case PrestigeAutoHealer:
@@ -518,7 +525,7 @@ func (p PrestigeUpgrades) Get(t PrestigeUpgradeType) int {
 
 // TotalPurchased returns the cumulative total of all prestige upgrades bought.
 func (p PrestigeUpgrades) TotalPurchased() int {
-	return p.MaxHP + p.Hit + p.CritDamage + p.AutoHealer + p.Lifesteal + p.DoubleHit
+	return p.MaxHP + p.Hit + p.Speed + p.CritDamage + p.AutoHealer + p.Lifesteal + p.DoubleHit
 }
 
 // CalculatePrestigeUpgradeCost returns the Night Crystal (🔮) cost for advancing a prestige stat from level to level+1.
@@ -1717,12 +1724,15 @@ func (p *Player) AddGemsByElement(el sorcery.Element, count int64) {
 	p.AddGems(g)
 }
 
-// RequiredXP calculates the XP needed to advance to the next level
+// RequiredXP calculates the XP needed to advance to the next level.
+// Level 1 -> 2 is quick (100 XP), then scales exponentially with an aggressive curve
+// so reaching and exceeding Level 99 takes sustained dedication.
 func RequiredXP(level int64) float64 {
-	if level < 1 {
-		level = 1
+	if level <= 1 {
+		return 100.0
 	}
-	return float64(level) * 100.0
+	// 100 * (level)^2.5, rounded to nearest whole XP
+	return math.Round(100.0 * math.Pow(float64(level), 2.5))
 }
 
 // AddXP safely applies gains and handles automatic level progression
@@ -2611,8 +2621,8 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 
 	case UpgradeSpeed:
 		p.upgrades.Speed++
-		const minInterval = 50 * time.Millisecond
-		p.stats.Interval = max(minInterval, p.stats.Interval-50*time.Millisecond)
+		const minInterval = 1200 * time.Millisecond
+		p.stats.Interval = max(minInterval, p.stats.Interval-36*time.Millisecond)
 		return true, fmt.Sprintf("Attack Speed upgraded to Level %d! (%v interval)", p.upgrades.Speed, p.stats.Interval)
 
 	case UpgradeCritChance:
@@ -2638,7 +2648,7 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 
 	case UpgradeLifesteal:
 		p.upgrades.Lifesteal++
-		p.stats.Lifesteal = min(1.0, p.stats.Lifesteal+0.01)
+		p.stats.Lifesteal = min(0.20, p.stats.Lifesteal+0.002)
 		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
 		return true, fmt.Sprintf("Lifesteal upgraded to Level %d! (%.1f%%)", p.upgrades.Lifesteal, p.stats.Lifesteal*100)
 
@@ -3029,6 +3039,12 @@ func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string
 		p.stats.Hit += 3
 		return true, fmt.Sprintf("Prestige Hit upgraded to Level %d! (+3 Atk)", p.prestige.Hit)
 
+	case PrestigeSpeed:
+		p.prestige.Speed++
+		const minPrestigeInterval = 400 * time.Millisecond
+		p.stats.Interval = max(minPrestigeInterval, p.stats.Interval-10*time.Millisecond)
+		return true, fmt.Sprintf("Prestige Attack Speed upgraded to Level %d! (%v interval)", p.prestige.Speed, p.stats.Interval)
+
 	case PrestigeCritDamage:
 		p.prestige.CritDamage++
 		p.stats.CritDamage += 0.02
@@ -3044,9 +3060,9 @@ func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string
 
 	case PrestigeLifesteal:
 		p.prestige.Lifesteal++
-		p.stats.Lifesteal = min(1.0, p.stats.Lifesteal+0.01)
+		p.stats.Lifesteal = min(0.50, p.stats.Lifesteal+0.001)
 		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
-		return true, fmt.Sprintf("Prestige Lifesteal upgraded to Level %d! (%.1f%%)", p.prestige.Lifesteal, p.stats.Lifesteal*100)
+		return true, fmt.Sprintf("Prestige Lifesteal upgraded to Level %d! (%.2f%%)", p.prestige.Lifesteal, p.stats.Lifesteal*100)
 
 	case PrestigeDoubleHit:
 		p.prestige.DoubleHit++
@@ -3059,8 +3075,8 @@ func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string
 	}
 }
 
-// RollPrestigeTicket redeems 1 ticket in the Prestige system with a 20/80 split:
-// 20% grants 1 upgrade to a random prestige stat; 80% gives nothing.
+// RollPrestigeTicket redeems 1 ticket in the Prestige system with a 10/90 split:
+// 10% grants 1 upgrade to a random prestige stat; 90% gives nothing.
 func (p *Player) RollPrestigeTicket() TicketRollResult {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -3077,23 +3093,16 @@ func (p *Player) RollPrestigeTicket() TicketRollResult {
 	p.meta.TicketsRedeemed++
 	p.meta.PrestigeTicketsRolled++
 
-	// 20/80 split: 20% gives 1 prestige upgrade, 80% gives nothing
-	if rand.Float64() >= 0.20 {
+	// 10/90 split: 10% gives 1 prestige upgrade, 90% gives nothing
+	if rand.Float64() >= 0.10 {
 		return TicketRollResult{
 			Success:     false,
-			Message:     "The abyssal energies fizzled... no prestige upgrade gained (80% fizzle rate).",
+			Message:     "The abyssal energies fizzled... no prestige upgrade gained (90% fizzle rate).",
 			NumUpgrades: 0,
 		}
 	}
 
-	types := []PrestigeUpgradeType{
-		PrestigeMaxHP,
-		PrestigeHit,
-		PrestigeCritDamage,
-		PrestigeAutoHealer,
-		PrestigeLifesteal,
-		PrestigeDoubleHit,
-	}
+	types := AllPrestigeUpgradeTypes
 	chosen := types[rand.IntN(len(types))]
 	ok, msg := p.applyPrestigeUpgradeLocked(chosen)
 	if !ok {
@@ -3113,6 +3122,68 @@ func (p *Player) RollPrestigeTicket() TicketRollResult {
 		Message:        fmt.Sprintf("✦ Abyssal Surge! Upgraded %s to Prestige Lvl %d!", chosen.Name(), gain.NewLevel),
 		NumUpgrades:    1,
 		UpgradesGained: []UpgradeGain{gain},
+	}
+}
+
+// RollAllPrestigeTickets redeems all available lucky tickets at once in the Prestige system,
+// rolling each with a 10% chance to grant 1 random prestige mastery upgrade.
+func (p *Player) RollAllPrestigeTickets() TicketRollResult {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	tickets := p.resources.Ticket
+	if tickets <= 0 {
+		return TicketRollResult{
+			Success: false,
+			Message: "No lucky tickets available to roll!",
+		}
+	}
+
+	p.resources.Ticket = 0
+	p.meta.TicketSpent += tickets
+	p.meta.TicketsRedeemed += tickets
+	p.meta.PrestigeTicketsRolled += tickets
+
+	var gained []UpgradeGain
+	counts := make(map[PrestigeUpgradeType]int)
+	for i := int64(0); i < tickets; i++ {
+		if rand.Float64() < 0.10 {
+			chosen := AllPrestigeUpgradeTypes[rand.IntN(len(AllPrestigeUpgradeTypes))]
+			ok, msg := p.applyPrestigeUpgradeLocked(chosen)
+			if ok {
+				p.meta.PrestigeUpgradesPurchased++
+				counts[chosen]++
+				gained = append(gained, UpgradeGain{
+					Type:     UpgradeType(chosen),
+					Name:     chosen.Name(),
+					NewLevel: p.prestige.Get(chosen),
+					Message:  msg,
+				})
+			}
+		}
+	}
+
+	if len(gained) == 0 {
+		return TicketRollResult{
+			Success:     false,
+			Message:     fmt.Sprintf("Rolled %d tickets: All abyssal energies fizzled (90%% fizzle rate).", tickets),
+			NumUpgrades: 0,
+		}
+	}
+
+	var parts []string
+	for _, u := range AllPrestigeUpgradeTypes {
+		if cnt, ok := counts[u]; ok && cnt > 0 {
+			parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", u.Name(), cnt, p.prestige.Get(u)))
+		}
+	}
+	details := strings.Join(parts, ", ")
+
+	return TicketRollResult{
+		Success:        true,
+		Message:        fmt.Sprintf("✦ Abyssal Surge! Spent %d tickets and gained %d Upgrades: %s", tickets, len(gained), details),
+		NumUpgrades:    len(gained),
+		UpgradesGained: gained,
 	}
 }
 
@@ -3254,19 +3325,36 @@ func CreateMaxedTestHero(name string) *Player {
 		DoubleHit:  99,
 	}
 
-	// Calculate base stats with 99 upgrades
+	// Calculate base stats with 99 upgrades (using muted 1-99 scaling)
 	p.stats.MaxHP = 100 + 99*15
 	p.stats.HP = p.stats.MaxHP
 	p.stats.Hit = 15 + 99*2
 	p.stats.Chance = min(0.9975, 0.75+99*0.0025)
-	p.stats.Interval = max(50*time.Millisecond, 5*time.Second-99*50*time.Millisecond)
+	p.stats.Interval = max(1200*time.Millisecond, 5*time.Second-99*36*time.Millisecond)
 	p.stats.CritChance = min(1.0, 0.05+99*0.005)
 	p.stats.CritDamage = 0.20 + 99*0.01
 	p.stats.ReviveDelay = 10 * time.Second
 	p.stats.RegenInterval = 10 * time.Second
 	p.stats.RegenRate = 0.01 + 99*0.001
-	p.stats.Lifesteal = 0.99
+	p.stats.Lifesteal = 0.20
 	p.stats.DoubleHit = 0.15
+
+	// Populate meta stats so all lifetime achievements are properly maxed (Level 99)
+	defeatsMap := make(map[string]int64)
+	for i := 1; i <= 60; i++ {
+		defeatsMap[fmt.Sprintf("foe_%d", i)] = 500
+	}
+	p.meta = MetaStats{
+		TotalEnemiesDefeated:   500000,
+		TotalXPGained:          50000000.0,
+		TotalUpgradesPurchased: 891,
+		TotalDamageDealt:       25000000,
+		IronGained:             5000000,
+		SilverGained:           2000000,
+		GoldGained:             50000,
+		TicketsRedeemed:        1000,
+		EnemyDefeats:           defeatsMap,
+	}
 
 	// Generous resources for testing
 	p.resources = Resources{

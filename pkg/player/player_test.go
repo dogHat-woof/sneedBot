@@ -97,12 +97,12 @@ func TestAddXPAndLevelUp(t *testing.T) {
 		t.Errorf("Expected 1 ticket awarded on level up, got %d", snap2.Ticket)
 	}
 
-	// Multi-level jump: Level 2 needs 200 XP, Level 3 needs 300 XP (Total 500 needed from 10 XP)
-	// Add 600 XP -> Reaches Level 4 with 110 XP remaining
-	p.AddXP(600.0)
+	// Multi-level jump: Level 2 needs 566 XP, Level 3 needs 1559 XP (Total ~2115 needed from 10 XP)
+	// Add 2500 XP -> Reaches Level 4
+	p.AddXP(2500.0)
 	snap4 := p.Snapshot()
 	if snap4.Level != 4 {
-		t.Errorf("Expected Level 4 after 600 XP jump, got Level %d", snap4.Level)
+		t.Errorf("Expected Level 4 after 2500 XP jump, got Level %d", snap4.Level)
 	}
 	if snap4.Ticket != 3 { // Level 2, 3, 4 = 3 tickets total
 		t.Errorf("Expected 3 tickets total, got %d", snap4.Ticket)
@@ -249,7 +249,7 @@ func TestBuyUpgrade(t *testing.T) {
 	// 5. Buy Speed (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
 	ok, _ = p.BuyUpgrade(UpgradeSpeed)
-	if !ok || p.Snapshot().Interval != 5*time.Second-50*time.Millisecond {
+	if !ok || p.Snapshot().Interval != 5*time.Second-36*time.Millisecond {
 		t.Errorf("BuyUpgrade(Speed) failed: ok=%v, interval=%v", ok, p.Snapshot().Interval)
 	}
 
@@ -281,7 +281,7 @@ func TestBuyUpgrade(t *testing.T) {
 	// 9. Buy Lifesteal (costs 5 Iron for level 0 -> 1)
 	p.AddIron(5)
 	ok, _ = p.BuyUpgrade(UpgradeLifesteal)
-	if !ok || math.Abs(p.Snapshot().Lifesteal-0.01) > 1e-4 { // Base 0.0 + 0.01 = 0.01 (1%)
+	if !ok || math.Abs(p.Snapshot().Lifesteal-0.002) > 1e-4 { // Base 0.0 + 0.002 = 0.002 (0.2%)
 		t.Errorf("BuyUpgrade(Lifesteal) failed: ok=%v, lifesteal=%f", ok, p.Snapshot().Lifesteal)
 	}
 
@@ -363,8 +363,8 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected SetZone(Grasslands) to succeed at Level 1, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 5. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs 200 -> total 300)
-	p.AddXP(350.0)
+	// 5. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs ~566 -> total ~666)
+	p.AddXP(700.0)
 	if p.Snapshot().Level < 3 {
 		t.Fatalf("Expected player to be at least Level 3, got %d", p.Snapshot().Level)
 	}
@@ -1703,8 +1703,21 @@ func TestPrestigeTicketRoll(t *testing.T) {
 	if p.meta.PrestigeTicketsRolled != 50 {
 		t.Errorf("Expected 50 prestige tickets rolled, got %d", p.meta.PrestigeTicketsRolled)
 	}
-	// With 50 rolls at 20%, successCount should generally be between 1 and 25
-	t.Logf("Prestige tickets: 50 rolls yielded %d successes (expected ~10)", successCount)
+	// With 50 rolls at 10%, successCount should generally be between 0 and 20
+	t.Logf("Prestige tickets: 50 rolls yielded %d successes (expected ~5)", successCount)
+
+	// Test RollAllPrestigeTickets
+	p.resources.Ticket = 30
+	summary := p.RollAllPrestigeTickets()
+	if summary.NumUpgrades < 0 {
+		t.Errorf("Expected non-negative upgrades, got %d", summary.NumUpgrades)
+	}
+	if p.resources.Ticket != 0 {
+		t.Errorf("Expected 0 tickets left after roll-all, got %d", p.resources.Ticket)
+	}
+	if p.meta.PrestigeTicketsRolled != 80 {
+		t.Errorf("Expected 80 total prestige tickets rolled, got %d", p.meta.PrestigeTicketsRolled)
+	}
 }
 
 func TestCreateMaxedTestHero(t *testing.T) {
@@ -1722,6 +1735,10 @@ func TestCreateMaxedTestHero(t *testing.T) {
 	}
 	if snap.Level != 99 {
 		t.Errorf("Expected level 99, got %d", snap.Level)
+	}
+	if snap.AchievementBonuses.AttackPct < 0.90 || snap.AchievementBonuses.HPPct < 0.90 {
+		t.Errorf("Expected maxed achievement buffs on test hero, got AttackPct=%.2f, HPPct=%.2f",
+			snap.AchievementBonuses.AttackPct, snap.AchievementBonuses.HPPct)
 	}
 	// Verify base 100% completion remains exactly 100% and Chuck does not distort it
 	comp := snap.Upgrades.CompletionPct()

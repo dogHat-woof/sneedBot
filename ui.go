@@ -1467,6 +1467,25 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
+			// Roll all tickets with [A]
+			if strings.EqualFold(choice, "a") || strings.EqualFold(choice, "all") || strings.EqualFold(choice, "ra") {
+				res := nf.Player.RollAllPrestigeTickets()
+				if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
+					status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+				} else if res.Success {
+					status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
+					if nf.Manager != nil {
+						nf.Manager.PushLog(game.LogEvent{
+							Type:      game.LogSystem,
+							SystemMsg: "🎟️ " + res.Message,
+						})
+					}
+				} else {
+					status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 5*time.Second)
+				}
+				return false
+			}
+
 			// Enter or Right arrow to activate highlighted item
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
 				if selectedPrestigeIdx < len(prestigeTypes) {
@@ -1491,8 +1510,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			// Number keys 1-6 to buy prestige mastery directly
-			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '6' {
+			// Number keys 1-7 to buy prestige mastery directly
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '7' {
 				idx := int(choice[0] - '1')
 				selectedPrestigeIdx = idx
 				ok, msg := nf.Player.BuyPrestigeUpgrade(prestigeTypes[idx])
@@ -1540,7 +1559,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [1-6] Buy Mastery, [Enter] or [U] Transcend, [R] Roll, [Tab] switch tabs, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [1-7] Buy Mastery, [Enter] or [U] Transcend, [R] Roll 1, [A] Roll All, [Tab] switch tabs, or [Esc] Back."))
 			return false
 		}
 		return false
