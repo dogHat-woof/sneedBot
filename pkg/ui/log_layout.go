@@ -552,10 +552,24 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 	goldLootComp := t.GoldBold.Sprintf("👑 %s", renderer.FormatCompactNumber(sess.GoldGained))
 	ticketLootComp := t.TicketBold.Sprintf("%s%s", ticketIcon, renderer.FormatCompactNumber(sess.TicketsGained))
 
-	line2Full := fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
-	line2Tight := fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
-	line2Comp := fmt.Sprintf("Loot: %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
-	line2TightComp := fmt.Sprintf("Loot: %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+	var crystLoot, crystLootComp string
+	if sess.NightCrystalsGained > 0 {
+		crystLoot = t.PurpleBold.Sprintf("🔮 %d", sess.NightCrystalsGained)
+		crystLootComp = t.PurpleBold.Sprintf("🔮 %s", renderer.FormatCompactNumber(sess.NightCrystalsGained))
+	}
+
+	var line2Full, line2Tight, line2Comp, line2TightComp string
+	if sess.NightCrystalsGained > 0 {
+		line2Full = fmt.Sprintf("Loot: %s  %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot, crystLoot)
+		line2Tight = fmt.Sprintf("Loot: %s %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot, crystLoot)
+		line2Comp = fmt.Sprintf("Loot: %s  %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp, crystLootComp)
+		line2TightComp = fmt.Sprintf("Loot: %s %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp, crystLootComp)
+	} else {
+		line2Full = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+		line2Tight = fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+		line2Comp = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+		line2TightComp = fmt.Sprintf("Loot: %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+	}
 
 	if renderer.VisibleLen(line2Full) <= innerWidth {
 		line2 = line2Full
@@ -615,11 +629,14 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 	silverNum := pSnap.Silver
 	goldNum := pSnap.Gold
 	ticketNum := pSnap.Ticket
+	crystNum := pSnap.NightCrystal
+	hasPrestige := pSnap.HasPrestigeUnlocked() || crystNum > 0
 
 	ironComp := renderer.FormatCompactNumber(ironNum)
 	silverComp := renderer.FormatCompactNumber(silverNum)
 	goldComp := renderer.FormatCompactNumber(goldNum)
 	ticketComp := renderer.FormatCompactNumber(ticketNum)
+	crystComp := renderer.FormatCompactNumber(crystNum)
 
 	// Line 1: Iron & Silver progressive fallback
 	l1FullWide := fmt.Sprintf("%s    •    %s", t.IronBold.Sprintf("%s%d Iron", ironIcon, ironNum), t.SilverBold.Sprintf("🪙 %d Silver", silverNum))
@@ -644,13 +661,23 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 		line1 = l1NoWordsTight
 	}
 
-	// Line 2: Gold & Tickets progressive fallback
-	l2FullWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
-	l2FullTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
-	l2CompWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
-	l2CompTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
-	l2NoWordsWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
-	l2NoWordsTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+	// Line 2: Gold, Tickets & optional Night Crystals progressive fallback
+	var l2FullWide, l2FullTight, l2CompWide, l2CompTight, l2NoWordsWide, l2NoWordsTight string
+	if hasPrestige {
+		l2FullWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum), t.PurpleBold.Sprintf("🔮 %d Crystals", crystNum))
+		l2FullTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum), t.PurpleBold.Sprintf("🔮 %d Crystals", crystNum))
+		l2CompWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp), t.PurpleBold.Sprintf("🔮 %s Crystals", crystComp))
+		l2CompTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp), t.PurpleBold.Sprintf("🔮 %s Crystals", crystComp))
+		l2NoWordsWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp), t.PurpleBold.Sprintf("🔮 %s", crystComp))
+		l2NoWordsTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp), t.PurpleBold.Sprintf("🔮 %s", crystComp))
+	} else {
+		l2FullWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
+		l2FullTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
+		l2CompWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
+		l2CompTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
+		l2NoWordsWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+		l2NoWordsTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+	}
 
 	var line2 string
 	if renderer.VisibleLen(l2FullWide) <= innerWidth {
@@ -708,12 +735,14 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 
 // ClosestUpgradeCandidate holds information about an upgrade for progress evaluation.
 type ClosestUpgradeCandidate struct {
-	Name     string
-	Level    int
-	MaxLevel int
-	Cost     player.UpgradeCost
-	Pct      float64
-	CanBuy   bool
+	Name         string
+	Level        int
+	MaxLevel     int
+	Cost         player.UpgradeCost
+	Pct          float64
+	CanBuy       bool
+	IsAbyssal    bool
+	CrystalsCost int64
 }
 
 // FindClosestUpgrade evaluates all permanent upgrades and returns the one closest to purchase.
@@ -814,6 +843,63 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 		}
 	}
 
+	// Rollover to Abyssal Masteries when all core upgrades are maxed
+	if !hasBest && pSnap.HasPrestigeUnlocked() {
+		abyssalDefs := []struct {
+			name  string
+			level int
+		}{
+			{"Max Health", pSnap.Prestige.MaxHP},
+			{"Hit Damage", pSnap.Prestige.Hit},
+			{"Crit Damage", pSnap.Prestige.CritDamage},
+			{"Auto-Healer", pSnap.Prestige.AutoHealer},
+			{"Lifesteal", pSnap.Prestige.Lifesteal},
+			{"Double Hit", pSnap.Prestige.DoubleHit},
+			{"Attack Speed", pSnap.Prestige.Speed},
+		}
+
+		for _, ug := range abyssalDefs {
+			cost := player.CalculatePrestigeUpgradeCost(ug.level)
+			canBuy := pSnap.NightCrystal >= cost
+			pct := 1.0
+			if !canBuy && cost > 0 {
+				pct = math.Max(0.0, math.Min(0.99, float64(pSnap.NightCrystal)/float64(cost)))
+			}
+
+			c := ClosestUpgradeCandidate{
+				Name:         ug.name,
+				Level:        ug.level,
+				MaxLevel:     999999,
+				Pct:          pct,
+				CanBuy:       canBuy,
+				IsAbyssal:    true,
+				CrystalsCost: cost,
+			}
+
+			if !hasBest {
+				best = c
+				hasBest = true
+				continue
+			}
+
+			better := false
+			if c.CanBuy && !best.CanBuy {
+				better = true
+			} else if c.CanBuy && best.CanBuy {
+				if c.CrystalsCost < best.CrystalsCost {
+					better = true
+				}
+			} else if !c.CanBuy && !best.CanBuy {
+				if c.Pct > best.Pct {
+					better = true
+				}
+			}
+			if better {
+				best = c
+			}
+		}
+	}
+
 	return best, hasBest
 }
 
@@ -826,6 +912,35 @@ func (t *Theme) RenderClosestUpgradeBlock(innerWidth int, pSnap player.Snapshot)
 			t.Hint.Sprint("Permanent power at 100% capacity."),
 			t.Hint.Sprint("Legendary strength achieved."),
 		}
+	}
+
+	if best.IsAbyssal {
+		var line1 string
+		if best.CanBuy {
+			if innerWidth < 36 {
+				line1 = fmt.Sprintf("Next: %s %s", t.PurpleBold.Sprintf("🔮 %s L%d", best.Name, best.Level+1), t.Success.Sprint("★READY"))
+			} else {
+				line1 = fmt.Sprintf("Next: %s  %s", t.PurpleBold.Sprintf("🔮 %s (Lvl %d)", best.Name, best.Level+1), t.Success.Sprint("★ READY TO BUY!"))
+			}
+		} else {
+			if innerWidth < 36 {
+				line1 = fmt.Sprintf("Next: %s", t.PurpleBold.Sprintf("🔮 %s L%d", best.Name, best.Level+1))
+			} else {
+				line1 = fmt.Sprintf("Next: %s", t.PurpleBold.Sprintf("🔮 %s (Lvl %d)", best.Name, best.Level+1))
+			}
+		}
+
+		barWidth := max(5, min(12, (innerWidth-22)/2))
+		gaugeColor := t.PurpleBold
+		if best.CanBuy {
+			gaugeColor = t.GreenBold
+		}
+		gauge := t.renderProgressBar(best.Pct, barWidth, gaugeColor, t.Grey)
+		line2 := fmt.Sprintf("Prog: [%s] %d%%", gauge, int(best.Pct*100))
+
+		costComp := renderer.FormatCompactNumber(best.CrystalsCost)
+		line3 := fmt.Sprintf("Cost: %s", t.PurpleBold.Sprintf("🔮 %s Night Crystals", costComp))
+		return []string{line1, line2, line3}
 	}
 
 	var line1 string
@@ -1196,7 +1311,9 @@ func isCompactBlock(id string) bool {
 		id == player.BlockAchievements ||
 		id == player.BlockSession ||
 		id == player.BlockResources ||
-		id == player.BlockUpgrades
+		id == player.BlockUpgrades ||
+		id == player.BlockPet ||
+		id == player.BlockAbyssal
 }
 
 // blockTitle returns the user-facing title for a block ID.
@@ -1209,7 +1326,7 @@ func blockTitle(id string) string {
 	case player.BlockCombatStats:
 		return "⚔️ Combat Stats"
 	case player.BlockSorcery:
-		return "🔮 Elemental Sorcery"
+		return "📖 Elemental Sorcery"
 	case player.BlockSand:
 		return "💥 Clash Visualizer"
 	case player.BlockAchievements:
@@ -1220,11 +1337,216 @@ func blockTitle(id string) string {
 		return "💰 Total Resources"
 	case player.BlockUpgrades:
 		return "⚡ Closest Upgrade"
+	case player.BlockPet:
+		return "🐾 Companion Pet Stats"
+	case player.BlockAbyssal:
+		return "🔮 Abyssal Realm"
 	case player.BlockLogs:
 		return "📜 Live Combat Logs"
 	default:
 		return id
 	}
+}
+
+// ClosestAbyssalCandidate holds information about an Abyssal Mastery upgrade candidate.
+type ClosestAbyssalCandidate struct {
+	Name  string
+	Level int
+	Cost  int64
+	Pct   float64
+}
+
+func findClosestAbyssalMastery(pSnap player.Snapshot) (ClosestAbyssalCandidate, bool) {
+	abyssalDefs := []struct {
+		name  string
+		level int
+	}{
+		{"Max Health", pSnap.Prestige.MaxHP},
+		{"Hit Damage", pSnap.Prestige.Hit},
+		{"Crit Damage", pSnap.Prestige.CritDamage},
+		{"Auto-Healer", pSnap.Prestige.AutoHealer},
+		{"Lifesteal", pSnap.Prestige.Lifesteal},
+		{"Double Hit", pSnap.Prestige.DoubleHit},
+		{"Attack Speed", pSnap.Prestige.Speed},
+	}
+
+	var best ClosestAbyssalCandidate
+	hasBest := false
+
+	for _, ug := range abyssalDefs {
+		cost := player.CalculatePrestigeUpgradeCost(ug.level)
+		pct := 1.0
+		if pSnap.NightCrystal < cost && cost > 0 {
+			pct = math.Max(0.0, math.Min(0.99, float64(pSnap.NightCrystal)/float64(cost)))
+		}
+
+		c := ClosestAbyssalCandidate{
+			Name:  ug.name,
+			Level: ug.level,
+			Cost:  cost,
+			Pct:   pct,
+		}
+
+		if !hasBest {
+			best = c
+			hasBest = true
+			continue
+		}
+
+		canBuyC := pSnap.NightCrystal >= c.Cost
+		canBuyB := pSnap.NightCrystal >= best.Cost
+		better := false
+		if canBuyC && !canBuyB {
+			better = true
+		} else if canBuyC && canBuyB {
+			if c.Cost < best.Cost {
+				better = true
+			}
+		} else if !canBuyC && !canBuyB {
+			if c.Pct > best.Pct {
+				better = true
+			}
+		}
+
+		if better {
+			best = c
+		}
+	}
+
+	return best, hasBest
+}
+
+// RenderPetBlock generates content lines for the Companion Pet Stats block.
+func (t *Theme) RenderPetBlock(innerWidth int, pSnap player.Snapshot, sess player.SessionStats) []string {
+	if pSnap.Pet == nil {
+		l1 := t.Hint.Sprint("🐾 Companion: None Equipped")
+		l2 := t.Hint.Sprint("Equip a pet in Bestiary ([B])")
+		l3 := t.Hint.Sprint("Gain passive buffs and companion attacks")
+		return []string{l1, l2, l3}
+	}
+
+	petSnap := pSnap.Pet
+	barWidth := max(5, min(12, (innerWidth-22)/2))
+
+	// Line 1: Pet Name, Level, XP Gauge
+	lvlBadge := t.TextBold.Sprintf("Lvl %d", petSnap.Level)
+	reqXP := max(1.0, petSnap.ReqXP)
+	xpPct := min(1.0, max(0.0, petSnap.XP/reqXP))
+	xpGauge := t.renderProgressBar(xpPct, barWidth, t.PetBold, t.Grey)
+
+	nameLen := 14
+	if innerWidth < 34 {
+		nameLen = 10
+	}
+	petNameTrunc := renderer.TruncateVisible(petSnap.Name, nameLen)
+
+	curXPComp := renderer.FormatCompactNumberFloat(petSnap.XP)
+	reqXPComp := renderer.FormatCompactNumberFloat(reqXP)
+	l1Full := fmt.Sprintf("🐾 %s %s [%s] %s/%s (%d%%)", t.PetBold.Sprint(petNameTrunc), lvlBadge, xpGauge, curXPComp, reqXPComp, int(xpPct*100))
+	l1Tight := fmt.Sprintf("🐾 %s %s [%s] %d%%", t.PetBold.Sprint(petNameTrunc), lvlBadge, xpGauge, int(xpPct*100))
+	var line1 string
+	if renderer.VisibleLen(l1Full) <= innerWidth {
+		line1 = l1Full
+	} else {
+		line1 = l1Tight
+	}
+
+	// Line 2: Session Performance (Hits, Dmg, Kills)
+	hitsComp := renderer.FormatCompactNumber(sess.PetHits)
+	dmgComp := renderer.FormatCompactNumber(sess.PetDamage)
+	killsComp := renderer.FormatCompactNumber(sess.PetDefeats)
+
+	l2Full := fmt.Sprintf("Session: %s %s • %s %s • %s %s",
+		t.GoldBold.Sprintf("%s hits", hitsComp),
+		t.Pipe,
+		t.RedBold.Sprintf("%s dmg", dmgComp),
+		t.Pipe,
+		t.MonsterBold.Sprintf("%s kills", killsComp),
+		t.Pipe,
+	)
+	l2Tight := fmt.Sprintf("Session: %s hits • %s dmg • %s kills",
+		t.GoldBold.Sprint(hitsComp),
+		t.RedBold.Sprint(dmgComp),
+		t.MonsterBold.Sprint(killsComp),
+	)
+	var line2 string
+	if renderer.VisibleLen(l2Full) <= innerWidth {
+		line2 = l2Full
+	} else {
+		line2 = l2Tight
+	}
+
+	// Line 3: Active Buffs
+	buffStr := petSnap.BuffDesc
+	if buffStr == "" {
+		buffStr = "Companion Attack Active"
+	}
+	maxBuffLen := max(10, innerWidth-9)
+	line3 := fmt.Sprintf("Buffs: %s", t.TextBold.Sprint(renderer.TruncateVisible(buffStr, maxBuffLen)))
+
+	return []string{line1, line2, line3}
+}
+
+// RenderAbyssalBlock generates content lines for the Abyssal Realm & Masteries block.
+func (t *Theme) RenderAbyssalBlock(innerWidth int, pSnap player.Snapshot) []string {
+	crystals := pSnap.NightCrystal
+	crystComp := renderer.FormatCompactNumber(crystals)
+
+	// Line 1: Night Crystals Treasury & Abysm Streak
+	streak := pSnap.Meta.AbysmStreak
+	l1Full := fmt.Sprintf("🔮 Night Crystals: %s   •   Streak: %s",
+		t.PurpleBold.Sprint(crystComp),
+		t.GoldBold.Sprintf("%d wins", streak),
+	)
+	l1Tight := fmt.Sprintf("🔮 Crystals: %s • Streak: %s",
+		t.PurpleBold.Sprint(crystComp),
+		t.GoldBold.Sprintf("%d", streak),
+	)
+	var line1 string
+	if renderer.VisibleLen(l1Full) <= innerWidth {
+		line1 = l1Full
+	} else {
+		line1 = l1Tight
+	}
+
+	// Line 2: Enigmatic Abysm Lifetime Progress
+	abysmDefeats := pSnap.Meta.AbysmTotalDefeats
+	defeatsComp := renderer.FormatCompactNumber(abysmDefeats)
+	l2Full := fmt.Sprintf("Enigmatic Abysm: %s foes vanquished", t.MonsterBold.Sprint(defeatsComp))
+	l2Tight := fmt.Sprintf("Abysm: %s defeats", t.MonsterBold.Sprint(defeatsComp))
+	var line2 string
+	if renderer.VisibleLen(l2Full) <= innerWidth {
+		line2 = l2Full
+	} else {
+		line2 = l2Tight
+	}
+
+	// Line 3: Closest Abyssal Mastery / Transcendence
+	cand, hasCand := findClosestAbyssalMastery(pSnap)
+	var line3 string
+	if hasCand {
+		costComp := renderer.FormatCompactNumber(cand.Cost)
+		l3Full := fmt.Sprintf("Mastery: %s (Lvl %d) • Cost: %s 🔮",
+			t.TextBold.Sprint(cand.Name),
+			cand.Level,
+			t.PurpleBold.Sprint(costComp),
+		)
+		l3Tight := fmt.Sprintf("%s: %s 🔮",
+			t.TextBold.Sprint(cand.Name),
+			t.PurpleBold.Sprint(costComp),
+		)
+		if renderer.VisibleLen(l3Full) <= innerWidth {
+			line3 = l3Full
+		} else {
+			line3 = l3Tight
+		}
+	} else if pSnap.HasPrestigeUnlocked() {
+		line3 = t.PurpleBold.Sprint("🔮 Abyssal Masteries Available in [4] Prestige")
+	} else {
+		line3 = t.Hint.Sprint("Abyssal Realm unlocks at Level 99 Upgrades")
+	}
+
+	return []string{line1, line2, line3}
 }
 
 var (
@@ -1368,6 +1690,10 @@ func (t *Theme) FormatModularLogViewer(
 			return blockTitle(id), t.RenderResourcesBlock(innerW, pSnap)
 		case player.BlockUpgrades:
 			return blockTitle(id), t.RenderClosestUpgradeBlock(innerW, pSnap)
+		case player.BlockPet:
+			return blockTitle(id), t.RenderPetBlock(innerW, pSnap, sess)
+		case player.BlockAbyssal:
+			return blockTitle(id), t.RenderAbyssalBlock(innerW, pSnap)
 		default:
 			return id, []string{"", "", ""}
 		}

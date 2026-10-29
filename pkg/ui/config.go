@@ -382,13 +382,15 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockBars:         {"Vitality & Combat Bars", "📊"},
 		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
 		player.BlockCombatStats:  {"Live Combat Stats", "⚔️"},
-		player.BlockSorcery:      {"Equipped Sorcery & Magic", "🔮"},
+		player.BlockSorcery:      {"Equipped Sorcery & Magic", "📖"},
 		player.BlockSand:         {"Clash Visualizer", "💥"},
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
 		player.BlockSession:      {"Current Session Overview", "🕒"},
 		player.BlockResources:    {"Total Resources", "💰"},
 		player.BlockUpgrades:     {"Closest Upgrade", "⚡"},
+		player.BlockPet:          {"Companion Pet Stats", "🐾"},
+		player.BlockAbyssal:      {"Abyssal Masteries", "🔮"},
 	}
 
 	leftPad := "  "
@@ -446,7 +448,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				keyStr = string(rune('a' + (i - 10)))
 			}
 			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
-			posBadge := t.Hint.Sprintf("#%d", i+1)
+			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
 			cursor := "  "
@@ -454,11 +456,12 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 24
+			nameLen := 25
 			if colWidth < 58 {
-				nameLen = 20
+				nameLen = 19
 			}
-			nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), nameLen)
+			iconBadge := padIcon(meta.icon)
+			nameStr := padRight(meta.name, nameLen)
 
 			upBtn := t.Hint.Sprint("[ ▲ Up ]")
 			downBtn := t.Hint.Sprint("[ ▼ Down ]")
@@ -475,16 +478,11 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				}
 			}
 
-			posPad := "  "
-			if i+1 >= 10 {
-				posPad = " "
-			}
-
-			return fmt.Sprintf(" %s%s %s%s%s %s %s %s",
+			return fmt.Sprintf(" %s%s %s %s%s %s %s %s",
 				cursor,
 				keyBadge,
 				posBadge,
-				posPad,
+				iconBadge,
 				t.TextBold.Sprint(nameStr),
 				statusBadge,
 				upBtn,
@@ -492,17 +490,18 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			)
 		}
 
+		half := (len(cfg.Order) + 1) / 2
 		var rowsA, rowsB []string
-		for i := 0; i < 5 && i < len(cfg.Order); i++ {
+		for i := 0; i < half && i < len(cfg.Order); i++ {
 			rowsA = append(rowsA, formatBlockRow(i, colWidthA))
 		}
-		for i := 5; i < len(cfg.Order); i++ {
+		for i := half; i < len(cfg.Order); i++ {
 			rowsB = append(rowsB, formatBlockRow(i, colWidthB))
 		}
 
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
-		cardA := t.FrameBlock("🧩 Modular Blocks [1-5]", rowsA, colWidthA, cardHeight, t.OrangeBold)
-		cardB := t.FrameBlock("🧩 Modular Blocks [6-10]", rowsB, colWidthB, cardHeight, t.OrangeBold)
+		cardA := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [1-%d]", half), rowsA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [%d-%d]", half+1, len(cfg.Order)), rowsB, colWidthB, cardHeight, t.OrangeBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
@@ -525,7 +524,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				keyStr = string(rune('a' + (i - 10)))
 			}
 			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
-			posBadge := t.Hint.Sprintf("#%d", i+1)
+			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
 			cursor := "  "
@@ -533,10 +532,12 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameStr := padRight(fmt.Sprintf("%s %s", meta.icon, meta.name), 28)
+			nameLen := 25
 			if boxWidth < 70 {
-				nameStr = fmt.Sprintf("%s %s", meta.icon, meta.name)
+				nameLen = 19
 			}
+			iconBadge := padIcon(meta.icon)
+			nameStr := padRight(meta.name, nameLen)
 
 			upBtn := t.Hint.Sprint("[ ▲ Up ]")
 			downBtn := t.Hint.Sprint("[ ▼ Down ]")
@@ -545,17 +546,12 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
 
-			posPad := "  "
-			if i+1 >= 10 {
-				posPad = " "
-			}
-
-			rowLine := fmt.Sprintf("%s%s%s %s%s%s  %s  %s %s",
+			rowLine := fmt.Sprintf("%s%s%s %s %s%s %s %s %s",
 				leftPad,
 				cursor,
 				keyBadge,
 				posBadge,
-				posPad,
+				iconBadge,
 				t.TextBold.Sprint(nameStr),
 				statusBadge,
 				upBtn,

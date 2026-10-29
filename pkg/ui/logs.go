@@ -153,6 +153,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			if ce.ResourceData.Ticket > 0 {
 				parts = append(parts, t.TicketBold.Sprintf("%s%d Ticket", padIcon("🎟️"), ce.ResourceData.Ticket))
 			}
+			if ce.ResourceData.NightCrystal > 0 {
+				parts = append(parts, t.PurpleBold.Sprintf("%s%d Night Crystal", padIcon("🔮"), ce.ResourceData.NightCrystal))
+			}
 			if ce.ResourceData.Gems.Earth > 0 {
 				parts = append(parts, t.GreenBold.Sprintf("%s%d Earth Gem", padIcon("🪨"), ce.ResourceData.Gems.Earth))
 			}
@@ -201,9 +204,22 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 					targetStr = t.SneedBold.Sprint(sd.TargetName)
 				}
 				hpLeft := max(0, sd.TargetHP)
+				var strikeType string
+				switch sd.School {
+				case sorcery.Earth:
+					strikeType = "earth strike"
+				case sorcery.Fire:
+					strikeType = "fire strike"
+				case sorcery.Water:
+					strikeType = "water strike"
+				case sorcery.Wind:
+					strikeType = "wind strike"
+				default:
+					strikeType = "arcane strike"
+				}
 				return fmt.Sprintf("%s%s%s %s %s%s %s %s %s",
 					iconStr, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
-					spellStr, t.MinHitBold.Sprintf("%d magic dmg", sd.Damage),
+					spellStr, spellColor.Sprintf("%d %s", sd.Damage, strikeType),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
 			} else if sd.Heal > 0 {
 				return fmt.Sprintf("%s%s%s%s cast %s! Restored %s %s",
@@ -258,9 +274,18 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 					targetStr = t.SneedBold.Sprint(sd.TargetName)
 				}
 				hpLeft := max(0, sd.TargetHP)
+				var dotType string
+				switch sd.School {
+				case sorcery.Earth:
+					dotType = "poison dmg"
+				case sorcery.Fire:
+					dotType = "burn dmg"
+				default:
+					dotType = fmt.Sprintf("%s dmg", strings.ToLower(sd.School.String()))
+				}
 				return fmt.Sprintf("%s%s%s%s %s %s %s",
 					iconStr, t.OpenBracket, targetStr, t.CloseBracket,
-					spellColor.Sprintf("%d %s dmg", sd.Damage, sd.School),
+					spellColor.Sprintf("%d %s", sd.Damage, dotType),
 					t.Hint.Sprintf("(%s)", sd.SpellName),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
 			}

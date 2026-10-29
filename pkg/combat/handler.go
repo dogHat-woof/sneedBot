@@ -68,6 +68,9 @@ func BasicAttackHandler(floorPct float64) ActionHandler {
 		} else {
 			ctx.DamageDealt = baseDmg
 		}
+		if ctx.DamageDealt < 1 && ctx.BaseHit > 0 {
+			ctx.DamageDealt = 1
+		}
 	}
 }
 

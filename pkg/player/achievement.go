@@ -242,28 +242,24 @@ var AllAchievements = []Achievement{
 	},
 	{
 		ID:          AchievementScholar,
-		Name:        "Bestiary Scholar",
-		Icon:        "📖",
-		Category:    "Discovery",
-		Description: "Discover and defeat unique monster species across the world.",
-		BuffDesc:    "+0.5% XP Gain per unique species discovered",
-		MetricName:  "Species Discovered",
-		Unit:        "species",
+		Name:        "Arcane Spellweaver",
+		Icon:        "✨",
+		Category:    "Sorcery",
+		Description: "Channel the arcane forces of elemental magic in combat to expand your spell mastery.",
+		BuffDesc:    "+0.5% XP Gain per level",
+		MetricName:  "Spells Cast",
+		Unit:        "spells",
 		MaxLevel:    MaxAchievementLevel,
 		ReqFunc: func(l int) float64 {
-			return float64(l)
+			return intSum(l, func(i int) int {
+				return 3 + 2*i + (i*i)/4
+			})
 		},
 		BonusFunc: func(l int) float64 {
 			return float64(l) * 0.005
 		},
 		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
-			count := 0
-			for _, defeats := range meta.EnemyDefeats {
-				if defeats > 0 {
-					count++
-				}
-			}
-			return float64(count)
+			return float64(meta.TotalSpellsCast)
 		},
 	},
 }

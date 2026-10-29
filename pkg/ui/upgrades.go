@@ -1081,7 +1081,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		}
 	}
 
-	spellCard := t.FrameBlock("📜 Elemental Spellbook", spellRows, boxWidth, len(spellRows)+2, t.LavenderBold)
+	spellCard := t.FrameBlock("📖 Elemental Spellbook", spellRows, boxWidth, len(spellRows)+2, t.LavenderBold)
 	for _, l := range spellCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}

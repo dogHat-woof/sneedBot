@@ -54,6 +54,8 @@ const (
 	BlockSession      LogViewerBlock = "session"
 	BlockResources    LogViewerBlock = "resources"
 	BlockUpgrades     LogViewerBlock = "upgrades"
+	BlockPet          LogViewerBlock = "pet"
+	BlockAbyssal      LogViewerBlock = "abyssal"
 )
 
 // AllLogViewerBlocks contains all valid block identifiers in canonical default order.
@@ -67,6 +69,8 @@ var AllLogViewerBlocks = []string{
 	BlockResources,
 	BlockAchievements,
 	BlockUpgrades,
+	BlockPet,
+	BlockAbyssal,
 	BlockSand,
 }
 
@@ -90,6 +94,8 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockResources,
 			BlockAchievements,
 			BlockUpgrades,
+			BlockPet,
+			BlockAbyssal,
 			BlockSand,
 		},
 		Enabled: map[string]bool{
@@ -102,6 +108,8 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockResources:    true,
 			BlockAchievements: true,
 			BlockUpgrades:     true,
+			BlockPet:          true,
+			BlockAbyssal:      true,
 			BlockSand:         true,
 		},
 		LayoutMode: "auto",
@@ -593,6 +601,9 @@ type SessionStats struct {
 	NightCrystalsGained int64     `json:"night_crystals_gained,omitempty"`
 	GemsGained          Gems      `json:"gems_gained"`
 	UpgradesPurchased   int64     `json:"upgrades_purchased"`
+	PetHits             int64     `json:"pet_hits,omitempty"`
+	PetDamage           int64     `json:"pet_damage,omitempty"`
+	PetDefeats          int64     `json:"pet_defeats,omitempty"`
 }
 
 // ZoneProgress tracks player mastery level and accumulated XP within a specific zone.
@@ -1725,14 +1736,20 @@ func (p *Player) AddGemsByElement(el sorcery.Element, count int64) {
 }
 
 // RequiredXP calculates the XP needed to advance to the next level.
-// Level 1 -> 2 is quick (100 XP), then scales exponentially with an aggressive curve
+// Levels 1-10 are gentle and linear to let early progression flow smoothly,
+// while levels 11+ transition smoothly into a steep exponential polynomial curve
 // so reaching and exceeding Level 99 takes sustained dedication.
 func RequiredXP(level int64) float64 {
 	if level <= 1 {
 		return 100.0
 	}
-	// 100 * (level)^2.5, rounded to nearest whole XP
-	return math.Round(100.0 * math.Pow(float64(level), 2.5))
+	if level <= 10 {
+		return math.Round(100.0 + 80.0*float64(level-1) + 15.0*float64((level-1)*(level-1)))
+	}
+	// Level 11+: scales steeply from level 10 anchor (~2035) with (level/10)^2.5
+	baseLvl10 := 2035.0
+	factor := math.Pow(float64(level)/10.0, 2.5)
+	return math.Round(baseLvl10 * factor)
 }
 
 // AddXP safely applies gains and handles automatic level progression
@@ -1888,10 +1905,18 @@ func (p *Player) EquipPet(petID string, bestiaryPct float64) (bool, string) {
 
 	if petID == "" || petID == "none" {
 		p.equippedPet = ""
+		p.session.PetHits = 0
+		p.session.PetDamage = 0
+		p.session.PetDefeats = 0
 		return true, "Unequipped companion."
 	}
 
 	if p.petCache == nil {
+		if p.equippedPet != petID {
+			p.session.PetHits = 0
+			p.session.PetDamage = 0
+			p.session.PetDefeats = 0
+		}
 		p.equippedPet = petID
 		return true, "Companion equipped."
 	}
@@ -1917,6 +1942,11 @@ func (p *Player) EquipPet(petID string, bestiaryPct float64) (bool, string) {
 		p.pets[petID] = pet.Progress{Level: 1, XP: 0}
 	}
 
+	if p.equippedPet != petID {
+		p.session.PetHits = 0
+		p.session.PetDamage = 0
+		p.session.PetDefeats = 0
+	}
 	p.equippedPet = petID
 	return true, fmt.Sprintf("Equipped %s! (%s)", tmpl.Name, tmpl.BuffSummary())
 }
@@ -1929,7 +1959,25 @@ func (p *Player) UnequipPet() (bool, string) {
 		return false, "No pet companion is currently equipped."
 	}
 	p.equippedPet = ""
+	p.session.PetHits = 0
+	p.session.PetDamage = 0
+	p.session.PetDefeats = 0
 	return true, "Unequipped companion."
+}
+
+// RecordPetHit records an attack hit and damage dealt by the equipped pet companion in the current session.
+func (p *Player) RecordPetHit(damage int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.session.PetHits++
+	p.session.PetDamage += damage
+}
+
+// RecordPetDefeat records an enemy defeat landed or assisted by the pet companion in the current session.
+func (p *Player) RecordPetDefeat() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.session.PetDefeats++
 }
 
 // GetPetProgress safely returns progress for a specific pet companion.
@@ -3353,6 +3401,7 @@ func CreateMaxedTestHero(name string) *Player {
 		SilverGained:           2000000,
 		GoldGained:             50000,
 		TicketsRedeemed:        1000,
+		TotalSpellsCast:        50000,
 		EnemyDefeats:           defeatsMap,
 	}
 

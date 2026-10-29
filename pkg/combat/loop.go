@@ -341,22 +341,25 @@ func (s *Session) RunBackground(ctx context.Context) {
 						dmg:       sorc.DoT,
 						ticksLeft: sorc.DoTTicks,
 					}
-					select {
-					case <-ctx.Done():
-						return
-					case s.Events <- CombatEvent{
-						Type: EventSorcery,
-						Message: fmt.Sprintf("%s [%s] cast %s! %s is afflicted (%d dmg/s for %ds)!",
-							sorc.Icon, pSnap.Name, sorc.Name, eSnap.Name, sorc.DoT, sorc.DoTTicks),
-						SorceryData: &SorceryContext{
-							CasterName: pSnap.Name,
-							TargetName: eSnap.Name,
-							SpellName:  sorc.Name,
-							School:     sorc.School,
-							Icon:       sorc.Icon,
-							IsDoT:      true,
-						},
-					}:
+					// If the spell didn't already deal direct strike damage, notify the spell cast
+					if sorc.Damage == 0 {
+						select {
+						case <-ctx.Done():
+							return
+						case s.Events <- CombatEvent{
+							Type: EventSorcery,
+							Message: fmt.Sprintf("%s [%s] cast %s!",
+								sorc.Icon, pSnap.Name, sorc.Name),
+							SorceryData: &SorceryContext{
+								CasterName: pSnap.Name,
+								TargetName: eSnap.Name,
+								SpellName:  sorc.Name,
+								School:     sorc.School,
+								Icon:       sorc.Icon,
+								IsDoT:      true,
+							},
+						}:
+						}
 					}
 				}
 
@@ -852,9 +855,13 @@ func (s *Session) executePetAttack(ctx context.Context, pSnap player.Snapshot, e
 	}
 
 	if !hitCtx.IsMiss {
+		if hitCtx.DamageDealt < 1 {
+			hitCtx.DamageDealt = 1
+		}
 		hitCtx.TargetHP = s.Enemy.ModifyHP(-hitCtx.DamageDealt)
 		if s.Player != nil {
 			s.Player.RecordDamageDealt(hitCtx.DamageDealt)
+			s.Player.RecordPetHit(hitCtx.DamageDealt)
 		}
 	}
 
@@ -863,6 +870,9 @@ func (s *Session) executePetAttack(ctx context.Context, pSnap player.Snapshot, e
 	}
 
 	if s.Enemy.HP() <= 0 {
+		if s.Player != nil {
+			s.Player.RecordPetDefeat()
+		}
 		return s.handleEnemyDefeat(ctx, pSnap, eSnap)
 	}
 

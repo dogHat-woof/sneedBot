@@ -26,8 +26,8 @@ func TestLoadFromFS(t *testing.T) {
 	if goblin.Name != "Goblin Scout" {
 		t.Errorf("Expected Goblin Scout, got %s", goblin.Name)
 	}
-	if goblin.Silver != 0 {
-		t.Errorf("Expected early zone goblin scout to have 0 silver, got %d", goblin.Silver)
+	if goblin.Silver != 2 {
+		t.Errorf("Expected early zone goblin scout to have 2 silver, got %d", goblin.Silver)
 	}
 	if goblin.Iron != 16 {
 		t.Errorf("Expected goblin to have 16 iron, got %d", goblin.Iron)
@@ -306,7 +306,7 @@ func TestZoneResourceDropTiers(t *testing.T) {
 		t.Fatalf("LoadFromFS failed: %v", err)
 	}
 
-	// 1. Early zones (Prospering Grounds & Whispering Grasslands) must NOT drop silver or gold
+	// 1. Early zones must NOT drop premature gold
 	earlyZones := []zone.ID{zone.ProsperingGrounds, zone.Grasslands}
 	for _, z := range earlyZones {
 		enemies := cache.GetByZone(z)
@@ -314,25 +314,22 @@ func TestZoneResourceDropTiers(t *testing.T) {
 			if e.Iron <= 0 {
 				t.Errorf("Enemy %s in early zone %s must drop positive iron, got %d", e.ID, z, e.Iron)
 			}
-			if e.Silver != 0 {
-				t.Errorf("Enemy %s in early zone %s must not drop silver (got %d)", e.ID, z, e.Silver)
-			}
 			if e.Gold != 0 {
 				t.Errorf("Enemy %s in early zone %s must not drop gold (got %d)", e.ID, z, e.Gold)
 			}
 		}
 	}
 
-	// 2. Forest must introduce silver
-	forestEnemies := cache.GetByZone(zone.Forest)
+	// 2. Grasslands introduces silver drops
+	grasslandsEnemies := cache.GetByZone(zone.Grasslands)
 	var hasSilver bool
-	for _, e := range forestEnemies {
+	for _, e := range grasslandsEnemies {
 		if e.Silver > 0 {
 			hasSilver = true
 		}
 	}
 	if !hasSilver {
-		t.Errorf("Forest zone should introduce first silver drops")
+		t.Errorf("Grasslands zone should introduce early silver drops")
 	}
 
 	// 3. Dungeon must drop silver, but no premature gold

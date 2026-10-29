@@ -1708,8 +1708,8 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(cleanTab3, "Modular Blocks [1-5]") || !strings.Contains(cleanTab3, "Modular Blocks [6-10]") {
-		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-5] and [6-10], got:\n%s", cleanTab3)
+	if !strings.Contains(cleanTab3, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3, "Modular Blocks [7-12]") {
+		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-12], got:\n%s", cleanTab3)
 	}
 	for lineIdx, line := range strings.Split(tab3, "\n") {
 		if visLen := renderer.VisibleLen(line); visLen > 120 {
@@ -2447,7 +2447,7 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
-	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Bestiary Scholar"} {
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Arcane Spellweaver"} {
 		if !strings.Contains(frame60, expected) {
 			t.Errorf("Tall achievements frame missing %q", expected)
 		}
@@ -2473,37 +2473,36 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	}
 }
 
-func TestBestiaryScholarProgressBarNonEmpty(t *testing.T) {
+func TestArcaneSpellweaverProgressBarNonEmpty(t *testing.T) {
 	thm := NewTheme("pastel")
-	p := player.NewPlayer("ScholarVisualTester")
-	// Discover 5 unique species
-	p.RecordEnemyDefeat("piglet")
-	p.RecordEnemyDefeat("bird")
-	p.RecordEnemyDefeat("snake")
-	p.RecordEnemyDefeat("hedgehog")
-	p.RecordEnemyDefeat("fox")
+	p := player.NewPlayer("SpellweaverVisualTester")
+	// Cast 4 spells (req for lvl 1 is 5)
+	p.RecordSpellCast("fireball")
+	p.RecordSpellCast("toxic_spores")
+	p.RecordSpellCast("water_surge")
+	p.RecordSpellCast("fireball")
 	snap := p.Snapshot()
 
 	frame, _ := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
 	lines := strings.Split(frame, "\n")
 
-	foundScholarProgress := false
+	foundSpellweaverProgress := false
 	for _, l := range lines {
 		clean := ansiPattern.ReplaceAllString(l, "")
-		if strings.Contains(clean, "5/6 species") || strings.Contains(clean, "5 / 6 species") {
-			foundScholarProgress = true
+		if strings.Contains(clean, "4/5 spells") || strings.Contains(clean, "4 / 5 spells") {
+			foundSpellweaverProgress = true
 			if !strings.Contains(clean, "█") {
-				t.Errorf("Expected filled progress blocks (█) for 5/6 species, got empty bar: %s", clean)
+				t.Errorf("Expected filled progress blocks (█) for 4/5 spells, got empty bar: %s", clean)
 			}
-			// With 20 bar width, 5/6 (83.3%) should have ~17 filled blocks
+			// With 20 bar width, 4/5 (80.0%) should have ~16 filled blocks
 			filledCount := strings.Count(clean, "█")
 			if filledCount < 10 {
-				t.Errorf("Expected at least 10 filled blocks for 5/6 species, got %d in: %s", filledCount, clean)
+				t.Errorf("Expected at least 10 filled blocks for 4/5 spells, got %d in: %s", filledCount, clean)
 			}
 		}
 	}
-	if !foundScholarProgress {
-		t.Fatalf("Did not find Bestiary Scholar 5/6 progress line in achievements menu:\n%s", frame)
+	if !foundSpellweaverProgress {
+		t.Fatalf("Did not find Arcane Spellweaver 4/5 progress line in achievements menu:\n%s", frame)
 	}
 }
 

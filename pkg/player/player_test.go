@@ -97,15 +97,15 @@ func TestAddXPAndLevelUp(t *testing.T) {
 		t.Errorf("Expected 1 ticket awarded on level up, got %d", snap2.Ticket)
 	}
 
-	// Multi-level jump: Level 2 needs 566 XP, Level 3 needs 1559 XP (Total ~2115 needed from 10 XP)
-	// Add 2500 XP -> Reaches Level 4
+	// Multi-level jump: with gentle early curve (L1: 100, L2: 195, L3: 320, L4: 475, L5: 660, L6: 875)
+	// Add 2500 XP -> Reaches Level 6 (5 tickets awarded)
 	p.AddXP(2500.0)
 	snap4 := p.Snapshot()
-	if snap4.Level != 4 {
-		t.Errorf("Expected Level 4 after 2500 XP jump, got Level %d", snap4.Level)
+	if snap4.Level != 6 {
+		t.Errorf("Expected Level 6 after 2500 XP jump, got Level %d", snap4.Level)
 	}
-	if snap4.Ticket != 3 { // Level 2, 3, 4 = 3 tickets total
-		t.Errorf("Expected 3 tickets total, got %d", snap4.Ticket)
+	if snap4.Ticket != 5 { // Level 2, 3, 4, 5, 6 = 5 tickets total
+		t.Errorf("Expected 5 tickets total, got %d", snap4.Ticket)
 	}
 }
 
@@ -1030,6 +1030,8 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 		BlockResources,
 		BlockAchievements,
 		BlockUpgrades,
+		BlockPet,
+		BlockAbyssal,
 		BlockSand,
 	}
 	for i, b := range expectedOrder {
