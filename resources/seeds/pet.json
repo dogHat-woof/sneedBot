@@ -106,5 +106,23 @@
     "buff_crit_chance": 0.05,
     "buff_crit_damage": 0.15,
     "buff_double_hit": 0.05
+  },
+  {
+    "id": "chuck",
+    "name": "Chuck",
+    "description": "Formerly Sneed",
+    "unlock_percent": 999.0,
+    "base_hit": 100,
+    "hit_per_level": 10,
+    "chance": 0.95,
+    "crit_chance": 0.25,
+    "crit_damage": 0.80,
+    "double_hit": 0.20,
+    "interval": 4000000000,
+    "buff_hit": 30,
+    "buff_chance": 0.10,
+    "buff_crit_chance": 0.10,
+    "buff_crit_damage": 0.30,
+    "buff_double_hit": 0.10
   }
 ]

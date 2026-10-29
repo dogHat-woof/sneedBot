@@ -330,6 +330,9 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 			ratMult := m.Player.ZoneRatMultiplier(currentZone)
 			template := SelectWeightedEnemyWithMultiplier(pool, ratMult)
 			enemyInst := template.NewInstance()
+			if currentZone == zone.EnigmaticAbysm {
+				enemyInst.ApplyAbysmScaling(m.Player.AbysmStreak())
+			}
 			m.SetActiveEnemy(enemyInst)
 
 			events := make(chan combat.CombatEvent, 100)

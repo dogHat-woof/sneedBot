@@ -231,11 +231,12 @@ func (g Gems) Get(el sorcery.Element) int64 {
 
 // Resources holds dynamic currencies owned by the player
 type Resources struct {
-	Iron   int64 `json:"iron"`
-	Silver int64 `json:"silver"`
-	Gold   int64 `json:"gold"`
-	Ticket int64 `json:"ticket"`
-	Gems   Gems  `json:"gems"`
+	Iron         int64 `json:"iron"`
+	Silver       int64 `json:"silver"`
+	Gold         int64 `json:"gold"`
+	Ticket       int64 `json:"ticket"`
+	NightCrystal int64 `json:"night_crystal,omitempty"`
+	Gems         Gems  `json:"gems"`
 }
 
 // Metadata holds character creation timestamps and cumulative playtime tracking.
@@ -443,6 +444,96 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 	}
 }
 
+// PrestigeUpgradeType identifies a specific stat that can be endlessly improved in the Prestige system past level 99.
+type PrestigeUpgradeType int
+
+const (
+	PrestigeMaxHP PrestigeUpgradeType = iota + 1
+	PrestigeHit
+	PrestigeCritDamage
+	PrestigeAutoHealer
+	PrestigeLifesteal
+	PrestigeDoubleHit
+)
+
+// AllPrestigeUpgradeTypes contains all 6 allowed prestige stat upgrade types.
+var AllPrestigeUpgradeTypes = []PrestigeUpgradeType{
+	PrestigeMaxHP,
+	PrestigeHit,
+	PrestigeCritDamage,
+	PrestigeAutoHealer,
+	PrestigeLifesteal,
+	PrestigeDoubleHit,
+}
+
+// Name returns the human-readable display name for the prestige upgrade.
+func (u PrestigeUpgradeType) Name() string {
+	switch u {
+	case PrestigeMaxHP:
+		return "Max Health"
+	case PrestigeHit:
+		return "Hit Damage"
+	case PrestigeCritDamage:
+		return "Crit Damage"
+	case PrestigeAutoHealer:
+		return "Auto-Healer"
+	case PrestigeLifesteal:
+		return "Lifesteal"
+	case PrestigeDoubleHit:
+		return "Double Hit"
+	default:
+		return "Unknown"
+	}
+}
+
+// PrestigeUpgrades tracks purchased levels in the endless prestige stat system.
+type PrestigeUpgrades struct {
+	MaxHP      int `json:"max_hp"`
+	Hit        int `json:"hit"`
+	CritDamage int `json:"crit_damage"`
+	AutoHealer int `json:"auto_healer"`
+	Lifesteal  int `json:"lifesteal"`
+	DoubleHit  int `json:"double_hit"`
+}
+
+// Get returns the current prestige level for the specified stat.
+func (p PrestigeUpgrades) Get(t PrestigeUpgradeType) int {
+	switch t {
+	case PrestigeMaxHP:
+		return p.MaxHP
+	case PrestigeHit:
+		return p.Hit
+	case PrestigeCritDamage:
+		return p.CritDamage
+	case PrestigeAutoHealer:
+		return p.AutoHealer
+	case PrestigeLifesteal:
+		return p.Lifesteal
+	case PrestigeDoubleHit:
+		return p.DoubleHit
+	default:
+		return 0
+	}
+}
+
+// TotalPurchased returns the cumulative total of all prestige upgrades bought.
+func (p PrestigeUpgrades) TotalPurchased() int {
+	return p.MaxHP + p.Hit + p.CritDamage + p.AutoHealer + p.Lifesteal + p.DoubleHit
+}
+
+// CalculatePrestigeUpgradeCost returns the Night Crystal (🔮) cost for advancing a prestige stat from level to level+1.
+func CalculatePrestigeUpgradeCost(level int) int64 {
+	level = max(0, level)
+	return int64(5 + level*5 + level*level)
+}
+
+// CalculatePrestigeSpellCost returns the elemental gem cost for transcending a spell past Level 99.
+func CalculatePrestigeSpellCost(level int64) int64 {
+	level = max(int64(sorcery.MaxSpellLevel), level)
+	offset := level - int64(sorcery.MaxSpellLevel)
+	return 500 + offset*150
+}
+
 // SpellMetaStats tracks lifetime usage, damage dealt, and healing done for an individual spell.
 type SpellMetaStats struct {
 	Casts       int64 `json:"casts"`
@@ -468,25 +559,33 @@ type MetaStats struct {
 	GoldSpent              int64                     `json:"gold_spent"`
 	TicketGained           int64                     `json:"ticket_gained"`
 	TicketSpent            int64                     `json:"ticket_spent"`
-	TicketsRedeemed        int64                     `json:"tickets_redeemed"`
-	GemsGained             Gems                      `json:"gems_gained"`
-	GemsSpent              Gems                      `json:"gems_spent"`
-	EnemyDefeats           map[string]int64          `json:"enemy_defeats"`
-	SpellStats             map[string]SpellMetaStats `json:"spell_stats,omitempty"`
+	TicketsRedeemed           int64                     `json:"tickets_redeemed"`
+	GemsGained                Gems                      `json:"gems_gained"`
+	GemsSpent                 Gems                      `json:"gems_spent"`
+	EnemyDefeats              map[string]int64          `json:"enemy_defeats"`
+	SpellStats                map[string]SpellMetaStats `json:"spell_stats,omitempty"`
+	AbysmStreak               int64                     `json:"abysm_streak,omitempty"`
+	AbysmBestStreak           int64                     `json:"abysm_best_streak,omitempty"`
+	AbysmTotalDefeats         int64                     `json:"abysm_total_defeats,omitempty"`
+	NightCrystalsGained       int64                     `json:"night_crystals_gained,omitempty"`
+	NightCrystalsSpent        int64                     `json:"night_crystals_spent,omitempty"`
+	PrestigeTicketsRolled     int64                     `json:"prestige_tickets_rolled,omitempty"`
+	PrestigeUpgradesPurchased int64                     `json:"prestige_upgrades_purchased,omitempty"`
 }
 
 // SessionStats tracks statistics accumulated during the current play session.
 type SessionStats struct {
-	StartTime         time.Time `json:"start_time"`
-	EnemyDefeats      int64     `json:"enemy_defeats"`
-	PlayerDefeats     int64     `json:"player_defeats"`
-	XPGained          float64   `json:"xp_gained"`
-	IronGained        int64     `json:"iron_gained"`
-	SilverGained      int64     `json:"silver_gained"`
-	GoldGained        int64     `json:"gold_gained"`
-	TicketsGained     int64     `json:"tickets_gained"`
-	GemsGained        Gems      `json:"gems_gained"`
-	UpgradesPurchased int64     `json:"upgrades_purchased"`
+	StartTime           time.Time `json:"start_time"`
+	EnemyDefeats        int64     `json:"enemy_defeats"`
+	PlayerDefeats       int64     `json:"player_defeats"`
+	XPGained            float64   `json:"xp_gained"`
+	IronGained          int64     `json:"iron_gained"`
+	SilverGained        int64     `json:"silver_gained"`
+	GoldGained          int64     `json:"gold_gained"`
+	TicketsGained       int64     `json:"tickets_gained"`
+	NightCrystalsGained int64     `json:"night_crystals_gained,omitempty"`
+	GemsGained          Gems      `json:"gems_gained"`
+	UpgradesPurchased   int64     `json:"upgrades_purchased"`
 }
 
 // ZoneProgress tracks player mastery level and accumulated XP within a specific zone.
@@ -544,6 +643,7 @@ type SaveData struct {
 	Stats           CombatStats                 `json:"stats"`
 	Resources       Resources                   `json:"resources"`
 	Upgrades        UpgradeLevels               `json:"upgrades"`
+	Prestige        PrestigeUpgrades            `json:"prestige,omitempty"`
 	Metadata        Metadata                    `json:"metadata"`
 	Meta            MetaStats                   `json:"meta"`
 	ZoneProgress    map[string]ZoneProgress     `json:"zone_progress,omitempty"`
@@ -559,6 +659,7 @@ type Snapshot struct {
 	CombatStats
 	Resources
 	Upgrades           UpgradeLevels
+	Prestige           PrestigeUpgrades
 	Metadata           Metadata
 	Meta               MetaStats
 	Session            SessionStats
@@ -607,6 +708,7 @@ type Player struct {
 	stats           CombatStats
 	resources       Resources
 	upgrades        UpgradeLevels
+	prestige        PrestigeUpgrades
 	metadata        Metadata
 	meta            MetaStats
 	session         SessionStats
@@ -782,7 +884,7 @@ func NewPlayerFromSave(data SaveData) *Player {
 			if v.Level <= 0 {
 				v.Level = 1
 			}
-			if v.Level > pet.MaxPetLevel {
+			if v.Level > pet.MaxPetLevel && k != "chuck" {
 				v.Level = pet.MaxPetLevel
 			}
 			pets[k] = v
@@ -803,9 +905,6 @@ func NewPlayerFromSave(data SaveData) *Player {
 			if v.Level <= 0 && v.Unlocked {
 				v.Level = 1
 			}
-			if v.Level > sorcery.MaxSpellLevel {
-				v.Level = sorcery.MaxSpellLevel
-			}
 			spells[k] = v
 		}
 	}
@@ -815,6 +914,7 @@ func NewPlayerFromSave(data SaveData) *Player {
 		stats:           stats,
 		resources:       data.Resources,
 		upgrades:        data.Upgrades,
+		prestige:        data.Prestige,
 		metadata:        data.Metadata,
 		meta:            meta,
 		session: SessionStats{
@@ -1029,6 +1129,7 @@ func (p *Player) Snapshot() Snapshot {
 		CombatStats:            stats,
 		Resources:              p.resources,
 		Upgrades:               p.upgrades,
+		Prestige:               p.prestige,
 		Metadata:               p.metadata,
 		Meta:                   metaCopy,
 		Session:                p.session,
@@ -1100,6 +1201,7 @@ func (p *Player) SaveData() SaveData {
 		Stats:           stats,
 		Resources:       p.resources,
 		Upgrades:        p.upgrades,
+		Prestige:        p.prestige,
 		Metadata:        p.metadata,
 		Meta:            metaCopy,
 		ZoneProgress:    zp,
@@ -1128,6 +1230,10 @@ func (p *Player) SetZone(zID zone.ID) (bool, string) {
 	info, ok := zone.GetZoneInfo(zID)
 	if !ok {
 		return false, "Unknown zone"
+	}
+
+	if zID == zone.EnigmaticAbysm && p.upgrades.TotalPurchased() < p.upgrades.MaxPurchasable() {
+		return false, "Enigmatic Abysm requires all core upgrades at Level 99!"
 	}
 
 	if p.stats.Level < info.MinLevel {
@@ -1452,6 +1558,7 @@ func (p *Player) RecordPlayerDefeat() {
 
 	p.meta.TotalTimesFallen++
 	p.session.PlayerDefeats++
+	p.meta.AbysmStreak = 0
 	p.stats.HP = 0
 	p.stats.IsReviving = true
 	delay := p.stats.ReviveDelay
@@ -1854,7 +1961,8 @@ func (p *Player) AddEquippedPetXP(xp float64) (leveledUp bool, petName string, n
 		}
 	}
 
-	if prog.Level >= pet.MaxPetLevel {
+	isChuck := p.equippedPet == "chuck"
+	if !isChuck && prog.Level >= pet.MaxPetLevel {
 		prog.Level = pet.MaxPetLevel
 		prog.XP = 0
 		p.pets[p.equippedPet] = prog
@@ -1862,7 +1970,7 @@ func (p *Player) AddEquippedPetXP(xp float64) (leveledUp bool, petName string, n
 	}
 
 	prog.XP += xp
-	for prog.Level < pet.MaxPetLevel {
+	for isChuck || prog.Level < pet.MaxPetLevel {
 		req := pet.RequiredPetXP(prog.Level)
 		if prog.XP < req {
 			break
@@ -1872,7 +1980,7 @@ func (p *Player) AddEquippedPetXP(xp float64) (leveledUp bool, petName string, n
 		leveledUp = true
 	}
 
-	if prog.Level >= pet.MaxPetLevel {
+	if !isChuck && prog.Level >= pet.MaxPetLevel {
 		prog.Level = pet.MaxPetLevel
 		prog.XP = 0
 	}
@@ -2362,15 +2470,19 @@ func (s Snapshot) BestiaryCompletionPct(totalEnemies int) float64 {
 }
 
 // PetCompletionCount calculates how many companions are unlocked given all pet templates and bestiary percent.
+// Chuck is explicitly excluded so endgame prestige content does not alter base 100% completion.
 func (s Snapshot) PetCompletionCount(allPets []*pet.Pet, bestiaryPct float64) (unlocked int, total int, pct float64) {
-	total = len(allPets)
-	if total == 0 {
-		return 0, 0, 0.0
-	}
 	for _, p := range allPets {
+		if p.ID == "chuck" {
+			continue
+		}
+		total++
 		if s.HasUnlockedPet(p.ID, bestiaryPct, p) {
 			unlocked++
 		}
+	}
+	if total == 0 {
+		return 0, 0, 0.0
 	}
 	pct = float64(unlocked) / float64(total) * 100.0
 	return unlocked, total, pct
@@ -2456,6 +2568,9 @@ func (s Snapshot) GetPetProgress(petID string) pet.Progress {
 func (s Snapshot) HasUnlockedPet(petID string, bestiaryPct float64, tmpl *pet.Pet) bool {
 	if petID == "trusty_mouse" {
 		return true
+	}
+	if petID == "chuck" {
+		return s.HasPrestigeUnlocked()
 	}
 	if tmpl != nil && tmpl.IsUnlocked(bestiaryPct, false) {
 		return true
@@ -2799,5 +2914,400 @@ func (p *Player) SmeltMaxSilverToGold() (bool, string) {
 	p.session.GoldGained += maxGold
 
 	return true, fmt.Sprintf("Smelted %d Silver into %d Gold! (100:1)", silverCost, maxGold)
+}
+
+// HasPrestigeUnlocked checks whether all 9 base upgrades have reached MaxUpgradeLevel (99).
+func (s Snapshot) HasPrestigeUnlocked() bool {
+	return s.Upgrades.TotalPurchased() >= s.Upgrades.MaxPurchasable()
+}
+
+// HasPrestigeUnlocked checks whether all 9 base upgrades have reached MaxUpgradeLevel (99).
+func (p *Player) HasPrestigeUnlocked() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.hasPrestigeUnlockedLocked()
+}
+
+func (p *Player) hasPrestigeUnlockedLocked() bool {
+	return p.upgrades.TotalPurchased() >= p.upgrades.MaxPurchasable()
+}
+
+// NightCrystals returns current Night Crystal balance thread-safely.
+func (p *Player) NightCrystals() int64 {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.resources.NightCrystal
+}
+
+// AddNightCrystals deposits Night Crystals into the player's treasury.
+func (p *Player) AddNightCrystals(n int64) {
+	if n <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources.NightCrystal += n
+	p.meta.NightCrystalsGained += n
+	p.session.NightCrystalsGained += n
+}
+
+// SpendNightCrystals deducts Night Crystals if sufficient balance exists.
+func (p *Player) SpendNightCrystals(n int64) bool {
+	if n <= 0 {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.resources.NightCrystal < n {
+		return false
+	}
+	p.resources.NightCrystal -= n
+	p.meta.NightCrystalsSpent += n
+	return true
+}
+
+// AbysmStreak safely returns the current streak of defeated foes in Enigmatic Abysm without reviving.
+func (p *Player) AbysmStreak() int64 {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.meta.AbysmStreak
+}
+
+// RecordAbysmWin increments the consecutive streak and lifetime defeat counters in Enigmatic Abysm.
+func (p *Player) RecordAbysmWin() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.meta.AbysmStreak++
+	p.meta.AbysmTotalDefeats++
+	if p.meta.AbysmStreak > p.meta.AbysmBestStreak {
+		p.meta.AbysmBestStreak = p.meta.AbysmStreak
+	}
+}
+
+// ResetAbysmStreak resets the consecutive streak in Enigmatic Abysm to 0 upon player defeat.
+func (p *Player) ResetAbysmStreak() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.meta.AbysmStreak = 0
+}
+
+// BuyPrestigeUpgrade attempts to purchase a prestige stat upgrade using Night Crystals (🔮).
+func (p *Player) BuyPrestigeUpgrade(u PrestigeUpgradeType) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return false, "Prestige requires all 9 base upgrades to reach Level 99!"
+	}
+
+	curLvl := p.prestige.Get(u)
+	cost := CalculatePrestigeUpgradeCost(curLvl)
+	if p.resources.NightCrystal < cost {
+		return false, fmt.Sprintf("Requires %d 🔮 Night Crystals (You have %d)", cost, p.resources.NightCrystal)
+	}
+
+	p.resources.NightCrystal -= cost
+	p.meta.NightCrystalsSpent += cost
+	p.meta.PrestigeUpgradesPurchased++
+
+	ok, msg := p.applyPrestigeUpgradeLocked(u)
+	return ok, msg
+}
+
+// applyPrestigeUpgradeLocked applies a single level increment to the specified prestige stat.
+// Caller MUST hold p.mu write lock.
+func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string) {
+	switch u {
+	case PrestigeMaxHP:
+		p.prestige.MaxHP++
+		p.stats.MaxHP += 25
+		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+25)
+		return true, fmt.Sprintf("Prestige Max HP upgraded to Level %d! (+25 HP)", p.prestige.MaxHP)
+
+	case PrestigeHit:
+		p.prestige.Hit++
+		p.stats.Hit += 3
+		return true, fmt.Sprintf("Prestige Hit upgraded to Level %d! (+3 Atk)", p.prestige.Hit)
+
+	case PrestigeCritDamage:
+		p.prestige.CritDamage++
+		p.stats.CritDamage += 0.02
+		p.stats.CritDamage = math.Round(p.stats.CritDamage*10000) / 10000
+		return true, fmt.Sprintf("Prestige Crit Damage upgraded to Level %d! (+2.0%%)", p.prestige.CritDamage)
+
+	case PrestigeAutoHealer:
+		// Auto-Healer in Prestige only increases % heal, never reducing revive/heal intervals
+		p.prestige.AutoHealer++
+		p.stats.RegenRate += 0.002
+		p.stats.RegenRate = math.Round(p.stats.RegenRate*10000) / 10000
+		return true, fmt.Sprintf("Prestige Auto-Healer upgraded to Level %d! (+0.2%% heal)", p.prestige.AutoHealer)
+
+	case PrestigeLifesteal:
+		p.prestige.Lifesteal++
+		p.stats.Lifesteal = min(1.0, p.stats.Lifesteal+0.01)
+		p.stats.Lifesteal = math.Round(p.stats.Lifesteal*10000) / 10000
+		return true, fmt.Sprintf("Prestige Lifesteal upgraded to Level %d! (%.1f%%)", p.prestige.Lifesteal, p.stats.Lifesteal*100)
+
+	case PrestigeDoubleHit:
+		p.prestige.DoubleHit++
+		p.stats.DoubleHit = min(1.0, p.stats.DoubleHit+0.005)
+		p.stats.DoubleHit = math.Round(p.stats.DoubleHit*10000) / 10000
+		return true, fmt.Sprintf("Prestige Double Hit upgraded to Level %d! (%.1f%%)", p.prestige.DoubleHit, p.stats.DoubleHit*100)
+
+	default:
+		return false, "Unknown prestige upgrade type"
+	}
+}
+
+// RollPrestigeTicket redeems 1 ticket in the Prestige system with a 20/80 split:
+// 20% grants 1 upgrade to a random prestige stat; 80% gives nothing.
+func (p *Player) RollPrestigeTicket() TicketRollResult {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.resources.Ticket <= 0 {
+		return TicketRollResult{
+			Success: false,
+			Message: "No lucky tickets available to roll!",
+		}
+	}
+
+	p.resources.Ticket--
+	p.meta.TicketSpent++
+	p.meta.TicketsRedeemed++
+	p.meta.PrestigeTicketsRolled++
+
+	// 20/80 split: 20% gives 1 prestige upgrade, 80% gives nothing
+	if rand.Float64() >= 0.20 {
+		return TicketRollResult{
+			Success:     false,
+			Message:     "The abyssal energies fizzled... no prestige upgrade gained (80% fizzle rate).",
+			NumUpgrades: 0,
+		}
+	}
+
+	types := []PrestigeUpgradeType{
+		PrestigeMaxHP,
+		PrestigeHit,
+		PrestigeCritDamage,
+		PrestigeAutoHealer,
+		PrestigeLifesteal,
+		PrestigeDoubleHit,
+	}
+	chosen := types[rand.IntN(len(types))]
+	ok, msg := p.applyPrestigeUpgradeLocked(chosen)
+	if !ok {
+		return TicketRollResult{Success: false, Message: msg}
+	}
+	p.meta.PrestigeUpgradesPurchased++
+
+	gain := UpgradeGain{
+		Type:     UpgradeType(chosen),
+		Name:     chosen.Name(),
+		NewLevel: p.prestige.Get(chosen),
+		Message:  msg,
+	}
+
+	return TicketRollResult{
+		Success:        true,
+		Message:        fmt.Sprintf("✦ Abyssal Surge! Upgraded %s to Prestige Lvl %d!", chosen.Name(), gain.NewLevel),
+		NumUpgrades:    1,
+		UpgradesGained: []UpgradeGain{gain},
+	}
+}
+
+// UpgradePrestigeSorcery advances a non-wind spell past Level 99 using elemental gems.
+// Damage and healing scale upward, but intervals remain fixed and wind spells cannot be buffed.
+func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return false, "Sorcery Transcendence requires all 9 base upgrades at Level 99!"
+	}
+
+	if p.sorceryCache == nil {
+		return false, "Sorcery registry unavailable."
+	}
+	spell, ok := p.sorceryCache.Get(spellID)
+	if !ok {
+		return false, "Unknown spell."
+	}
+
+	if spell.School == sorcery.Wind {
+		return false, "Wind spells cannot be transcended in the prestige system."
+	}
+
+	if p.spells == nil {
+		p.spells = make(map[string]sorcery.Progress)
+	}
+	prog := p.spells[spellID]
+	if !prog.Unlocked {
+		return false, "Sorcery must be unlocked first."
+	}
+	if prog.Level < sorcery.MaxSpellLevel {
+		return false, fmt.Sprintf("Spell must reach Level %d in base Sorcery before Prestige Transcendence!", sorcery.MaxSpellLevel)
+	}
+
+	cost := CalculatePrestigeSpellCost(prog.Level)
+	playerGems := p.resources.Gems.Get(spell.School)
+	if playerGems < cost {
+		return false, fmt.Sprintf("Requires %d %s Gems to transcend to Lv %d (You have %d)", cost, spell.School, prog.Level+1, playerGems)
+	}
+
+	switch spell.School {
+	case sorcery.Earth:
+		p.resources.Gems.Earth -= cost
+		p.meta.GemsSpent.Earth += cost
+	case sorcery.Fire:
+		p.resources.Gems.Fire -= cost
+		p.meta.GemsSpent.Fire += cost
+	case sorcery.Water:
+		p.resources.Gems.Water -= cost
+		p.meta.GemsSpent.Water += cost
+	}
+
+	prog.Level++
+	p.spells[spellID] = prog
+
+	var gainDesc string
+	if spell.DamagePerLevel > 0 {
+		gainDesc = fmt.Sprintf("+%d Dmg", spell.DamagePerLevel)
+	}
+	if spell.HealPerLevel > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += fmt.Sprintf("+%d Heal", spell.HealPerLevel)
+	}
+	if spell.DoTPerLevel > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += fmt.Sprintf("+%d DoT", spell.DoTPerLevel)
+	}
+
+	return true, fmt.Sprintf("Transcended %s to Lv %d! (%s)", spell.Name, prog.Level, gainDesc)
+}
+
+// SmeltAllToNightCrystals converts all Iron, Silver, and Gold into Night Crystals at an intentionally steep conversion rate.
+// Rate: 50,000 Iron = 1 🔮, 10,000 Silver = 1 🔮, 50 Gold = 1 🔮.
+func (p *Player) SmeltAllToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return 0, "Abyssal Smelting requires all 9 base upgrades at Level 99!"
+	}
+
+	crystalsFromIron := p.resources.Iron / 50000
+	crystalsFromSilver := p.resources.Silver / 10000
+	crystalsFromGold := p.resources.Gold / 50
+	totalCrystals := crystalsFromIron + crystalsFromSilver + crystalsFromGold
+
+	if totalCrystals <= 0 {
+		return 0, "Insufficient materials: requires at least 50k Iron, 10k Silver, or 50 Gold to smelt Night Crystals."
+	}
+
+	ironSpent := p.resources.Iron
+	silverSpent := p.resources.Silver
+	goldSpent := p.resources.Gold
+
+	p.resources.Iron = 0
+	p.resources.Silver = 0
+	p.resources.Gold = 0
+	p.resources.NightCrystal += totalCrystals
+	p.meta.NightCrystalsGained += totalCrystals
+	p.session.NightCrystalsGained += totalCrystals
+
+	p.meta.IronSpent += ironSpent
+	p.meta.SilverSpent += silverSpent
+	p.meta.GoldSpent += goldSpent
+
+	return totalCrystals, fmt.Sprintf("Smelted ALL legacy resources into %d 🔮 Night Crystals! (Drained %d Iron, %d Silver, %d Gold)",
+		totalCrystals, ironSpent, silverSpent, goldSpent)
+}
+
+// CreateMaxedTestHero instantiates a fully maximized test player with all 9 upgrades at Level 99,
+// unlocked Abysm zone, Chuck pet, transcended materials, and spells.
+func CreateMaxedTestHero(name string) *Player {
+	if name == "" {
+		name = "Transcended Sneed"
+	}
+	p := NewPlayer(name)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	p.stats.Level = 99
+	p.stats.XP = 0
+
+	// Set all 9 base upgrades to 99
+	p.upgrades = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+
+	// Calculate base stats with 99 upgrades
+	p.stats.MaxHP = 100 + 99*15
+	p.stats.HP = p.stats.MaxHP
+	p.stats.Hit = 15 + 99*2
+	p.stats.Chance = min(0.9975, 0.75+99*0.0025)
+	p.stats.Interval = max(50*time.Millisecond, 5*time.Second-99*50*time.Millisecond)
+	p.stats.CritChance = min(1.0, 0.05+99*0.005)
+	p.stats.CritDamage = 0.20 + 99*0.01
+	p.stats.ReviveDelay = 10 * time.Second
+	p.stats.RegenInterval = 10 * time.Second
+	p.stats.RegenRate = 0.01 + 99*0.001
+	p.stats.Lifesteal = 0.99
+	p.stats.DoubleHit = 0.15
+
+	// Generous resources for testing
+	p.resources = Resources{
+		Iron:         250000,
+		Silver:       50000,
+		Gold:         250,
+		Ticket:       50,
+		NightCrystal: 500,
+		Gems: Gems{
+			Earth: 2500,
+			Fire:  2500,
+			Water: 2500,
+			Wind:  2500,
+		},
+	}
+
+	// Unlock all default spells at level 99
+	for _, sp := range sorcery.DefaultSpells() {
+		p.spells[sp.ID] = sorcery.Progress{
+			Unlocked: true,
+			Level:    99,
+		}
+	}
+	p.equippedSorcery = "earth_rock_spike"
+
+	// Equip Chuck pet
+	p.pets["chuck"] = pet.Progress{Level: 1, XP: 0}
+	p.pets["trusty_mouse"] = pet.Progress{Level: 99, XP: 0}
+	p.equippedPet = "chuck"
+
+	// Set zone to Enigmatic Abysm
+	p.base.CurrentZone = zone.EnigmaticAbysm
+
+	// Max zone mastery for other zones
+	for _, z := range zone.AllZones {
+		p.zoneProgress[z.ID] = ZoneProgress{
+			Level: 99,
+			XP:    0,
+		}
+	}
+
+	return p
 }
 

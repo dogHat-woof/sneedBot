@@ -14,8 +14,8 @@ func TestPetCacheAndLoading(t *testing.T) {
 	}
 
 	all := cache.All()
-	if len(all) != 6 {
-		t.Fatalf("Expected 6 pets, got %d", len(all))
+	if len(all) != 7 {
+		t.Fatalf("Expected 7 pets, got %d", len(all))
 	}
 
 	// Verify exact order and IDs
@@ -26,6 +26,7 @@ func TestPetCacheAndLoading(t *testing.T) {
 		"regal_hawk",
 		"black_snake",
 		"loyal_wolf",
+		"chuck",
 	}
 
 	for i, id := range expectedIDs {
@@ -75,6 +76,19 @@ func TestPetCacheAndLoading(t *testing.T) {
 		if !p.IsUnlocked(thresh, false) {
 			t.Errorf("Pet %s should be unlocked at %.1f%%", id, thresh)
 		}
+	}
+
+	// Test Chuck
+	chuck, ok := cache.Get("chuck")
+	if !ok {
+		t.Fatalf("Chuck not found in cache")
+	}
+	if chuck.Name != "Chuck" || chuck.Description != "Formerly Sneed" {
+		t.Errorf("Chuck name/description mismatch: %s / %s", chuck.Name, chuck.Description)
+	}
+	chuckSnap := chuck.Snapshot(Progress{Level: 150, XP: 0})
+	if chuckSnap.Level != 150 {
+		t.Errorf("Expected Chuck to have unlimited level (150), got %d", chuckSnap.Level)
 	}
 }
 

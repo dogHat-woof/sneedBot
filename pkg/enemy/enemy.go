@@ -3,6 +3,7 @@
 package enemy
 
 import (
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,7 @@ type BaseStats struct {
 	SpellDoT      int64         `json:"spell_dot,omitempty"`
 	SpellTicks    int           `json:"spell_ticks,omitempty"`
 	IsBoss        bool          `json:"is_boss,omitempty"`
+	IsPrestige    bool          `json:"is_prestige,omitempty"`
 }
 
 // Enemy is the immutable cached template (never mutated during combat)
@@ -53,9 +55,30 @@ type Enemy struct {
 
 // Instance is an active runtime enemy spawned for a specific combat session
 type Instance struct {
-	mu        sync.RWMutex
-	*Enemy          // Embedded reference to static template data
-	CurrentHP int64 // Ephemeral state for this single fight
+	mu             sync.RWMutex
+	*Enemy                // Embedded reference to static template data
+	CurrentHP      int64  // Ephemeral state for this single fight
+	ScaledMaxHP    int64  // Scaled max health (used in Enigmatic Abysm)
+	ScaledHit      int64  // Scaled attack damage (used in Enigmatic Abysm)
+	ScaledSpellHit int64  // Scaled spell damage (used in Enigmatic Abysm)
+}
+
+// ApplyAbysmScaling scales enemy health and damage based on the consecutive victory streak in Enigmatic Abysm.
+func (ei *Instance) ApplyAbysmScaling(streak int64) {
+	if streak <= 0 {
+		return
+	}
+	ei.mu.Lock()
+	defer ei.mu.Unlock()
+
+	// Foes grow progressively stronger: +10% HP, +8% Atk & Spell Hit per streak victory
+	scaleFactor := 1.0 + float64(streak)*0.10
+	ei.ScaledMaxHP = int64(math.Round(float64(ei.MaxHP) * scaleFactor))
+	ei.ScaledHit = int64(math.Round(float64(ei.Hit) * (1.0 + float64(streak)*0.08)))
+	if ei.SpellHit > 0 {
+		ei.ScaledSpellHit = int64(math.Round(float64(ei.SpellHit) * (1.0 + float64(streak)*0.08)))
+	}
+	ei.CurrentHP = ei.ScaledMaxHP
 }
 
 // NewInstance spawns a fresh combat entity from a cached template
@@ -79,8 +102,12 @@ func (ei *Instance) ModifyHP(delta int64) int64 {
 	defer ei.mu.Unlock()
 	ei.CurrentHP += delta
 	ei.CurrentHP = max(0, ei.CurrentHP)
-	if ei.MaxHP > 0 {
-		ei.CurrentHP = min(ei.MaxHP, ei.CurrentHP)
+	maxHP := ei.MaxHP
+	if ei.ScaledMaxHP > 0 {
+		maxHP = ei.ScaledMaxHP
+	}
+	if maxHP > 0 {
+		ei.CurrentHP = min(maxHP, ei.CurrentHP)
 	}
 	return ei.CurrentHP
 }
@@ -111,18 +138,32 @@ type Snapshot struct {
 	SpellDoT      int64
 	SpellTicks    int
 	IsBoss        bool
+	IsPrestige    bool
 }
 
 // Snapshot returns an immutable point-in-time copy of the enemy instance state.
 func (ei *Instance) Snapshot() Snapshot {
 	ei.mu.RLock()
 	defer ei.mu.RUnlock()
+	maxHP := ei.MaxHP
+	if ei.ScaledMaxHP > 0 {
+		maxHP = ei.ScaledMaxHP
+	}
+	hit := ei.Hit
+	if ei.ScaledHit > 0 {
+		hit = ei.ScaledHit
+	}
+	spellHit := ei.SpellHit
+	if ei.ScaledSpellHit > 0 {
+		spellHit = ei.ScaledSpellHit
+	}
+
 	return Snapshot{
 		ID:            ei.ID,
 		Name:          ei.Name,
 		CurrentHP:     ei.CurrentHP,
-		MaxHP:         ei.MaxHP,
-		Hit:           ei.Hit,
+		MaxHP:         maxHP,
+		Hit:           hit,
 		Chance:        ei.Chance,
 		CritChance:    ei.CritChance,
 		CritDamage:    ei.CritDamage,
@@ -138,10 +179,11 @@ func (ei *Instance) Snapshot() Snapshot {
 		SpellName:     ei.SpellName,
 		SpellSchool:   ei.SpellSchool,
 		SpellInterval: ei.SpellInterval,
-		SpellHit:      ei.SpellHit,
+		SpellHit:      spellHit,
 		SpellDoT:      ei.SpellDoT,
 		SpellTicks:    ei.SpellTicks,
 		IsBoss:        ei.IsBoss,
+		IsPrestige:    ei.IsPrestige,
 	}
 }
 

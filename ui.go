@@ -281,6 +281,7 @@ const (
 	stateDeletePromptSlot
 	stateDeleteConfirm
 	stateSetSaveDir
+	stateTestHeroPromptSlot
 )
 
 // renderCharacterSelectionMenu displays save slots and handles routing of selection, creation, deleting, and directory configuration
@@ -328,6 +329,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
+			if strings.EqualFold(choice, "t") {
+				currentState = stateTestHeroPromptSlot
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Generate Maxed Test Hero in which slot? (1-%d, or 'c' to cancel):", len(slots)), 0)
+				return false
+			}
+
 			if strings.EqualFold(choice, "d") {
 				currentState = stateDeletePromptSlot
 				status.SetWithDuration(nf.Theme.Hint.Sprintf("Which save slot do you want to delete? (1-%d, or 'c' to cancel):", len(slots)), 0)
@@ -356,7 +363,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				err = nil
 			}
 			if err != nil || idInput < 1 || idInput > len(slots) {
-				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose slot 1-%d, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
+				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose slot 1-%d, [T]est Hero, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
 				return false
 			}
 
@@ -672,6 +679,49 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			nf.clearInputBuffer()
 			status.Set(nf.Theme.Success.Sprintf("Save directory updated to: %s", expanded))
 			return false
+
+		// MODE 5: Generate Maxed Test Hero Slot Prompt
+		case stateTestHeroPromptSlot:
+			if strings.EqualFold(choice, "c") || choice == "\x1b" {
+				currentState = stateSelect
+				status.Set(nf.Theme.Hint.Sprint("Test Hero generation cancelled."))
+				return false
+			}
+
+			idInput, err := strconv.Atoi(choice)
+			if choice == "0" && len(slots) >= 10 {
+				idInput = 10
+				err = nil
+			}
+			if err != nil || idInput < 1 || idInput > len(slots) {
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d (or 'c' to cancel):", len(slots)), 0)
+				return false
+			}
+
+			targetSlot := slots[idInput-1]
+			if targetSlot.IsLocked {
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Cannot write to Slot %d: actively in use by process PID %d!", idInput, targetSlot.LockPID), 0)
+				return false
+			}
+
+			testHero := player.CreateMaxedTestHero("Transcended Sneed")
+			if nf.Cache != nil {
+				if nf.Cache.Pets != nil {
+					testHero.SetPetCache(nf.Cache.Pets)
+				}
+				if nf.Cache.Sorceries != nil {
+					testHero.SetSorceryCache(nf.Cache.Sorceries)
+				}
+			}
+			testHero.SetTheme(nf.Theme.Name)
+
+			if err := nf.Save.SaveAtomic(idInput, testHero); err != nil {
+				status.Set(nf.Theme.Error.Sprintf("Failed to generate test hero: %v", err))
+			} else {
+				status.SetWithDuration(nf.Theme.Success.Sprintf("✨ Maxed Test Hero 'Transcended Sneed' created in Slot %d! Press %d to play.", idInput, idInput), 6*time.Second)
+			}
+			currentState = stateSelect
+			return false
 		}
 
 		return false
@@ -969,11 +1019,12 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 
 func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 	var (
-		status             statusBanner
-		selectedUpgradeIdx = 0
-		selectedSorceryIdx = 0
-		selectedSmelterIdx = 0
-		activeTab          = 0 // 0: Upgrades, 1: Sorcery, 2: Smelter
+		status              statusBanner
+		selectedUpgradeIdx  = 0
+		selectedSorceryIdx  = 0
+		selectedSmelterIdx  = 0
+		selectedPrestigeIdx = 0
+		activeTab           = 0 // 0: Upgrades, 1: Sorcery, 2: Smelter, 3: Abyssal Prestige
 	)
 
 	upgradeTypes := []player.UpgradeType{
@@ -988,6 +1039,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		player.UpgradeDoubleHit,
 	}
 
+	prestigeTypes := player.AllPrestigeUpgradeTypes
+
 	var allSpells []*sorcery.Spell
 	if nf.Cache != nil && nf.Cache.Sorceries != nil {
 		allSpells = nf.Cache.Sorceries.All()
@@ -997,8 +1050,20 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		allSpells = sorcery.DefaultSpells()
 	}
 
+	var transSpells []*sorcery.Spell
+	for _, sp := range allSpells {
+		if sp.School != sorcery.Wind {
+			transSpells = append(transSpells, sp)
+		}
+	}
+
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
+		numTabs := 3
+		if snap.HasPrestigeUnlocked() {
+			numTabs = 4
+		}
+
 		statusMsg := status.Get()
 		var frame string
 		switch activeTab {
@@ -1008,6 +1073,8 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			frame = nf.Theme.FormatSorceryMenu(Version, termWidth, statusMsg, snap, allSpells, selectedSorceryIdx, termHeight)
 		case 2:
 			frame = nf.Theme.FormatSmelterMenu(Version, termWidth, statusMsg, snap, selectedSmelterIdx, termHeight)
+		case 3:
+			frame = nf.Theme.FormatPrestigeMenu(Version, termWidth, statusMsg, snap, allSpells, selectedPrestigeIdx, termHeight)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -1017,7 +1084,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		// Tab switching via Tab key (\t)
 		if rawInput == "\t" || strings.EqualFold(rawInput, "tab") {
-			activeTab = (activeTab + 1) % 3
+			activeTab = (activeTab + 1) % numTabs
 			status.Clear()
 			return false
 		}
@@ -1052,6 +1119,11 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			status.Clear()
 			return false
 		}
+		if (lower == "tab 4" || lower == "t4" || lower == "prestige") && snap.HasPrestigeUnlocked() {
+			activeTab = 3
+			status.Clear()
+			return false
+		}
 
 		// Handle mouse clicks
 		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
@@ -1060,7 +1132,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				tabRow = 3
 			}
 			if row >= tabRow-1 && row <= tabRow+1 {
-				activeTab = (activeTab + 1) % 3
+				activeTab = (activeTab + 1) % numTabs
 				status.Clear()
 				return false
 			}
@@ -1294,13 +1366,17 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		case 2:
 			// Tab 2: Smelter Exchange
+			maxSmelterIdx := 6
+			if snap.HasPrestigeUnlocked() {
+				maxSmelterIdx = 7
+			}
 			// Arrow navigation
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedSmelterIdx = max(0, selectedSmelterIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedSmelterIdx = min(6, selectedSmelterIdx+1)
+				selectedSmelterIdx = min(maxSmelterIdx, selectedSmelterIdx+1)
 				return false
 			}
 
@@ -1322,6 +1398,10 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 					ok, msg = nf.Player.SmeltSilverToGold(10)
 				case 6:
 					ok, msg = nf.Player.SmeltMaxSilverToGold()
+				case 7:
+					crystals, smeltMsg := nf.Player.SmeltAllToNightCrystals()
+					ok = crystals > 0
+					msg = smeltMsg
 				}
 				if ok {
 					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
@@ -1330,8 +1410,12 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				}
 			}
 
-			// Number keys 1-7 to smelt recipe directly
-			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '7' {
+			// Number keys 1-7 (or 1-8 if prestige unlocked) to smelt recipe directly
+			maxRecipeKey := byte('7')
+			if snap.HasPrestigeUnlocked() {
+				maxRecipeKey = '8'
+			}
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= maxRecipeKey {
 				idx := int(choice[0] - '1')
 				selectedSmelterIdx = idx
 				executeSmelt(idx)
@@ -1344,7 +1428,119 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-7] select & smelt, [Enter] Smelt, [Tab] switch tabs, or [Esc] Back."))
+			if snap.HasPrestigeUnlocked() {
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-8] select & smelt, [Enter] Smelt, [Tab] switch tabs, or [Esc] Back."))
+			} else {
+				status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] or [1-7] select & smelt, [Enter] Smelt, [Tab] switch tabs, or [Esc] Back."))
+			}
+			return false
+
+		case 3:
+			// Tab 3: Abyssal Prestige & Transcendence
+			maxPrestigeIdx := len(prestigeTypes) + len(transSpells) - 1
+			// Arrow navigation
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedPrestigeIdx = max(0, selectedPrestigeIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedPrestigeIdx = min(maxPrestigeIdx, selectedPrestigeIdx+1)
+				return false
+			}
+
+			// Roll ticket with [R]
+			if strings.EqualFold(choice, "r") {
+				res := nf.Player.RollPrestigeTicket()
+				if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
+					status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+				} else if res.Success {
+					status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
+					if nf.Manager != nil {
+						nf.Manager.PushLog(game.LogEvent{
+							Type:      game.LogSystem,
+							SystemMsg: "🎟️ " + res.Message,
+						})
+					}
+				} else {
+					status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
+				}
+				return false
+			}
+
+			// Enter or Right arrow to activate highlighted item
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" {
+				if selectedPrestigeIdx < len(prestigeTypes) {
+					ok, msg := nf.Player.BuyPrestigeUpgrade(prestigeTypes[selectedPrestigeIdx])
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				} else {
+					spellIdx := selectedPrestigeIdx - len(prestigeTypes)
+					if spellIdx >= 0 && spellIdx < len(transSpells) {
+						sp := transSpells[spellIdx]
+						ok, msg := nf.Player.UpgradePrestigeSorcery(sp.ID)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+					}
+				}
+				return false
+			}
+
+			// Number keys 1-6 to buy prestige mastery directly
+			if len(choice) == 1 && choice[0] >= '1' && choice[0] <= '6' {
+				idx := int(choice[0] - '1')
+				selectedPrestigeIdx = idx
+				ok, msg := nf.Player.BuyPrestigeUpgrade(prestigeTypes[idx])
+				if ok {
+					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+				} else {
+					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				}
+				return false
+			}
+
+			// U key: Transcend selected spell (or jump to spell transcendence)
+			if strings.EqualFold(choice, "u") {
+				if selectedPrestigeIdx >= len(prestigeTypes) {
+					spellIdx := selectedPrestigeIdx - len(prestigeTypes)
+					if spellIdx >= 0 && spellIdx < len(transSpells) {
+						sp := transSpells[spellIdx]
+						ok, msg := nf.Player.UpgradePrestigeSorcery(sp.ID)
+						if ok {
+							status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+						} else {
+							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+						}
+						return false
+					}
+				}
+				selectedPrestigeIdx = len(prestigeTypes)
+				status.Set(nf.Theme.Hint.Sprint("Selected Sorcery Transcendence. Press [Enter] or [U] to transcend."))
+				return false
+			}
+
+			// S1-S6 shortcut keys to transcend specific spell directly
+			if len(lower) == 2 && lower[0] == 's' && lower[1] >= '1' && lower[1] <= '6' {
+				idx := int(lower[1] - '1')
+				if idx < len(transSpells) {
+					selectedPrestigeIdx = len(prestigeTypes) + idx
+					sp := transSpells[idx]
+					ok, msg := nf.Player.UpgradePrestigeSorcery(sp.ID)
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				}
+				return false
+			}
+
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [1-6] Buy Mastery, [Enter] or [U] Transcend, [R] Roll, [Tab] switch tabs, or [Esc] Back."))
 			return false
 		}
 		return false
@@ -1365,7 +1561,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
-		availableZones := zone.GetAvailableZones(snap.Level)
+		availableZones := zone.GetAvailableZones(snap.Level, snap.HasPrestigeUnlocked())
 		if selectedZoneIdx >= len(availableZones) {
 			selectedZoneIdx = max(0, len(availableZones)-1)
 		}
@@ -1475,6 +1671,10 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
+		numTabs := 4
+		if snap.HasPrestigeUnlocked() {
+			numTabs = 5
+		}
 
 		statusMsg := status.Get()
 		var frame string
@@ -1487,6 +1687,8 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			frame, totalPages = nf.Theme.FormatAchievementsMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		case 4:
 			frame, totalPages = nf.Theme.FormatBestiaryMenu(Version, termWidth, termHeight, page, statusMsg, snap, nf.Cache.Enemies)
+		case 5:
+			frame, totalPages = nf.Theme.FormatPrestigeStatsMenu(Version, termWidth, termHeight, page, statusMsg, snap)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -1498,8 +1700,8 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 		if col, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
 			tabRow := 8
 			if row >= tabRow-1 && row <= tabRow+1 {
-				fourth := max(1, termWidth/4)
-				newTab := min(4, max(1, (col/fourth)+1))
+				tabFraction := max(1, termWidth/numTabs)
+				newTab := min(numTabs, max(1, (col/tabFraction)+1))
 				if newTab != currentTab {
 					currentTab = newTab
 					page = 0
@@ -1525,13 +1727,13 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 
 		// Universal Tab navigation (Tab / Shift+Tab / Brackets)
 		if rawInput == "\t" || choice == "]" {
-			currentTab = (currentTab % 4) + 1
+			currentTab = (currentTab % numTabs) + 1
 			page = 0
 			status.Clear()
 			return false
 		}
 		if rawInput == "\x1b[Z" || choice == "[" {
-			currentTab = (currentTab - 2 + 4) % 4 + 1
+			currentTab = (currentTab - 2 + numTabs) % numTabs + 1
 			page = 0
 			status.Clear()
 			return false
@@ -1562,6 +1764,12 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 				page = 0
 				status.Clear()
 			}
+		case choice == "5" && snap.HasPrestigeUnlocked():
+			if currentTab != 5 {
+				currentTab = 5
+				page = 0
+				status.Clear()
+			}
 		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
 			if totalPages <= 1 {
 				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
@@ -1581,10 +1789,14 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Hint.Sprint("Already on the first page."))
 			}
 		default:
+			maxTabsStr := "1-4"
+			if snap.HasPrestigeUnlocked() {
+				maxTabsStr = "1-5"
+			}
 			if totalPages > 1 {
-				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, [N/P] paginate, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Hint.Sprintf("Press [%s] tabs, [N/P] paginate, or [Esc] Back to Logs.", maxTabsStr))
 			} else {
-				status.Set(nf.Theme.Hint.Sprint("Press [1-4] tabs, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Hint.Sprintf("Press [%s] tabs, or [Esc] Back to Logs.", maxTabsStr))
 			}
 		}
 		return false

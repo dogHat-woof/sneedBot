@@ -53,17 +53,19 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 	}
 
 	allEnemies := enemyCache.All()
-	totalUnique = len(allEnemies)
-
-	discoveredMap := make(map[string]bool)
-	for id, count := range pSnap.Meta.EnemyDefeats {
-		if count > 0 {
-			discoveredMap[id] = true
+	totalUnique = 0
+	discoveredUnique = 0
+	for _, e := range allEnemies {
+		if e.IsPrestige {
+			continue
+		}
+		totalUnique++
+		if pSnap.Meta.EnemyDefeats[e.ID] > 0 {
+			discoveredUnique++
 		}
 	}
-	discoveredUnique = len(discoveredMap)
 
-	unlockedZones := zone.GetAvailableZones(pSnap.Level)
+	unlockedZones := zone.GetAvailableZones(pSnap.Level, pSnap.HasPrestigeUnlocked())
 	for _, z := range unlockedZones {
 		zoneEnemies := enemyCache.GetByZone(z.ID)
 		for _, e := range zoneEnemies {
@@ -99,8 +101,8 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 	return entries, totalUnique, discoveredUnique
 }
 
-// formatLifetimeStatsTabBar renders the 4-tab navigation bar for Lifetime Statistics.
-func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
+// formatLifetimeStatsTabBar renders the navigation bar for Lifetime Statistics.
+func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int, hasPrestige ...bool) string {
 	tabs := []struct {
 		num  int
 		name string
@@ -109,6 +111,12 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
 		{2, "Player Records"},
 		{3, "Achievements"},
 		{4, "Bestiary"},
+	}
+	if len(hasPrestige) > 0 && hasPrestige[0] {
+		tabs = append(tabs, struct {
+			num  int
+			name string
+		}{5, "Abyssal Records"})
 	}
 
 	var parts []string
@@ -120,14 +128,15 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int) string {
 		}
 	}
 
-	if termWidth >= 90 {
+	if termWidth >= 108 {
 		return t.formatTextCenter(strings.Join(parts, "    "), termWidth)
-	} else if termWidth >= 76 {
+	} else if termWidth >= 80 {
 		return t.formatTextCenter(strings.Join(parts, "  "), termWidth)
 	}
-	// For compact terminals (< 76 cols): two lines
-	line1 := parts[0] + "    " + parts[1]
-	line2 := parts[2] + "    " + parts[3]
+	// For compact terminals: multi-line
+	half := (len(tabs) + 1) / 2
+	line1 := strings.Join(parts[:half], "  ")
+	line2 := strings.Join(parts[half:], "  ")
 	return t.formatTextCenter(line1, termWidth) + "\n" + t.formatTextCenter(line2, termWidth)
 }
 
@@ -240,7 +249,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(4, termWidth, pSnap.HasPrestigeUnlocked()))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -472,15 +481,20 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 	totalUnique := 0
 	discoveredUnique := 0
 	if enemyCache != nil {
-		all := enemyCache.All()
-		totalUnique = len(all)
-		for _, count := range pSnap.Meta.EnemyDefeats {
-			if count > 0 {
+		for _, e := range enemyCache.All() {
+			if e.IsPrestige {
+				continue
+			}
+			totalUnique++
+			if pSnap.Meta.EnemyDefeats[e.ID] > 0 {
 				discoveredUnique++
 			}
 		}
 	}
-	bestiaryPct := pSnap.BestiaryCompletionPct(totalUnique)
+	bestiaryPct := 0.0
+	if totalUnique > 0 {
+		bestiaryPct = float64(discoveredUnique) / float64(totalUnique) * 100.0
+	}
 
 	// 2. Calculate Pet completion
 	var allPets []*pet.Pet
@@ -627,6 +641,17 @@ func BuildPlayerStats(pSnap player.Snapshot, enemyCache *enemy.Cache, petCaches 
 		PlayerStatRow{"Economy", "Total Gems Spent", fmt.Sprintf("%d 💎 (%d🪨 %d🔥 %d💧 %s)", pSnap.Meta.GemsSpent.Total(), pSnap.Meta.GemsSpent.Earth, pSnap.Meta.GemsSpent.Fire, pSnap.Meta.GemsSpent.Water, windGemsSpent)},
 	)
 
+	if pSnap.HasPrestigeUnlocked() || pSnap.Meta.AbysmTotalDefeats > 0 || pSnap.NightCrystal > 0 {
+		rows = append(rows,
+			PlayerStatRow{"Abysm", "Current Victory Streak", fmt.Sprintf("%d foes without revival", pSnap.Meta.AbysmStreak)},
+			PlayerStatRow{"Abysm", "Best Streak Record", fmt.Sprintf("%d foes", pSnap.Meta.AbysmBestStreak)},
+			PlayerStatRow{"Abysm", "Lifetime Abysm Foes Defeated", fmt.Sprintf("%d foes", pSnap.Meta.AbysmTotalDefeats)},
+			PlayerStatRow{"Abysm", "Total Night Crystals Gained", fmt.Sprintf("%d 🔮", pSnap.Meta.NightCrystalsGained)},
+			PlayerStatRow{"Abysm", "Total Night Crystals Spent", fmt.Sprintf("%d 🔮", pSnap.Meta.NightCrystalsSpent)},
+			PlayerStatRow{"Abysm", "Prestige Masteries Purchased", fmt.Sprintf("%d upgrades", pSnap.Meta.PrestigeUpgradesPurchased)},
+		)
+	}
+
 	return rows
 }
 
@@ -644,6 +669,8 @@ func getCategoryHeader(category string) (string, string) {
 		return "🏆", "Records"
 	case "Economy":
 		return "💰", "Economy"
+	case "Abysm":
+		return "🔮", "Abysm & Prestige"
 	default:
 		return "📜", category
 	}
@@ -790,7 +817,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 		// 2. Submenu Tab Bar
-		sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth))
+		sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth, pSnap.HasPrestigeUnlocked()))
 		if !compactHeader || termHeight >= 28 {
 			sb.WriteByte('\n')
 		}
@@ -921,7 +948,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(2, termWidth, pSnap.HasPrestigeUnlocked()))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1153,7 +1180,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(3, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(3, termWidth, pSnap.HasPrestigeUnlocked()))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1275,7 +1302,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
 
 	// 2. Submenu Tab Bar
-	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth))
+	sb.WriteLine(t.formatLifetimeStatsTabBar(1, termWidth, pSnap.HasPrestigeUnlocked()))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1552,4 +1579,131 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	}
 
 	return strings.TrimRight(sb.String(), "\r\n"), totalPages
+}
+
+// FormatPrestigeStatsMenu renders the 5th tab of Lifetime Statistics: Abyssal Records & Prestige Metadata.
+func (t *Theme) FormatPrestigeStatsMenu(version string, termWidth, termHeight, page int, statusMsg string, pSnap player.Snapshot) (string, int) {
+	compactHeader := termHeight > 0 && termHeight < 32
+	useSideBySide := termWidth >= 104 && (termHeight <= 0 || termHeight >= 28)
+
+	var sb LineBuilder
+	sb.Grow(4096)
+
+	// 1. Header Banner & Title
+	if !compactHeader {
+		sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
+		sb.WriteByte('\n')
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.FormatRainbow(version), termWidth))
+	}
+	sb.WriteLine(t.formatRainbowHeader("🏆 Lifetime Statistics", termWidth))
+
+	// 2. Submenu Tab Bar (Tab 5: Abyssal Records)
+	sb.WriteLine(t.formatLifetimeStatsTabBar(5, termWidth, true))
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
+
+	// 3. Section Overview
+	subHeader := "Enigmatic Abysm & Prestige Progression Dossier"
+	sb.WriteLine(t.formatTextCenter(t.TextBold.Sprint(subHeader), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	boxWidth := min(termWidth-4, 88)
+	if useSideBySide {
+		boxWidth = min(termWidth-4, 140+max(0, termWidth-140)/2)
+	}
+
+	// Card 1: Abysm Combat
+	var combatLines []string
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Current Victory Streak:  "),
+		t.PurpleBold.Sprintf("%d foes (without reviving)", pSnap.Meta.AbysmStreak)))
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Best Streak Record:      "),
+		t.GoldBold.Sprintf("%d foes", pSnap.Meta.AbysmBestStreak)))
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Lifetime Abysm Defeats:  "),
+		t.TextBold.Sprintf("%d foes", pSnap.Meta.AbysmTotalDefeats)))
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Dynamic Threat Scaling:  "),
+		t.Error.Sprint("+10% HP, +8% Atk per streak victory")))
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Defeat Penalty Policy:   "),
+		t.Hint.Sprint("Enemy scaling resets to base upon fainting")))
+	combatLines = append(combatLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Abysm Unique Drops:      "),
+		t.Success.Sprint("Night Crystals (🔮), Spell Gems, Lucky Tickets")))
+
+	// Card 2: Prestige Economy & Transcendence
+	var vaultLines []string
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Night Crystals in Vault: "),
+		t.PurpleBold.Sprintf("%d 🔮", pSnap.NightCrystal)))
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Lifetime Crystals Gained:"),
+		t.TextBold.Sprintf("%d 🔮", pSnap.Meta.NightCrystalsGained)))
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Lifetime Crystals Spent: "),
+		t.TextBold.Sprintf("%d 🔮", pSnap.Meta.NightCrystalsSpent)))
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Prestige Upgrades Bought:"),
+		t.TextBold.Sprintf("%d upgrades", pSnap.Meta.PrestigeUpgradesPurchased)))
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Abyssal Tickets Rolled:  "),
+		t.TicketBold.Sprintf("%d (20/80 roll split)", pSnap.Meta.PrestigeTicketsRolled)))
+
+	// Check transcended spells
+	transCount := 0
+	for _, prog := range pSnap.Spells {
+		if prog.Level > sorcery.MaxSpellLevel {
+			transCount++
+		}
+	}
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Transcended Spells (99+):"),
+		t.GoldBold.Sprintf("%d spells active", transCount)))
+	vaultLines = append(vaultLines, fmt.Sprintf("  %s %s",
+		t.Hint.Sprint("Final Companion (Chuck): "),
+		t.Success.Sprint("Uncapped Infinite Leveling")))
+
+	if useSideBySide {
+		colWidthA := (boxWidth - 2) / 2
+		colWidthB := boxWidth - 2 - colWidthA
+		cardHeight := max(len(combatLines), len(vaultLines)) + 2
+
+		cardA := t.FrameBlock("🔮 Enigmatic Abysm Combat Records", combatLines, colWidthA, cardHeight, t.PurpleBold)
+		cardB := t.FrameBlock("💎 Abyssal Vault & Transcendence", vaultLines, colWidthB, cardHeight, t.PurpleBold)
+
+		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
+	} else {
+		var combined []string
+		combined = append(combined, t.PurpleBold.Sprint("── 🔮 Enigmatic Abysm Combat Records ──"))
+		combined = append(combined, combatLines...)
+		combined = append(combined, "")
+		combined = append(combined, t.PurpleBold.Sprint("── 💎 Abyssal Vault & Transcendence ──"))
+		combined = append(combined, vaultLines...)
+
+		card := t.FrameBlock("🔮 Abyssal Records & Prestige Metadata", combined, boxWidth, len(combined)+2, t.PurpleBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+	}
+
+	sb.WriteLine(t.formatDelim(termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
+	sb.WriteLine(t.formatDelim(termWidth))
+
+	if statusMsg != "" {
+		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-5] switch tabs, or [Esc] Back to Logs"), termWidth))
+	}
+	if !compactHeader || termHeight >= 28 {
+		sb.WriteByte('\n')
+	}
+
+	return strings.TrimRight(sb.String(), "\r\n"), 1
 }

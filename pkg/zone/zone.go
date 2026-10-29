@@ -33,6 +33,8 @@ const (
 	CoralJungle
 	// SusurrousCave represents the Susurrous Cave arcane cavern zone.
 	SusurrousCave
+	// EnigmaticAbysm represents the Enigmatic Abysm endgame prestige zone.
+	EnigmaticAbysm
 )
 
 // String implementation provides human-readable output and JSON serialization support
@@ -56,6 +58,8 @@ func (z ID) String() string {
 		return "CoralJungle"
 	case SusurrousCave:
 		return "SusurrousCave"
+	case EnigmaticAbysm:
+		return "EnigmaticAbysm"
 	default:
 		return "Unknown"
 	}
@@ -82,6 +86,8 @@ func (z ID) MarshalJSON() ([]byte, error) {
 		return []byte(`"coral_jungle"`), nil
 	case SusurrousCave:
 		return []byte(`"susurrous_cave"`), nil
+	case EnigmaticAbysm:
+		return []byte(`"enigmatic_abysm"`), nil
 	default:
 		return []byte(`"unknown"`), nil
 	}
@@ -111,6 +117,8 @@ func (z *ID) UnmarshalJSON(b []byte) error {
 		*z = CoralJungle
 	case "susurrouscave", "sussorouscave":
 		*z = SusurrousCave
+	case "enigmaticabysm", "abysm":
+		*z = EnigmaticAbysm
 	case "unknown":
 		*z = Unknown
 	default:
@@ -140,6 +148,8 @@ func (z ID) Key() string {
 		return "coral_jungle"
 	case SusurrousCave:
 		return "susurrous_cave"
+	case EnigmaticAbysm:
+		return "enigmatic_abysm"
 	default:
 		return "unknown"
 	}
@@ -178,6 +188,8 @@ func FromString(s string) ID {
 		return CoralJungle
 	case "susurrouscave", "sussorouscave":
 		return SusurrousCave
+	case "enigmaticabysm", "abysm":
+		return EnigmaticAbysm
 	default:
 		return Unknown
 	}
@@ -247,13 +259,24 @@ var AllZones = []ZoneInfo{
 		Description: "Perilous subterranean sanctum whispering with forbidden arcane sorcery.",
 		MinLevel:    30,
 	},
+	{
+		ID:          EnigmaticAbysm,
+		Name:        "Enigmatic Abysm",
+		Description: "Shifting eldritch void of endless glyphs and runaway entropy where foes grow ceaselessly stronger.",
+		MinLevel:    99,
+	},
 }
 
-// GetAvailableZones returns only the zones the player meets level requirements for
-func GetAvailableZones(playerLevel int64) []ZoneInfo {
+// GetAvailableZones returns only the zones the player meets requirements for.
+// Enigmatic Abysm requires hasPrestige to be true.
+func GetAvailableZones(playerLevel int64, hasPrestige ...bool) []ZoneInfo {
+	prestigeUnlocked := len(hasPrestige) > 0 && hasPrestige[0]
 	var available []ZoneInfo
 	for _, z := range AllZones {
-		if playerLevel >= z.MinLevel {
+		if z.ID == EnigmaticAbysm && !prestigeUnlocked {
+			continue
+		}
+		if playerLevel >= z.MinLevel || (z.ID == EnigmaticAbysm && prestigeUnlocked) {
 			available = append(available, z)
 		}
 	}
@@ -292,6 +315,8 @@ func (z ID) PrimaryGemSchool() sorcery.Element {
 		return sorcery.Water
 	case SusurrousCave:
 		return sorcery.Fire
+	case EnigmaticAbysm:
+		return sorcery.Water
 	default:
 		return sorcery.Earth
 	}

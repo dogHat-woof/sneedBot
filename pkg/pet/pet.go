@@ -105,7 +105,10 @@ type Snapshot struct {
 
 // Snapshot creates a point-in-time Snapshot from the Pet template and user Progress.
 func (p *Pet) Snapshot(prog Progress) Snapshot {
-	lvl := min(MaxPetLevel, max(1, prog.Level))
+	lvl := max(1, prog.Level)
+	if p.ID != "chuck" {
+		lvl = min(MaxPetLevel, lvl)
+	}
 
 	return Snapshot{
 		ID:             p.ID,

@@ -33,12 +33,13 @@ const (
 
 // ResourceContext holds the breakdown of XP and currencies awarded from a victory.
 type ResourceContext struct {
-	XP     float64
-	Iron   int64
-	Silver int64
-	Gold   int64
-	Ticket int64
-	Gems   player.Gems
+	XP           float64
+	Iron         int64
+	Silver       int64
+	Gold         int64
+	Ticket       int64
+	NightCrystal int64
+	Gems         player.Gems
 }
 
 // SorceryContext holds details regarding elemental spellcasting and status effect ticks.
@@ -595,24 +596,34 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	playerXP := eSnap.XP * xpMultiplier
 	s.Player.AddXP(playerXP)
 
+	var crystalsGained int64
 	var ironGained, silverGained, goldGained int64
-	if eSnap.Iron > 0 {
-		iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*ironMultiplier)))
-		s.Player.AddIron(iron)
-		ironGained = iron
-	}
-	if eSnap.Silver > 0 {
-		silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*silverMultiplier)))
-		s.Player.AddSilver(silver)
-		silverGained = silver
-	}
-	if eSnap.Gold > 0 {
-		gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*goldMultiplier)))
-		s.Player.AddGold(gold)
-		goldGained = gold
-	}
-	if eSnap.Ticket > 0 {
-		s.Player.AddTicket(eSnap.Ticket)
+	if curZone == zone.EnigmaticAbysm {
+		s.Player.RecordAbysmWin()
+		crystalsGained = int64(1 + rand.IntN(3))
+		s.Player.AddNightCrystals(crystalsGained)
+		if eSnap.Ticket > 0 {
+			s.Player.AddTicket(eSnap.Ticket)
+		}
+	} else {
+		if eSnap.Iron > 0 {
+			iron := max(eSnap.Iron, int64(math.Round(float64(eSnap.Iron)*ironMultiplier)))
+			s.Player.AddIron(iron)
+			ironGained = iron
+		}
+		if eSnap.Silver > 0 {
+			silver := max(eSnap.Silver, int64(math.Round(float64(eSnap.Silver)*silverMultiplier)))
+			s.Player.AddSilver(silver)
+			silverGained = silver
+		}
+		if eSnap.Gold > 0 {
+			gold := max(eSnap.Gold, int64(math.Round(float64(eSnap.Gold)*goldMultiplier)))
+			s.Player.AddGold(gold)
+			goldGained = gold
+		}
+		if eSnap.Ticket > 0 {
+			s.Player.AddTicket(eSnap.Ticket)
+		}
 	}
 
 	if petLeveledUp {
@@ -648,6 +659,9 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	if playerXP > 0 {
 		dropParts = append(dropParts, fmt.Sprintf("+%.0f XP", playerXP))
 	}
+	if crystalsGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("🔮 %d Night Crystals", crystalsGained))
+	}
 	if ironGained > 0 {
 		dropParts = append(dropParts, fmt.Sprintf("⛏️ %d Iron", ironGained))
 	}
@@ -665,7 +679,11 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	var gemsAwarded player.Gems
 	primarySchool := curZone.PrimaryGemSchool()
 
-	if eSnap.IsTreasureRat() {
+	if curZone == zone.EnigmaticAbysm {
+		gemCount := int64(2 + rand.IntN(4))
+		rndSchool := sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
+		awardGem(&gemsAwarded, rndSchool, gemCount)
+	} else if eSnap.IsTreasureRat() {
 		// Treasure rats drop many gems: 15 to 30 gems total
 		totalRatGems := 15 + rand.IntN(16)
 		primaryCount := totalRatGems / 2
@@ -725,12 +743,13 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 			Type:    EventResource,
 			Message: lootMsg,
 			ResourceData: &ResourceContext{
-				XP:     playerXP,
-				Iron:   ironGained,
-				Silver: silverGained,
-				Gold:   goldGained,
-				Ticket: eSnap.Ticket,
-				Gems:   gemsAwarded,
+				XP:           playerXP,
+				Iron:         ironGained,
+				Silver:       silverGained,
+				Gold:         goldGained,
+				Ticket:       eSnap.Ticket,
+				NightCrystal: crystalsGained,
+				Gems:         gemsAwarded,
 			},
 		}:
 		}

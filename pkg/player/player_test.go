@@ -1502,6 +1502,264 @@ func TestRecordSpellStats(t *testing.T) {
 	}
 }
 
+func TestPrestigeUnlockAndUpgrades(t *testing.T) {
+	p := NewPlayer("Hero")
+
+	// Initially prestige should be locked
+	if p.HasPrestigeUnlocked() {
+		t.Fatalf("Prestige should not be unlocked for a new player")
+	}
+
+	// Max all 9 base upgrades to 99
+	p.upgrades = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+
+	if !p.HasPrestigeUnlocked() {
+		t.Fatalf("Prestige should be unlocked when all 9 base upgrades reach 99")
+	}
+
+	// Night crystals
+	p.AddNightCrystals(100)
+	if p.NightCrystals() != 100 {
+		t.Errorf("Expected 100 night crystals, got %d", p.NightCrystals())
+	}
+	if p.meta.NightCrystalsGained != 100 {
+		t.Errorf("Expected 100 crystals gained in meta stats, got %d", p.meta.NightCrystalsGained)
+	}
+
+	// Buy prestige upgrade: Max HP
+	cost := CalculatePrestigeUpgradeCost(0)
+	ok, msg := p.BuyPrestigeUpgrade(PrestigeMaxHP)
+	if !ok {
+		t.Fatalf("Failed to buy PrestigeMaxHP: %s", msg)
+	}
+	if p.NightCrystals() != 100-cost {
+		t.Errorf("Expected %d crystals left, got %d", 100-cost, p.NightCrystals())
+	}
+	if p.prestige.Get(PrestigeMaxHP) != 1 {
+		t.Errorf("Expected PrestigeMaxHP level 1, got %d", p.prestige.Get(PrestigeMaxHP))
+	}
+	if p.meta.NightCrystalsSpent != cost {
+		t.Errorf("Expected %d crystals spent in meta stats, got %d", cost, p.meta.NightCrystalsSpent)
+	}
+
+	// Buy prestige upgrade: AutoHealer (% heal only, interval intact)
+	initialInterval := p.base.BaseInterval
+	initialRegen := p.stats.RegenRate
+	ok, msg = p.BuyPrestigeUpgrade(PrestigeAutoHealer)
+	if !ok {
+		t.Fatalf("Failed to buy PrestigeAutoHealer: %s", msg)
+	}
+	if p.base.BaseInterval != initialInterval {
+		t.Errorf("Prestige AutoHealer should not alter base interval, expected %v, got %v", initialInterval, p.base.BaseInterval)
+	}
+	if p.stats.RegenRate <= initialRegen {
+		t.Errorf("Prestige AutoHealer should increase regen rate, expected > %.4f, got %.4f", initialRegen, p.stats.RegenRate)
+	}
+
+	// Verify persistence
+	sd := p.SaveData()
+	restored := NewPlayerFromSave(sd)
+	if !restored.HasPrestigeUnlocked() {
+		t.Errorf("Restored player should have prestige unlocked")
+	}
+	if restored.prestige.Get(PrestigeMaxHP) != 1 || restored.prestige.Get(PrestigeAutoHealer) != 1 {
+		t.Errorf("Restored player prestige stats mismatch: %+v", restored.prestige)
+	}
+}
+
+func TestPrestigeSmelterExchange(t *testing.T) {
+	p := NewPlayer("SmelterHero")
+
+	// Try before prestige unlock
+	p.resources.Iron = 100_000
+	crystals, msg := p.SmeltAllToNightCrystals()
+	if crystals != 0 || p.resources.Iron != 100_000 {
+		t.Fatalf("Should not smelt before prestige unlock: %s", msg)
+	}
+
+	// Max all 9 base upgrades
+	p.upgrades = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+	if !p.HasPrestigeUnlocked() {
+		t.Fatalf("Prestige should be unlocked")
+	}
+
+	// 50,000 Iron = 1 crystal, 10,000 Silver = 1 crystal, 50 Gold = 1 crystal
+	p.resources.Iron = 100_000  // 2 crystals
+	p.resources.Silver = 30_000 // 3 crystals
+	p.resources.Gold = 100      // 2 crystals
+	// Total = 7 crystals
+
+	crystals, msg = p.SmeltAllToNightCrystals()
+	if crystals != 7 {
+		t.Errorf("Expected 7 crystals, got %d (msg: %s)", crystals, msg)
+	}
+	if p.NightCrystals() != 7 {
+		t.Errorf("Expected 7 night crystals on player, got %d", p.NightCrystals())
+	}
+	if p.resources.Iron != 0 || p.resources.Silver != 0 || p.resources.Gold != 0 {
+		t.Errorf("Smelter should drain all converted ores, got Iron: %d, Silver: %d, Gold: %d",
+			p.resources.Iron, p.resources.Silver, p.resources.Gold)
+	}
+}
+
+func TestPrestigeSorceryTranscendence(t *testing.T) {
+	p := NewPlayer("Mage")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+	p.upgrades = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+
+	// Unlock fire flame dart and set level to 99
+	spellID := "fire_flame_dart"
+	p.spells[spellID] = sorcery.Progress{
+		Unlocked: true,
+		Level:    99,
+	}
+	p.resources.Gems.Fire = 1000
+
+	ok, msg := p.UpgradePrestigeSorcery(spellID)
+	if !ok {
+		t.Fatalf("Expected successful transcendence: %s", msg)
+	}
+	if p.spells[spellID].Level != 100 {
+		t.Errorf("Expected level 100, got %d", p.spells[spellID].Level)
+	}
+
+	// Wind spell cannot be buffed in prestige
+	windSpellID := "wind_zephyr_veil"
+	p.spells[windSpellID] = sorcery.Progress{
+		Unlocked: true,
+		Level:    99,
+	}
+	p.resources.Gems.Wind = 1000
+	okWind, msgWind := p.UpgradePrestigeSorcery(windSpellID)
+	if okWind {
+		t.Errorf("Wind spells must not be allowed to transcend in prestige: %s", msgWind)
+	}
+}
+
+func TestPrestigeTicketRoll(t *testing.T) {
+	p := NewPlayer("LuckyHero")
+	p.upgrades = UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+
+	// 0 tickets
+	p.resources.Ticket = 0
+	res := p.RollPrestigeTicket()
+	if res.Success || res.Message != "No lucky tickets available to roll!" {
+		t.Errorf("Expected rejection with 0 tickets: %+v", res)
+	}
+
+	// Add 50 tickets and test rolling
+	p.resources.Ticket = 50
+	successCount := 0
+	for i := 0; i < 50; i++ {
+		r := p.RollPrestigeTicket()
+		if r.Success {
+			successCount++
+		}
+	}
+	if p.resources.Ticket != 0 {
+		t.Errorf("Expected 0 tickets left, got %d", p.resources.Ticket)
+	}
+	if p.meta.PrestigeTicketsRolled != 50 {
+		t.Errorf("Expected 50 prestige tickets rolled, got %d", p.meta.PrestigeTicketsRolled)
+	}
+	// With 50 rolls at 20%, successCount should generally be between 1 and 25
+	t.Logf("Prestige tickets: 50 rolls yielded %d successes (expected ~10)", successCount)
+}
+
+func TestCreateMaxedTestHero(t *testing.T) {
+	hero := CreateMaxedTestHero("MasterSneed")
+	snap := hero.Snapshot()
+
+	if !snap.HasPrestigeUnlocked() {
+		t.Errorf("Test Hero must have prestige unlocked")
+	}
+	if snap.Upgrades.TotalPurchased() != 9*99 {
+		t.Errorf("Expected 891 base upgrades, got %d", snap.Upgrades.TotalPurchased())
+	}
+	if snap.NightCrystal != 500 {
+		t.Errorf("Expected 500 night crystals, got %d", snap.NightCrystal)
+	}
+	if snap.Level != 99 {
+		t.Errorf("Expected level 99, got %d", snap.Level)
+	}
+	// Verify base 100% completion remains exactly 100% and Chuck does not distort it
+	comp := snap.Upgrades.CompletionPct()
+	if comp < 99.9 {
+		t.Errorf("Expected ~100 completion percentage, got %.2f%%", comp)
+	}
+}
+
+func TestAbysmStreakAndDefeatReset(t *testing.T) {
+	p := NewPlayer("AbysmCrawler")
+
+	p.RecordAbysmWin()
+	p.RecordAbysmWin()
+	p.RecordAbysmWin()
+
+	if p.AbysmStreak() != 3 {
+		t.Errorf("Expected streak 3, got %d", p.AbysmStreak())
+	}
+	if p.meta.AbysmBestStreak != 3 {
+		t.Errorf("Expected best streak 3, got %d", p.meta.AbysmBestStreak)
+	}
+	if p.meta.AbysmTotalDefeats != 3 {
+		t.Errorf("Expected total defeats 3, got %d", p.meta.AbysmTotalDefeats)
+	}
+
+	// Player defeat should reset streak to 0
+	p.RecordPlayerDefeat()
+	if p.AbysmStreak() != 0 {
+		t.Errorf("Expected streak to reset to 0 upon player defeat, got %d", p.AbysmStreak())
+	}
+	if p.meta.AbysmBestStreak != 3 {
+		t.Errorf("Best streak should remain 3, got %d", p.meta.AbysmBestStreak)
+	}
+	if p.meta.AbysmTotalDefeats != 3 {
+		t.Errorf("Total defeats should remain 3, got %d", p.meta.AbysmTotalDefeats)
+	}
+}
+
 
 
 

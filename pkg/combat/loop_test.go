@@ -1411,6 +1411,109 @@ func TestVerdantGrowthCooldownPersistsAcrossMonstersAndBuffDelaysCooldown(t *tes
 	}
 }
 
+func TestCombatEnigmaticAbysmScalingAndDrops(t *testing.T) {
+	p := player.NewPlayer("AbysmChallenger")
+	p.SetZone(zone.EnigmaticAbysm)
+
+	// Set combat stats to one-shot target quickly and unlock prestige
+	sd := p.SaveData()
+	sd.Stats.Level = 99
+	sd.Stats.Interval = 5 * time.Millisecond
+	sd.Stats.Hit = 1000
+	sd.Stats.Chance = 1.0
+	sd.Upgrades = player.UpgradeLevels{
+		MaxHP:      99,
+		Hit:        99,
+		HitChance:  99,
+		Speed:      99,
+		CritChance: 99,
+		CritDamage: 99,
+		AutoHealer: 99,
+		Lifesteal:  99,
+		DoubleHit:  99,
+	}
+	fastPlayer := player.NewPlayerFromSave(sd)
+	ok, msg := fastPlayer.SetZone(zone.EnigmaticAbysm)
+	if !ok {
+		t.Fatalf("Failed to set zone to EnigmaticAbysm: %s", msg)
+	}
+
+	abysmEnemyTmpl := &enemy.Enemy{
+		Identity: enemy.Identity{
+			ID:    "othila_eidolon",
+			Name:  "ᛗ Othila Eidolon",
+			Zones: []zone.ID{zone.EnigmaticAbysm},
+		},
+		BaseStats: enemy.BaseStats{
+			MaxHP:         100,
+			Hit:           20,
+			Chance:        0.5,
+			Interval:      1 * time.Second,
+			SpellName:     "Void Rend",
+			SpellSchool:   "fire",
+			SpellHit:      15,
+			SpellInterval: 500 * time.Millisecond,
+			IsBoss:        true,
+			IsPrestige:    true,
+		},
+	}
+	inst := abysmEnemyTmpl.NewInstance()
+
+	// Verify scaling logic at streak = 5
+	// +10% HP per streak = +50% -> 150
+	// +8% Atk & Spells per streak = +40% -> 28, 21
+	inst.ApplyAbysmScaling(5)
+	if inst.ScaledMaxHP != 150 {
+		t.Errorf("Expected scaled MaxHP 150, got %d", inst.ScaledMaxHP)
+	}
+	if inst.ScaledHit != 28 {
+		t.Errorf("Expected scaled Hit 28, got %d", inst.ScaledHit)
+	}
+
+	snapBefore := fastPlayer.Snapshot()
+
+	events := make(chan CombatEvent, 50)
+	session := NewSession(fastPlayer, inst, events)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+
+	var resEvt *CombatEvent
+	for evt := range events {
+		if evt.Type == EventResource {
+			resCopy := evt
+			resEvt = &resCopy
+			break
+		}
+	}
+
+	if resEvt == nil || resEvt.ResourceData == nil {
+		t.Fatalf("Expected Resource event with loot")
+	}
+
+	// Must drop Night Crystal
+	if resEvt.ResourceData.NightCrystal <= 0 {
+		t.Errorf("Expected Enigmatic Abysm enemy to drop Night Crystals, got %d", resEvt.ResourceData.NightCrystal)
+	}
+
+	// Must NOT drop Iron, Silver, or Gold
+	if resEvt.ResourceData.Iron != 0 || resEvt.ResourceData.Silver != 0 || resEvt.ResourceData.Gold != 0 {
+		t.Errorf("Enigmatic Abysm enemy must NOT drop Iron/Silver/Gold, got Iron: %d, Silver: %d, Gold: %d",
+			resEvt.ResourceData.Iron, resEvt.ResourceData.Silver, resEvt.ResourceData.Gold)
+	}
+
+	snapAfter := fastPlayer.Snapshot()
+	if snapAfter.NightCrystal <= snapBefore.NightCrystal {
+		t.Errorf("Expected player NightCrystal to increase, before: %d, after: %d",
+			snapBefore.NightCrystal, snapAfter.NightCrystal)
+	}
+	if fastPlayer.AbysmStreak() != 1 {
+		t.Errorf("Expected player AbysmStreak to be 1 after victory, got %d", fastPlayer.AbysmStreak())
+	}
+}
+
 
 
 
