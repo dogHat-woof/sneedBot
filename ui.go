@@ -1989,6 +1989,8 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 					} else if col >= termWidth-34 {
 						if bID == player.BlockLogs {
 							status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
+						} else if bID == player.BlockSand {
+							status.Set(nf.Theme.Hint.Sprint("Clash Visualizer block is permanently full-width."))
 						} else {
 							updated := nf.Player.ToggleLogViewerBlockWidth(bID)
 							mode := "Side-by-Side (Split)"
@@ -2256,6 +2258,8 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				bID := visibleBlocks[selectedBlockIdx]
 				if bID == player.BlockLogs {
 					status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
+				} else if bID == player.BlockSand {
+					status.Set(nf.Theme.Hint.Sprint("Clash Visualizer block is permanently full-width."))
 				} else {
 					updated := nf.Player.ToggleLogViewerBlockWidth(bID)
 					mode := "Side-by-Side (Split)"

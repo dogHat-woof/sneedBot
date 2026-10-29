@@ -394,9 +394,6 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	}
 
 	leftPad := "  "
-	if termWidth >= 75 {
-		leftPad = "    "
-	}
 
 	boxWidth := min(termWidth-4, 84)
 	if boxWidth < 24 {
@@ -445,7 +442,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			statusBadge := formatToggleBadge(enabled, t)
 
 			var widthBadge string
-			if bID == player.BlockLogs {
+			if bID == player.BlockLogs || bID == player.BlockSand {
 				widthBadge = t.Hint.Sprint("[Full]")
 			} else if cfg.IsFullWidth(bID) {
 				widthBadge = t.Highlight.Sprint("[Full]")
@@ -458,12 +455,13 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 21
-			if colWidth < 58 {
-				nameLen = 16
+			nameLen := 25
+			if colWidth < 68 {
+				nameLen = 18
 			}
 			iconBadge := padIcon(meta.icon)
-			nameStr := padRight(meta.name, nameLen)
+			nameTrunc := renderer.TruncateVisible(meta.name, nameLen)
+			nameStr := padRight(nameTrunc, nameLen)
 
 			upBtn := t.Hint.Sprint("[ ▲ Up ]")
 			downBtn := t.Hint.Sprint("[ ▼ Down ]")
@@ -471,7 +469,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
-			if colWidth < 68 {
+			if colWidth < 74 {
 				upBtn = t.Hint.Sprint("[▲]")
 				downBtn = t.Hint.Sprint("[▼]")
 				if i == selectedIdx {
@@ -522,7 +520,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			statusBadge := formatToggleBadge(enabled, t)
 
 			var widthBadge string
-			if bID == player.BlockLogs {
+			if bID == player.BlockLogs || bID == player.BlockSand {
 				widthBadge = t.Hint.Sprint("[Full]")
 			} else if cfg.IsFullWidth(bID) {
 				widthBadge = t.Highlight.Sprint("[Full]")
@@ -535,18 +533,27 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 21
+			nameLen := 25
 			if boxWidth < 70 {
-				nameLen = 16
+				nameLen = 19
 			}
 			iconBadge := padIcon(meta.icon)
-			nameStr := padRight(meta.name, nameLen)
+			nameTrunc := renderer.TruncateVisible(meta.name, nameLen)
+			nameStr := padRight(nameTrunc, nameLen)
 
 			upBtn := t.Hint.Sprint("[ ▲ Up ]")
 			downBtn := t.Hint.Sprint("[ ▼ Down ]")
 			if i == selectedIdx {
 				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+			}
+			if boxWidth < 74 {
+				upBtn = t.Hint.Sprint("[▲]")
+				downBtn = t.Hint.Sprint("[▼]")
+				if i == selectedIdx {
+					upBtn = t.Highlight.Sprint("[▲]")
+					downBtn = t.Highlight.Sprint("[▼]")
+				}
 			}
 
 			rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s %s",
@@ -578,7 +585,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLocation:     "🧭 Location & Mastery",
 		player.BlockCombatStats:  "⚔️ Live Combat Stats",
 		player.BlockSorcery:      "📖 Equipped Sorcery",
-		player.BlockSand:         "💥 Clash Visualizer",
+		player.BlockSand:         "💥 Clash Visualizer (Full Width)",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "🕒 Session Overview",
@@ -611,7 +618,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if cfg.LayoutMode != "stacked" && termWidth >= 78 {
 		for i := 0; i < len(active); {
 			b := active[i]
-			if b == player.BlockLogs {
+			if b == player.BlockLogs || b == player.BlockSand {
 				name := getPreviewName(b)
 				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 				i++
@@ -619,7 +626,10 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			}
 			if cfg.IsFullWidth(b) {
 				name := getPreviewName(b)
-				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name+" (Full Width)")+t.CloseBracket)
+				if !strings.Contains(name, "(Full Width)") {
+					name += " (Full Width)"
+				}
+				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 				i++
 				continue
 			}
@@ -642,7 +652,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		for _, b := range active {
 			name := getPreviewName(b)
 			if b == player.BlockLogs {
-				name = "📜 Live Combat Logs"
+				name = "📜 Live Combat Logs (Full Width)"
 			}
 			previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 		}

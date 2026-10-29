@@ -1118,6 +1118,15 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if toggledBack.IsFullWidth(BlockBars) {
 		t.Errorf("Expected BlockBars to be split after toggling back")
 	}
+	// Verify Logs and Sand cannot be toggled to split
+	toggledSand := p.ToggleLogViewerBlockWidth(BlockSand)
+	if !toggledSand.IsFullWidth(BlockSand) {
+		t.Errorf("Expected BlockSand to remain permanently full width")
+	}
+	toggledLogs := p.ToggleLogViewerBlockWidth(BlockLogs)
+	if !toggledLogs.IsFullWidth(BlockLogs) {
+		t.Errorf("Expected BlockLogs to remain permanently full width")
+	}
 
 	// 5. Normalization on missing blocks
 	corruptCfg := LogViewerConfig{

@@ -195,16 +195,13 @@ func (cfg LogViewerConfig) IsFullWidth(blockID string) bool {
 	if cfg.LayoutMode == "stacked" {
 		return true
 	}
-	if blockID == BlockLogs {
+	if blockID == BlockLogs || blockID == BlockSand {
 		return true
 	}
 	if cfg.FullWidth != nil {
 		if val, exists := cfg.FullWidth[blockID]; exists {
 			return val
 		}
-	}
-	if blockID == BlockSand {
-		return true
 	}
 	return false
 }
@@ -1470,16 +1467,14 @@ func (p *Player) ToggleLogViewerBlockWidth(blockID string) LogViewerConfig {
 		p.base.LogViewer = &def
 	}
 	p.base.LogViewer.Normalize()
-	if blockID == BlockLogs {
-		// Logs block is strictly full-width
+	if blockID == BlockLogs || blockID == BlockSand {
+		// Logs and Clash Visualizer are strictly full-width
 		return p.base.LogViewer.Clone()
 	}
 	curr := false
 	if p.base.LogViewer.FullWidth != nil {
 		if val, exists := p.base.LogViewer.FullWidth[blockID]; exists {
 			curr = val
-		} else if blockID == BlockSand {
-			curr = true
 		}
 	}
 	p.base.LogViewer.FullWidth[blockID] = !curr
