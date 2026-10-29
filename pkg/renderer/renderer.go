@@ -4,7 +4,9 @@ package renderer
 
 import (
 	"bufio"
+	"fmt"
 	"io"
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -810,4 +812,55 @@ func (r *TerminalRenderer) RenderFrame(frameContent string) {
 	_ = r.writer.Flush()
 	r.previousLines = currentLines
 	r.maxLinesRendered = len(currentLines)
+}
+
+// FormatCompactNumber converts an integer into a clean, human-readable shortened representation
+// (e.g. 100000 -> "100k", 2500000 -> "2.5M", 10049000 -> "10M") to conserve terminal space in limited widths.
+func FormatCompactNumber(n int64) string {
+	sign := ""
+	if n < 0 {
+		sign = "-"
+	}
+	absN := n
+	if absN < 0 {
+		absN = -absN
+	}
+
+	if absN < 1000 {
+		return fmt.Sprintf("%s%d", sign, absN)
+	}
+
+	if absN >= 1_000_000_000 {
+		v := float64(absN) / 1_000_000_000.0
+		if v >= 100 || math.Abs(v-math.Round(v)) < 0.05 {
+			return fmt.Sprintf("%s%dB", sign, int64(math.Round(v)))
+		}
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%s%.1f", sign, v), "0"), ".") + "B"
+	}
+
+	if absN >= 1_000_000 {
+		v := float64(absN) / 1_000_000.0
+		if math.Round(v) >= 1000 {
+			return fmt.Sprintf("%s1B", sign)
+		}
+		if v >= 100 || math.Abs(v-math.Round(v)) < 0.05 {
+			return fmt.Sprintf("%s%dM", sign, int64(math.Round(v)))
+		}
+		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%s%.1f", sign, v), "0"), ".") + "M"
+	}
+
+	// Thousands: 1,000 <= absN < 1,000,000
+	v := float64(absN) / 1000.0
+	if math.Round(v) >= 1000 {
+		return fmt.Sprintf("%s1M", sign)
+	}
+	if v >= 100 || math.Abs(v-math.Round(v)) < 0.05 {
+		return fmt.Sprintf("%s%dk", sign, int64(math.Round(v)))
+	}
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%s%.1f", sign, v), "0"), ".") + "k"
+}
+
+// FormatCompactNumberFloat formats a floating point value (such as XP) using compact notation.
+func FormatCompactNumberFloat(n float64) string {
+	return FormatCompactNumber(int64(math.Round(n)))
 }

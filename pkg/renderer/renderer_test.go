@@ -525,4 +525,51 @@ func TestParseMouseClick(t *testing.T) {
 	}
 }
 
+func TestFormatCompactNumber(t *testing.T) {
+	cases := []struct {
+		input int64
+		want  string
+	}{
+		{0, "0"},
+		{5, "5"},
+		{250, "250"},
+		{999, "999"},
+		{1000, "1k"},
+		{1050, "1.1k"},
+		{1500, "1.5k"},
+		{9999, "10k"},
+		{10000, "10k"},
+		{25500, "25.5k"},
+		{50000, "50k"},
+		{100000, "100k"},
+		{250000, "250k"},
+		{999499, "999k"},
+		{999999, "1M"},
+		{1000000, "1M"},
+		{2500000, "2.5M"},
+		{10049000, "10M"},
+		{50000000, "50M"},
+		{1000000000, "1B"},
+		{2500000000, "2.5B"},
+		{-500, "-500"},
+		{-100000, "-100k"},
+		{-2500000, "-2.5M"},
+	}
+
+	for _, tc := range cases {
+		got := FormatCompactNumber(tc.input)
+		if got != tc.want {
+			t.Errorf("FormatCompactNumber(%d) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
+
+	// Test Float variant
+	if FormatCompactNumberFloat(50000.0) != "50k" {
+		t.Errorf("FormatCompactNumberFloat(50000.0) failed: %s", FormatCompactNumberFloat(50000.0))
+	}
+	if FormatCompactNumberFloat(10049000.0) != "10M" {
+		t.Errorf("FormatCompactNumberFloat(10049000.0) failed: %s", FormatCompactNumberFloat(10049000.0))
+	}
+}
+
 

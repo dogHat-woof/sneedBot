@@ -213,22 +213,42 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 	}
 	hpGauge := t.renderProgressBar(hpPct, barWidth, hpColor, t.Grey)
 	lvlBadge := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
+
+	hpFull := fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+	hpCompactNum := fmt.Sprintf("%s • HP: [%s] %s/%s (%d%%)", lvlBadge, hpGauge, renderer.FormatCompactNumber(pSnap.HP), renderer.FormatCompactNumber(maxHP), int(hpPct*100))
+	hpNoPct := fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	hpCompactNoPct := fmt.Sprintf("%s • HP: [%s] %s/%s", lvlBadge, hpGauge, renderer.FormatCompactNumber(pSnap.HP), renderer.FormatCompactNumber(maxHP))
+
 	var hpText string
-	if innerWidth < 36 {
-		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	if renderer.VisibleLen(hpFull) <= innerWidth {
+		hpText = hpFull
+	} else if renderer.VisibleLen(hpCompactNum) <= innerWidth {
+		hpText = hpCompactNum
+	} else if renderer.VisibleLen(hpNoPct) <= innerWidth {
+		hpText = hpNoPct
 	} else {
-		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+		hpText = hpCompactNoPct
 	}
 
 	// 2. Player XP
 	reqXP := int64(player.RequiredXP(pSnap.Level))
 	xpPct := float64(pSnap.XP) / float64(max(int64(1), reqXP))
 	xpGauge := t.renderProgressBar(xpPct, barWidth, t.LightPurpleBold, t.Grey)
+
+	xpFull := fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+	xpCompactNum := fmt.Sprintf("XP: [%s] %s/%s (%d%%)", xpGauge, renderer.FormatCompactNumber(int64(pSnap.XP)), renderer.FormatCompactNumber(reqXP), int(xpPct*100))
+	xpNoPct := fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	xpCompactNoPct := fmt.Sprintf("XP: [%s] %s/%s", xpGauge, renderer.FormatCompactNumber(int64(pSnap.XP)), renderer.FormatCompactNumber(reqXP))
+
 	var xpText string
-	if innerWidth < 36 {
-		xpText = fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	if renderer.VisibleLen(xpFull) <= innerWidth {
+		xpText = xpFull
+	} else if renderer.VisibleLen(xpCompactNum) <= innerWidth {
+		xpText = xpCompactNum
+	} else if renderer.VisibleLen(xpNoPct) <= innerWidth {
+		xpText = xpNoPct
 	} else {
-		xpText = fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+		xpText = xpCompactNoPct
 	}
 
 	// 3. Enemy HP / Status
@@ -241,33 +261,42 @@ func (t *Theme) RenderBarsBlock(innerWidth int, pSnap player.Snapshot, activeEne
 		foePrefix := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(activeEnemy.Name))
 		prefixLen := renderer.VisibleLen(foePrefix)
 
-		// Suffix with percentage
+		// Suffix options from most detailed to most compact
 		suffixPct := fmt.Sprintf(" %d/%d (%d%%)", activeEnemy.CurrentHP, eMaxHP, ePctInt)
-		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
-
-		// Compact suffix without percentage
+		suffixPctComp := fmt.Sprintf(" %s/%s (%d%%)", renderer.FormatCompactNumber(activeEnemy.CurrentHP), renderer.FormatCompactNumber(eMaxHP), ePctInt)
 		suffixShort := fmt.Sprintf(" %d/%d", activeEnemy.CurrentHP, eMaxHP)
+		suffixShortComp := fmt.Sprintf(" %s/%s", renderer.FormatCompactNumber(activeEnemy.CurrentHP), renderer.FormatCompactNumber(eMaxHP))
+
+		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
+		neededPctComp := prefixLen + 2 + renderer.VisibleLen(suffixPctComp)
 		neededShort := prefixLen + 2 + renderer.VisibleLen(suffixShort)
+		neededShortComp := prefixLen + 2 + renderer.VisibleLen(suffixShortComp)
 
 		if innerWidth >= 34 && neededPct+3 <= innerWidth {
-			// Fits cleanly with percentage and at least a 3-character bar
 			foeBarWidth := min(barWidth, innerWidth-neededPct)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
 			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPct)
+		} else if innerWidth >= 32 && neededPctComp+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededPctComp)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPctComp)
 		} else if neededShort+3 <= innerWidth {
-			// Compact fallback without percentage
 			foeBarWidth := min(barWidth, innerWidth-neededShort)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
 			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShort)
+		} else if neededShortComp+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededShortComp)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShortComp)
 		} else {
 			// Very narrow width or very long enemy name: truncate enemy name to preserve bar and HP values
-			shortLen := renderer.VisibleLen(suffixShort)
+			shortLen := renderer.VisibleLen(suffixShortComp)
 			maxNameLen := max(4, innerWidth-5-2-3-shortLen) // "Foe: " (5) + "[]" (2) + bar (3) + suffix
 			truncatedName := renderer.TruncateVisible(activeEnemy.Name, maxNameLen)
 			prefixTrunc := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(truncatedName))
 			foeBarWidth := max(3, innerWidth-renderer.VisibleLen(prefixTrunc)-2-shortLen)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
-			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShort)
+			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShortComp)
 		}
 	} else {
 		if innerWidth < 34 {
@@ -326,7 +355,14 @@ func (t *Theme) RenderLocationBlock(innerWidth int, pSnap player.Snapshot) []str
 		zmPct = zm.XP / float64(reqXP)
 	}
 	zmGauge := t.renderProgressBar(zmPct, barWidth, t.GoldBold, t.Grey)
-	line3 := fmt.Sprintf("Prog: [%s] %d/%d (%d%%)", zmGauge, int64(zm.XP), reqXP, int(zmPct*100))
+	line3Full := fmt.Sprintf("Prog: [%s] %d/%d (%d%%)", zmGauge, int64(zm.XP), reqXP, int(zmPct*100))
+	line3Comp := fmt.Sprintf("Prog: [%s] %s/%s (%d%%)", zmGauge, renderer.FormatCompactNumber(int64(zm.XP)), renderer.FormatCompactNumber(reqXP), int(zmPct*100))
+	var line3 string
+	if renderer.VisibleLen(line3Full) <= innerWidth {
+		line3 = line3Full
+	} else {
+		line3 = line3Comp
+	}
 
 	return []string{line1, line2, line3}
 }
@@ -511,10 +547,24 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 	goldLoot := t.GoldBold.Sprintf("👑 %d", sess.GoldGained)
 	ticketLoot := t.TicketBold.Sprintf("%s%d", ticketIcon, sess.TicketsGained)
 
-	if innerWidth < 34 {
-		line2 = fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+	ironLootComp := t.IronBold.Sprintf("%s%s", ironIcon, renderer.FormatCompactNumber(sess.IronGained))
+	silverLootComp := t.SilverBold.Sprintf("🪙 %s", renderer.FormatCompactNumber(sess.SilverGained))
+	goldLootComp := t.GoldBold.Sprintf("👑 %s", renderer.FormatCompactNumber(sess.GoldGained))
+	ticketLootComp := t.TicketBold.Sprintf("%s%s", ticketIcon, renderer.FormatCompactNumber(sess.TicketsGained))
+
+	line2Full := fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+	line2Tight := fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+	line2Comp := fmt.Sprintf("Loot: %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+	line2TightComp := fmt.Sprintf("Loot: %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+
+	if renderer.VisibleLen(line2Full) <= innerWidth {
+		line2 = line2Full
+	} else if renderer.VisibleLen(line2Tight) <= innerWidth {
+		line2 = line2Tight
+	} else if renderer.VisibleLen(line2Comp) <= innerWidth {
+		line2 = line2Comp
 	} else {
-		line2 = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
+		line2 = line2TightComp
 	}
 
 	petName := ""
@@ -532,21 +582,20 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 
 	xpFull := fmt.Sprintf("XP Gained: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
 	xpShort := fmt.Sprintf("XP: %s", t.XPBold.Sprintf("+%.0f", sess.XPGained))
-
-	var xpStr string
-	if innerWidth < 38 {
-		xpStr = xpShort
-	} else {
-		xpStr = xpFull
-	}
+	xpComp := fmt.Sprintf("XP: %s", t.XPBold.Sprintf("+%s", renderer.FormatCompactNumberFloat(sess.XPGained)))
 
 	petStatus := ""
 	if petName != "" {
 		petStatus = fmt.Sprintf(" • Pet: %s", t.PetBold.Sprint(petName))
 	}
 
-	if renderer.VisibleLen(xpStr+petStatus) > innerWidth && renderer.VisibleLen(xpShort+petStatus) <= innerWidth {
+	var xpStr string
+	if renderer.VisibleLen(xpFull+petStatus) <= innerWidth {
+		xpStr = xpFull
+	} else if renderer.VisibleLen(xpShort+petStatus) <= innerWidth {
 		xpStr = xpShort
+	} else {
+		xpStr = xpComp
 	}
 	line3 := xpStr + petStatus
 
@@ -561,33 +610,97 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 		ironIcon = "⛏️  "
 		ticketIcon = "🎟️  "
 	}
-	ironBadge := t.IronBold.Sprintf("%s%d Iron", ironIcon, pSnap.Iron)
-	silverBadge := t.SilverBold.Sprintf("🪙 %d Silver", pSnap.Silver)
-	goldBadge := t.GoldBold.Sprintf("👑 %d Gold", pSnap.Gold)
-	ticketBadge := t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, pSnap.Ticket)
 
-	var line1, line2, line3 string
-	if innerWidth < 36 {
-		line1 = fmt.Sprintf("%s   %s", ironBadge, silverBadge)
-		line2 = fmt.Sprintf("%s   %s", goldBadge, ticketBadge)
+	ironNum := pSnap.Iron
+	silverNum := pSnap.Silver
+	goldNum := pSnap.Gold
+	ticketNum := pSnap.Ticket
+
+	ironComp := renderer.FormatCompactNumber(ironNum)
+	silverComp := renderer.FormatCompactNumber(silverNum)
+	goldComp := renderer.FormatCompactNumber(goldNum)
+	ticketComp := renderer.FormatCompactNumber(ticketNum)
+
+	// Line 1: Iron & Silver progressive fallback
+	l1FullWide := fmt.Sprintf("%s    •    %s", t.IronBold.Sprintf("%s%d Iron", ironIcon, ironNum), t.SilverBold.Sprintf("🪙 %d Silver", silverNum))
+	l1FullTight := fmt.Sprintf("%s   %s", t.IronBold.Sprintf("%s%d Iron", ironIcon, ironNum), t.SilverBold.Sprintf("🪙 %d Silver", silverNum))
+	l1CompWide := fmt.Sprintf("%s    •    %s", t.IronBold.Sprintf("%s%s Iron", ironIcon, ironComp), t.SilverBold.Sprintf("🪙 %s Silver", silverComp))
+	l1CompTight := fmt.Sprintf("%s   %s", t.IronBold.Sprintf("%s%s Iron", ironIcon, ironComp), t.SilverBold.Sprintf("🪙 %s Silver", silverComp))
+	l1NoWordsWide := fmt.Sprintf("%s    •    %s", t.IronBold.Sprintf("%s%s", ironIcon, ironComp), t.SilverBold.Sprintf("🪙 %s", silverComp))
+	l1NoWordsTight := fmt.Sprintf("%s   %s", t.IronBold.Sprintf("%s%s", ironIcon, ironComp), t.SilverBold.Sprintf("🪙 %s", silverComp))
+
+	var line1 string
+	if renderer.VisibleLen(l1FullWide) <= innerWidth {
+		line1 = l1FullWide
+	} else if renderer.VisibleLen(l1FullTight) <= innerWidth {
+		line1 = l1FullTight
+	} else if renderer.VisibleLen(l1CompWide) <= innerWidth {
+		line1 = l1CompWide
+	} else if renderer.VisibleLen(l1CompTight) <= innerWidth {
+		line1 = l1CompTight
+	} else if renderer.VisibleLen(l1NoWordsWide) <= innerWidth {
+		line1 = l1NoWordsWide
 	} else {
-		line1 = fmt.Sprintf("%s    •    %s", ironBadge, silverBadge)
-		line2 = fmt.Sprintf("%s    •    %s", goldBadge, ticketBadge)
+		line1 = l1NoWordsTight
 	}
 
+	// Line 2: Gold & Tickets progressive fallback
+	l2FullWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
+	l2FullTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %d Gold", goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
+	l2CompWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
+	l2CompTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s Gold", goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
+	l2NoWordsWide := fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+	l2NoWordsTight := fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("👑 %s", goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+
+	var line2 string
+	if renderer.VisibleLen(l2FullWide) <= innerWidth {
+		line2 = l2FullWide
+	} else if renderer.VisibleLen(l2FullTight) <= innerWidth {
+		line2 = l2FullTight
+	} else if renderer.VisibleLen(l2CompWide) <= innerWidth {
+		line2 = l2CompWide
+	} else if renderer.VisibleLen(l2CompTight) <= innerWidth {
+		line2 = l2CompTight
+	} else if renderer.VisibleLen(l2NoWordsWide) <= innerWidth {
+		line2 = l2NoWordsWide
+	} else {
+		line2 = l2NoWordsTight
+	}
+
+	// Line 3: Gems or Lifetime Iron
+	var line3 string
 	gemsTotal := pSnap.Gems.Total()
 	if gemsTotal > 0 {
 		windIcon := padIcon("🌪️")
-		line3 = fmt.Sprintf("Gems: %s %s %s %s",
+		gemsFull := fmt.Sprintf("Gems: %s %s %s %s",
 			t.GreenBold.Sprintf("🪨%d", pSnap.Gems.Earth),
 			t.RedBold.Sprintf("🔥%d", pSnap.Gems.Fire),
 			t.LightBlueBold.Sprintf("💧%d", pSnap.Gems.Water),
 			t.YellowBold.Sprintf("%s%d", windIcon, pSnap.Gems.Wind),
 		)
-	} else if innerWidth < 36 {
-		line3 = t.Hint.Sprintf("Lifetime Iron: %s%d", ironIcon, pSnap.Meta.IronGained)
+		gemsComp := fmt.Sprintf("Gems: %s %s %s %s",
+			t.GreenBold.Sprintf("🪨%s", renderer.FormatCompactNumber(pSnap.Gems.Earth)),
+			t.RedBold.Sprintf("🔥%s", renderer.FormatCompactNumber(pSnap.Gems.Fire)),
+			t.LightBlueBold.Sprintf("💧%s", renderer.FormatCompactNumber(pSnap.Gems.Water)),
+			t.YellowBold.Sprintf("%s%s", windIcon, renderer.FormatCompactNumber(pSnap.Gems.Wind)),
+		)
+		if renderer.VisibleLen(gemsFull) <= innerWidth {
+			line3 = gemsFull
+		} else {
+			line3 = gemsComp
+		}
 	} else {
-		line3 = t.Hint.Sprintf("Lifetime Iron Earned: %s%d", ironIcon, pSnap.Meta.IronGained)
+		lifeFull := t.Hint.Sprintf("Lifetime Iron Earned: %s%d", ironIcon, pSnap.Meta.IronGained)
+		lifeShort := t.Hint.Sprintf("Lifetime Iron: %s%d", ironIcon, pSnap.Meta.IronGained)
+		lifeComp := t.Hint.Sprintf("Lifetime Iron: %s%s", ironIcon, renderer.FormatCompactNumber(pSnap.Meta.IronGained))
+
+		if renderer.VisibleLen(lifeFull) <= innerWidth {
+			line3 = lifeFull
+		} else if renderer.VisibleLen(lifeShort) <= innerWidth {
+			line3 = lifeShort
+		} else {
+			line3 = lifeComp
+		}
 	}
 
 	return []string{line1, line2, line3}

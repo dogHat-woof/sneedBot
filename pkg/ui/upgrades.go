@@ -105,20 +105,28 @@ func (t *Theme) FormatCostCompact(cost player.UpgradeCost, currentLvl int, maxLv
 
 // UpgradeCostLayout stores column layout widths and display mode for aligned rendering.
 type UpgradeCostLayout struct {
-	UseCompact   bool
-	MaxIronLen   int
-	MaxSilverLen int
-	MaxGoldLen   int
-	MaxTicketLen int
-	HasIron      bool
-	HasSilver    bool
-	HasGold      bool
-	HasTicket    bool
-	MaxCostLen   int
+	UseCompact     bool
+	UseCompactNums bool
+	MaxIronLen     int
+	MaxSilverLen   int
+	MaxGoldLen     int
+	MaxTicketLen   int
+	HasIron        bool
+	HasSilver      bool
+	HasGold        bool
+	HasTicket      bool
+	MaxCostLen     int
+}
+
+func formatCostNum(n int64, compactNums bool) string {
+	if compactNums {
+		return renderer.FormatCompactNumber(n)
+	}
+	return fmt.Sprintf("%d", n)
 }
 
 // ComputeCostLayout calculates maximum currency column widths across a set of upgrade items
-// and determines if compact (emoji + number only) display mode is needed based strictly on available width.
+// and determines if compact (emoji + number only or compact numbers) display mode is needed based strictly on available width.
 func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int, optMaxStatLen ...int) UpgradeCostLayout {
 	var layout UpgradeCostLayout
 	var maxIron, maxSilver, maxGold, maxTicket int64
@@ -153,40 +161,6 @@ func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int, op
 		}
 	}
 
-	if maxIron > 0 {
-		layout.MaxIronLen = len(fmt.Sprintf("%d", maxIron))
-	} else {
-		layout.MaxIronLen = 1
-	}
-	if maxSilver > 0 {
-		layout.MaxSilverLen = len(fmt.Sprintf("%d", maxSilver))
-	} else {
-		layout.MaxSilverLen = 1
-	}
-	if maxGold > 0 {
-		layout.MaxGoldLen = len(fmt.Sprintf("%d", maxGold))
-	} else {
-		layout.MaxGoldLen = 1
-	}
-	if maxTicket > 0 {
-		layout.MaxTicketLen = len(fmt.Sprintf("%d", maxTicket))
-	} else {
-		layout.MaxTicketLen = 1
-	}
-
-	// Measure maximum cost length when full currency names are included
-	layout.UseCompact = false
-	maxFullCostLen := 0
-	for _, it := range items {
-		if it.Level >= it.MaxLevel {
-			continue
-		}
-		costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
-		if l := renderer.VisibleLen(costBadge); l > maxFullCostLen {
-			maxFullCostLen = l
-		}
-	}
-
 	maxStatLen := 10
 	if len(optMaxStatLen) > 0 {
 		maxStatLen = optMaxStatLen[0]
@@ -199,26 +173,67 @@ func (t *Theme) ComputeCostLayout(items []UpgradeDisplayItem, innerWidth int, op
 	leftCompactLen := 32
 	buyLen := 11 // [ Buy → ] (9) + 2 spaces padding
 
-	// Only omit the name of the resource when required because there isn't enough available width
-	if innerWidth >= leftFullLen+buyLen+maxFullCostLen {
-		layout.UseCompact = false
-	} else if innerWidth >= leftCompactLen+buyLen+maxFullCostLen {
-		layout.UseCompact = false
-	} else {
-		layout.UseCompact = true
-	}
-
-	// Calculate final MaxCostLen based on the chosen mode
-	layout.MaxCostLen = 0
-	for _, it := range items {
-		costBadge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, layout)
-		l := renderer.VisibleLen(costBadge)
-		if l > layout.MaxCostLen {
-			layout.MaxCostLen = l
+	calcMaxLen := func(useCompact, useCompactNums bool) (UpgradeCostLayout, int) {
+		l := layout
+		l.UseCompact = useCompact
+		l.UseCompactNums = useCompactNums
+		if maxIron > 0 {
+			l.MaxIronLen = len(formatCostNum(maxIron, useCompactNums))
+		} else {
+			l.MaxIronLen = 1
 		}
+		if maxSilver > 0 {
+			l.MaxSilverLen = len(formatCostNum(maxSilver, useCompactNums))
+		} else {
+			l.MaxSilverLen = 1
+		}
+		if maxGold > 0 {
+			l.MaxGoldLen = len(formatCostNum(maxGold, useCompactNums))
+		} else {
+			l.MaxGoldLen = 1
+		}
+		if maxTicket > 0 {
+			l.MaxTicketLen = len(formatCostNum(maxTicket, useCompactNums))
+		} else {
+			l.MaxTicketLen = 1
+		}
+
+		maxCost := 0
+		for _, it := range items {
+			if it.Level >= it.MaxLevel {
+				continue
+			}
+			badge := t.FormatCostAligned(it.Cost, it.Level, it.MaxLevel, l)
+			if visLen := renderer.VisibleLen(badge); visLen > maxCost {
+				maxCost = visLen
+			}
+		}
+		l.MaxCostLen = maxCost
+		return l, maxCost
 	}
 
-	return layout
+	// Mode 1: Full words + full numbers
+	l1, c1 := calcMaxLen(false, false)
+	// Mode 2: Full words + compact numbers (e.g. 10k Iron)
+	l2, c2 := calcMaxLen(false, true)
+	// Mode 3: Compact words (emoji only) + full numbers
+	l3, c3 := calcMaxLen(true, false)
+	// Mode 4: Compact words + compact numbers
+	l4, _ := calcMaxLen(true, true)
+
+	if innerWidth >= leftFullLen+buyLen+c1 {
+		return l1
+	} else if innerWidth >= leftCompactLen+buyLen+c1 {
+		return l1
+	} else if innerWidth >= leftFullLen+buyLen+c2 {
+		return l2
+	} else if innerWidth >= leftCompactLen+buyLen+c2 {
+		return l2
+	} else if innerWidth >= leftCompactLen+buyLen+c3 {
+		return l3
+	} else {
+		return l4
+	}
 }
 
 // FormatCostAligned formats an UpgradeCost into an aligned visual string with right-aligned numbers
@@ -229,64 +244,56 @@ func (t *Theme) FormatCostAligned(cost player.UpgradeCost, currentLvl, maxLvl in
 	}
 
 	var parts []string
-	if layout.UseCompact {
-		// Emoji + Number only without currency word labels
-		if cost.Iron > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxIronLen, cost.Iron)
+	if cost.Iron > 0 {
+		numStr := fmt.Sprintf("%*s", layout.MaxIronLen, formatCostNum(cost.Iron, layout.UseCompactNums))
+		if layout.UseCompact {
 			parts = append(parts, t.IronBold.Sprintf("%s%s", padIcon("⛏️"), numStr))
-		} else if layout.HasIron && (cost.Silver > 0 || cost.Gold > 0 || cost.Ticket > 0) {
-			blankLen := renderer.VisibleLen(padIcon("⛏️")) + layout.MaxIronLen
-			parts = append(parts, getSpaces(blankLen))
-		}
-
-		if cost.Silver > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxSilverLen, cost.Silver)
-			parts = append(parts, t.SilverBold.Sprintf("%s%s", padIcon("🪙"), numStr))
-		} else if layout.HasSilver && (cost.Gold > 0 || cost.Ticket > 0) {
-			blankLen := renderer.VisibleLen(padIcon("🪙")) + layout.MaxSilverLen
-			parts = append(parts, getSpaces(blankLen))
-		}
-
-		if cost.Gold > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxGoldLen, cost.Gold)
-			parts = append(parts, t.GoldBold.Sprintf("%s%s", padIcon("👑"), numStr))
-		} else if layout.HasGold && cost.Ticket > 0 {
-			blankLen := renderer.VisibleLen(padIcon("👑")) + layout.MaxGoldLen
-			parts = append(parts, getSpaces(blankLen))
-		}
-
-		if cost.Ticket > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxTicketLen, cost.Ticket)
-			parts = append(parts, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), numStr))
-		}
-	} else {
-		// Non-compact (retains currency word labels like "Iron", "Silver", "Gold", "Ticket")
-		if cost.Iron > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxIronLen, cost.Iron)
+		} else {
 			parts = append(parts, t.IronBold.Sprintf("%s%s Iron", padIcon("⛏️"), numStr))
-		} else if layout.HasIron && (cost.Silver > 0 || cost.Gold > 0 || cost.Ticket > 0) {
-			blankLen := renderer.VisibleLen(padIcon("⛏️")) + layout.MaxIronLen + len(" Iron")
-			parts = append(parts, getSpaces(blankLen))
 		}
+	} else if layout.HasIron && (cost.Silver > 0 || cost.Gold > 0 || cost.Ticket > 0) {
+		blankLen := renderer.VisibleLen(padIcon("⛏️")) + layout.MaxIronLen
+		if !layout.UseCompact {
+			blankLen += len(" Iron")
+		}
+		parts = append(parts, getSpaces(blankLen))
+	}
 
-		if cost.Silver > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxSilverLen, cost.Silver)
+	if cost.Silver > 0 {
+		numStr := fmt.Sprintf("%*s", layout.MaxSilverLen, formatCostNum(cost.Silver, layout.UseCompactNums))
+		if layout.UseCompact {
+			parts = append(parts, t.SilverBold.Sprintf("%s%s", padIcon("🪙"), numStr))
+		} else {
 			parts = append(parts, t.SilverBold.Sprintf("%s%s Silver", padIcon("🪙"), numStr))
-		} else if layout.HasSilver && (cost.Gold > 0 || cost.Ticket > 0) {
-			blankLen := renderer.VisibleLen(padIcon("🪙")) + layout.MaxSilverLen + len(" Silver")
-			parts = append(parts, getSpaces(blankLen))
 		}
+	} else if layout.HasSilver && (cost.Gold > 0 || cost.Ticket > 0) {
+		blankLen := renderer.VisibleLen(padIcon("🪙")) + layout.MaxSilverLen
+		if !layout.UseCompact {
+			blankLen += len(" Silver")
+		}
+		parts = append(parts, getSpaces(blankLen))
+	}
 
-		if cost.Gold > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxGoldLen, cost.Gold)
+	if cost.Gold > 0 {
+		numStr := fmt.Sprintf("%*s", layout.MaxGoldLen, formatCostNum(cost.Gold, layout.UseCompactNums))
+		if layout.UseCompact {
+			parts = append(parts, t.GoldBold.Sprintf("%s%s", padIcon("👑"), numStr))
+		} else {
 			parts = append(parts, t.GoldBold.Sprintf("%s%s Gold", padIcon("👑"), numStr))
-		} else if layout.HasGold && cost.Ticket > 0 {
-			blankLen := renderer.VisibleLen(padIcon("👑")) + layout.MaxGoldLen + len(" Gold")
-			parts = append(parts, getSpaces(blankLen))
 		}
+	} else if layout.HasGold && cost.Ticket > 0 {
+		blankLen := renderer.VisibleLen(padIcon("👑")) + layout.MaxGoldLen
+		if !layout.UseCompact {
+			blankLen += len(" Gold")
+		}
+		parts = append(parts, getSpaces(blankLen))
+	}
 
-		if cost.Ticket > 0 {
-			numStr := fmt.Sprintf("%*d", layout.MaxTicketLen, cost.Ticket)
+	if cost.Ticket > 0 {
+		numStr := fmt.Sprintf("%*s", layout.MaxTicketLen, formatCostNum(cost.Ticket, layout.UseCompactNums))
+		if layout.UseCompact {
+			parts = append(parts, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), numStr))
+		} else {
 			parts = append(parts, t.TicketBold.Sprintf("%s%s Ticket", padIcon("🎟️"), numStr))
 		}
 	}
@@ -304,33 +311,55 @@ func (t *Theme) formatTreasuryCard(pSnap player.Snapshot, maxBoxWidth, termWidth
 		return nil
 	}
 
-	var fullItems, compactItems []string
-	fullItems = append(fullItems, t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron))
-	compactItems = append(compactItems, t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron))
+	ironCompact := renderer.FormatCompactNumber(pSnap.Iron)
+	silverCompact := renderer.FormatCompactNumber(pSnap.Silver)
+	goldCompact := renderer.FormatCompactNumber(pSnap.Gold)
+	crystCompact := renderer.FormatCompactNumber(pSnap.NightCrystal)
+	ticketCompact := renderer.FormatCompactNumber(pSnap.Ticket)
 
-	fullItems = append(fullItems, t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver))
-	compactItems = append(compactItems, t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver))
+	var tier1Items, tier2Items, tier3Items, tier4Items []string
 
-	fullItems = append(fullItems, t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold))
-	compactItems = append(compactItems, t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold))
+	tier1Items = append(tier1Items, t.IronBold.Sprintf("%s%d Iron", padIcon("⛏️"), pSnap.Iron))
+	tier2Items = append(tier2Items, t.IronBold.Sprintf("%s%s Iron", padIcon("⛏️"), ironCompact))
+	tier3Items = append(tier3Items, t.IronBold.Sprintf("%s%d", padIcon("⛏️"), pSnap.Iron))
+	tier4Items = append(tier4Items, t.IronBold.Sprintf("%s%s", padIcon("⛏️"), ironCompact))
+
+	tier1Items = append(tier1Items, t.SilverBold.Sprintf("%s%d Silver", padIcon("🪙"), pSnap.Silver))
+	tier2Items = append(tier2Items, t.SilverBold.Sprintf("%s%s Silver", padIcon("🪙"), silverCompact))
+	tier3Items = append(tier3Items, t.SilverBold.Sprintf("%s%d", padIcon("🪙"), pSnap.Silver))
+	tier4Items = append(tier4Items, t.SilverBold.Sprintf("%s%s", padIcon("🪙"), silverCompact))
+
+	tier1Items = append(tier1Items, t.GoldBold.Sprintf("%s%d Gold", padIcon("👑"), pSnap.Gold))
+	tier2Items = append(tier2Items, t.GoldBold.Sprintf("%s%s Gold", padIcon("👑"), goldCompact))
+	tier3Items = append(tier3Items, t.GoldBold.Sprintf("%s%d", padIcon("👑"), pSnap.Gold))
+	tier4Items = append(tier4Items, t.GoldBold.Sprintf("%s%s", padIcon("👑"), goldCompact))
 
 	if pSnap.HasPrestigeUnlocked() || pSnap.NightCrystal > 0 {
-		fullItems = append(fullItems, t.PurpleBold.Sprintf("%s%d Crystals", padIcon("🔮"), pSnap.NightCrystal))
-		compactItems = append(compactItems, t.PurpleBold.Sprintf("%s%d", padIcon("🔮"), pSnap.NightCrystal))
+		tier1Items = append(tier1Items, t.PurpleBold.Sprintf("%s%d Crystals", padIcon("🔮"), pSnap.NightCrystal))
+		tier2Items = append(tier2Items, t.PurpleBold.Sprintf("%s%s Crystals", padIcon("🔮"), crystCompact))
+		tier3Items = append(tier3Items, t.PurpleBold.Sprintf("%s%d", padIcon("🔮"), pSnap.NightCrystal))
+		tier4Items = append(tier4Items, t.PurpleBold.Sprintf("%s%s", padIcon("🔮"), crystCompact))
 	}
 
-	fullItems = append(fullItems, t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket))
-	compactItems = append(compactItems, t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket))
+	tier1Items = append(tier1Items, t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket))
+	tier2Items = append(tier2Items, t.TicketBold.Sprintf("%s%s Tickets", padIcon("🎟️"), ticketCompact))
+	tier3Items = append(tier3Items, t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket))
+	tier4Items = append(tier4Items, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), ticketCompact))
 
-	fullCurrLine := strings.Join(fullItems, "    •    ")
-	compactCurrLine := strings.Join(compactItems, "  ")
+	lineTier1 := strings.Join(tier1Items, "    •    ")
+	lineTier2 := strings.Join(tier2Items, "    •    ")
+	lineTier3 := strings.Join(tier3Items, "  ")
+	lineTier4 := strings.Join(tier4Items, "  ")
 
-	fullLen := renderer.VisibleLen(fullCurrLine)
 	var currLine string
-	if maxBoxWidth >= fullLen+6 && termWidth >= fullLen+6 {
-		currLine = fullCurrLine
+	if renderer.VisibleLen(lineTier1)+6 <= maxBoxWidth && renderer.VisibleLen(lineTier1)+6 <= termWidth {
+		currLine = lineTier1
+	} else if renderer.VisibleLen(lineTier2)+6 <= maxBoxWidth && renderer.VisibleLen(lineTier2)+6 <= termWidth {
+		currLine = lineTier2
+	} else if renderer.VisibleLen(lineTier3)+6 <= maxBoxWidth && renderer.VisibleLen(lineTier3)+6 <= termWidth {
+		currLine = lineTier3
 	} else {
-		currLine = compactCurrLine
+		currLine = lineTier4
 	}
 
 	currLen := renderer.VisibleLen(currLine)
@@ -362,44 +391,65 @@ func (t *Theme) formatPrestigeTreasuryCard(pSnap player.Snapshot, maxBoxWidth, t
 		return nil
 	}
 
-	var fullItems, compactItems []string
-	fullItems = append(fullItems, t.PurpleBold.Sprintf("%s%d Crystals", padIcon("🔮"), pSnap.NightCrystal))
-	compactItems = append(compactItems, t.PurpleBold.Sprintf("%s%d", padIcon("🔮"), pSnap.NightCrystal))
+	crystCompact := renderer.FormatCompactNumber(pSnap.NightCrystal)
+	earthCompact := renderer.FormatCompactNumber(pSnap.Gems.Earth)
+	fireCompact := renderer.FormatCompactNumber(pSnap.Gems.Fire)
+	waterCompact := renderer.FormatCompactNumber(pSnap.Gems.Water)
+	windCompact := renderer.FormatCompactNumber(pSnap.Gems.Wind)
+	ticketCompact := renderer.FormatCompactNumber(pSnap.Ticket)
 
-	fullItems = append(fullItems, t.GreenBold.Sprintf("%s%d Earth", padIcon("🌱"), pSnap.Gems.Earth))
-	compactItems = append(compactItems, t.GreenBold.Sprintf("%s%d", padIcon("🌱"), pSnap.Gems.Earth))
+	var tier1Items, tier2Items, tier3Items, tier4Items []string
 
-	fullItems = append(fullItems, t.RedBold.Sprintf("%s%d Fire", padIcon("🔥"), pSnap.Gems.Fire))
-	compactItems = append(compactItems, t.RedBold.Sprintf("%s%d", padIcon("🔥"), pSnap.Gems.Fire))
+	tier1Items = append(tier1Items, t.PurpleBold.Sprintf("%s%d Crystals", padIcon("🔮"), pSnap.NightCrystal))
+	tier2Items = append(tier2Items, t.PurpleBold.Sprintf("%s%s Crystals", padIcon("🔮"), crystCompact))
+	tier3Items = append(tier3Items, t.PurpleBold.Sprintf("%s%d", padIcon("🔮"), pSnap.NightCrystal))
+	tier4Items = append(tier4Items, t.PurpleBold.Sprintf("%s%s", padIcon("🔮"), crystCompact))
 
-	fullItems = append(fullItems, t.LightBlueBold.Sprintf("%s%d Water", padIcon("💧"), pSnap.Gems.Water))
-	compactItems = append(compactItems, t.LightBlueBold.Sprintf("%s%d", padIcon("💧"), pSnap.Gems.Water))
+	tier1Items = append(tier1Items, t.GreenBold.Sprintf("%s%d Earth", padIcon("🌱"), pSnap.Gems.Earth))
+	tier2Items = append(tier2Items, t.GreenBold.Sprintf("%s%s Earth", padIcon("🌱"), earthCompact))
+	tier3Items = append(tier3Items, t.GreenBold.Sprintf("%s%d", padIcon("🌱"), pSnap.Gems.Earth))
+	tier4Items = append(tier4Items, t.GreenBold.Sprintf("%s%s", padIcon("🌱"), earthCompact))
 
-	fullItems = append(fullItems, t.YellowBold.Sprintf("%s%d Wind", padIcon("💨"), pSnap.Gems.Wind))
-	compactItems = append(compactItems, t.YellowBold.Sprintf("%s%d", padIcon("💨"), pSnap.Gems.Wind))
+	tier1Items = append(tier1Items, t.RedBold.Sprintf("%s%d Fire", padIcon("🔥"), pSnap.Gems.Fire))
+	tier2Items = append(tier2Items, t.RedBold.Sprintf("%s%s Fire", padIcon("🔥"), fireCompact))
+	tier3Items = append(tier3Items, t.RedBold.Sprintf("%s%d", padIcon("🔥"), pSnap.Gems.Fire))
+	tier4Items = append(tier4Items, t.RedBold.Sprintf("%s%s", padIcon("🔥"), fireCompact))
 
-	fullItems = append(fullItems, t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket))
-	compactItems = append(compactItems, t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket))
+	tier1Items = append(tier1Items, t.LightBlueBold.Sprintf("%s%d Water", padIcon("💧"), pSnap.Gems.Water))
+	tier2Items = append(tier2Items, t.LightBlueBold.Sprintf("%s%s Water", padIcon("💧"), waterCompact))
+	tier3Items = append(tier3Items, t.LightBlueBold.Sprintf("%s%d", padIcon("💧"), pSnap.Gems.Water))
+	tier4Items = append(tier4Items, t.LightBlueBold.Sprintf("%s%s", padIcon("💧"), waterCompact))
 
-	fullCurrLine := strings.Join(fullItems, "    •    ")
-	compactCurrLine := strings.Join(compactItems, "  ")
+	tier1Items = append(tier1Items, t.YellowBold.Sprintf("%s%d Wind", padIcon("💨"), pSnap.Gems.Wind))
+	tier2Items = append(tier2Items, t.YellowBold.Sprintf("%s%s Wind", padIcon("💨"), windCompact))
+	tier3Items = append(tier3Items, t.YellowBold.Sprintf("%s%d", padIcon("💨"), pSnap.Gems.Wind))
+	tier4Items = append(tier4Items, t.YellowBold.Sprintf("%s%s", padIcon("💨"), windCompact))
 
-	fullLen := renderer.VisibleLen(fullCurrLine)
+	tier1Items = append(tier1Items, t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket))
+	tier2Items = append(tier2Items, t.TicketBold.Sprintf("%s%s Tickets", padIcon("🎟️"), ticketCompact))
+	tier3Items = append(tier3Items, t.TicketBold.Sprintf("%s%d", padIcon("🎟️"), pSnap.Ticket))
+	tier4Items = append(tier4Items, t.TicketBold.Sprintf("%s%s", padIcon("🎟️"), ticketCompact))
+
+	lineTier1 := strings.Join(tier1Items, "    •    ")
+	lineTier2 := strings.Join(tier2Items, "    •    ")
+	lineTier3 := strings.Join(tier3Items, "  ")
+	lineTier4 := strings.Join(tier4Items, "  ")
+
 	var currLine string
-	var currLen int
-
-	if fullLen+8 <= maxBoxWidth && fullLen+8 <= termWidth {
-		currLine = fullCurrLine
-		currLen = fullLen
+	if renderer.VisibleLen(lineTier1)+8 <= maxBoxWidth && renderer.VisibleLen(lineTier1)+8 <= termWidth {
+		currLine = lineTier1
+	} else if renderer.VisibleLen(lineTier2)+8 <= maxBoxWidth && renderer.VisibleLen(lineTier2)+8 <= termWidth {
+		currLine = lineTier2
+	} else if renderer.VisibleLen(lineTier3)+8 <= maxBoxWidth && renderer.VisibleLen(lineTier3)+8 <= termWidth {
+		currLine = lineTier3
 	} else {
-		currLine = compactCurrLine
-		currLen = renderer.VisibleLen(compactCurrLine)
+		currLine = lineTier4
 	}
 
 	title := "🔮 Available Catalysts & Reagents"
 	titleLen := renderer.VisibleLen(title)
 
-	treasuryBoxWidth := max(currLen+6, titleLen+8)
+	treasuryBoxWidth := max(renderer.VisibleLen(currLine)+6, titleLen+8)
 	if treasuryBoxWidth > maxBoxWidth {
 		treasuryBoxWidth = maxBoxWidth
 	}
@@ -817,11 +867,22 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	// 1. Gem Pouch & Active Focus Card
 	var gemLine, focusLine string
 	gems := pSnap.Gems
+	earthCompact := renderer.FormatCompactNumber(gems.Earth)
+	fireCompact := renderer.FormatCompactNumber(gems.Fire)
+	waterCompact := renderer.FormatCompactNumber(gems.Water)
+	windCompact := renderer.FormatCompactNumber(gems.Wind)
+
 	gemFull := fmt.Sprintf("%s    •    %s    •    %s    •    %s",
 		t.GreenBold.Sprintf("🪨 %d Earth", gems.Earth),
 		t.RedBold.Sprintf("🔥 %d Fire", gems.Fire),
 		t.LightBlueBold.Sprintf("💧 %d Water", gems.Water),
 		t.YellowBold.Sprintf("%s%d Wind", padIcon("🌪️"), gems.Wind),
+	)
+	gemFullCompactNums := fmt.Sprintf("%s    •    %s    •    %s    •    %s",
+		t.GreenBold.Sprintf("🪨 %s Earth", earthCompact),
+		t.RedBold.Sprintf("🔥 %s Fire", fireCompact),
+		t.LightBlueBold.Sprintf("💧 %s Water", waterCompact),
+		t.YellowBold.Sprintf("%s%s Wind", padIcon("🌪️"), windCompact),
 	)
 	gemCompact := fmt.Sprintf("%s  %s  %s  %s",
 		t.GreenBold.Sprintf("🪨%d", gems.Earth),
@@ -829,12 +890,21 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		t.LightBlueBold.Sprintf("💧%d", gems.Water),
 		t.YellowBold.Sprintf("%s%d", padIcon("🌪️"), gems.Wind),
 	)
+	gemCompactNumsOnly := fmt.Sprintf("%s  %s  %s  %s",
+		t.GreenBold.Sprintf("🪨%s", earthCompact),
+		t.RedBold.Sprintf("🔥%s", fireCompact),
+		t.LightBlueBold.Sprintf("💧%s", waterCompact),
+		t.YellowBold.Sprintf("%s%s", padIcon("🌪️"), windCompact),
+	)
 
-	fullGemLen := renderer.VisibleLen(gemFull)
-	if boxWidth >= fullGemLen+6 && termWidth >= fullGemLen+6 {
+	if boxWidth >= renderer.VisibleLen(gemFull)+6 && termWidth >= renderer.VisibleLen(gemFull)+6 {
 		gemLine = gemFull
-	} else {
+	} else if boxWidth >= renderer.VisibleLen(gemFullCompactNums)+6 && termWidth >= renderer.VisibleLen(gemFullCompactNums)+6 {
+		gemLine = gemFullCompactNums
+	} else if boxWidth >= renderer.VisibleLen(gemCompact)+6 && termWidth >= renderer.VisibleLen(gemCompact)+6 {
 		gemLine = gemCompact
+	} else {
+		gemLine = gemCompactNumsOnly
 	}
 
 	availFocusWidth := boxWidth - 4

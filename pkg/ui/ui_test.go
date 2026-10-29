@@ -5642,6 +5642,90 @@ func TestFormatAchievementsMenuEmojiTerminalPadding(t *testing.T) {
 	}
 }
 
+func TestCompactNumberDisplaysInUI(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	// 1. Treasury card with large numbers: wide vs narrow
+	pSnapLarge := player.Snapshot{
+		Name:         "Tester",
+		Iron:         250000,
+		Silver:       50000,
+		Gold:         10000,
+		NightCrystal: 5000,
+		Ticket:       1200,
+	}
+
+	cardWide := strings.Join(thm.formatTreasuryCard(pSnapLarge, 120, 120), "\n")
+	if !strings.Contains(cardWide, "250000 Iron") {
+		t.Errorf("Expected wide treasury card to contain '250000 Iron', got:\n%s", cardWide)
+	}
+
+	cardNarrow := strings.Join(thm.formatTreasuryCard(pSnapLarge, 40, 40), "\n")
+	if !strings.Contains(cardNarrow, "250k") {
+		t.Errorf("Expected narrow treasury card to contain compact '250k', got:\n%s", cardNarrow)
+	}
+
+	// 2. Bars block with large HP and XP: wide vs narrow
+	pSnapCombat := player.Snapshot{
+		Level: 99,
+		HP:    25000,
+		MaxHP: 25000,
+		XP:    5000000,
+	}
+
+	barsWide := thm.RenderBarsBlock(80, pSnapCombat, nil)
+	hpLineWide := barsWide[0]
+	if !strings.Contains(hpLineWide, "25000/25000") {
+		t.Errorf("Expected wide bars to contain '25000/25000', got:\n%s", hpLineWide)
+	}
+
+	barsNarrow := thm.RenderBarsBlock(32, pSnapCombat, nil)
+	hpLineNarrow := barsNarrow[0]
+	xpLineNarrow := barsNarrow[1]
+	if !strings.Contains(hpLineNarrow, "25k/25k") {
+		t.Errorf("Expected narrow bars to compact HP to '25k/25k', got:\n%s", hpLineNarrow)
+	}
+	if !strings.Contains(xpLineNarrow, "5M/") {
+		t.Errorf("Expected narrow bars to compact XP to '5M/', got:\n%s", xpLineNarrow)
+	}
+
+	// 3. Resources block with large resources: wide vs narrow
+	resWide := thm.RenderResourcesBlock(80, pSnapLarge)
+	if !strings.Contains(resWide[0], "250000 Iron") {
+		t.Errorf("Expected wide resources block to show '250000 Iron', got:\n%s", resWide[0])
+	}
+	resNarrow := thm.RenderResourcesBlock(26, pSnapLarge)
+	if !strings.Contains(resNarrow[0], "250k") {
+		t.Errorf("Expected narrow resources block to show compact '250k', got:\n%s", resNarrow[0])
+	}
+
+	// 4. Upgrade cost layout: wide column vs compact column
+	items := []UpgradeDisplayItem{
+		{
+			Level:    10,
+			MaxLevel: 99,
+			Cost:     player.UpgradeCost{Iron: 100000, Silver: 25000, Gold: 5000},
+		},
+	}
+	layoutWide := thm.ComputeCostLayout(items, 110, 10)
+	if layoutWide.UseCompactNums {
+		t.Errorf("Expected wide cost column (110) not to use compact numbers")
+	}
+	formattedWide := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layoutWide)
+	if !strings.Contains(formattedWide, "100000") {
+		t.Errorf("Expected wide formatted cost to contain '100000', got: %s", formattedWide)
+	}
+
+	layoutNarrow := thm.ComputeCostLayout(items, 50, 10)
+	if !layoutNarrow.UseCompactNums {
+		t.Errorf("Expected tight cost column (50) to use compact numbers")
+	}
+	formattedNarrow := thm.FormatCostAligned(items[0].Cost, items[0].Level, items[0].MaxLevel, layoutNarrow)
+	if !strings.Contains(formattedNarrow, "100k") {
+		t.Errorf("Expected tight formatted cost to contain '100k', got: %s", formattedNarrow)
+	}
+}
+
 
 
 

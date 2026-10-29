@@ -63,26 +63,47 @@ func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, ac
 	}
 	hpGauge := t.renderProgressBar(hpPct, barWidth, hpColor, t.Grey)
 	lvlBadge := t.TextBold.Sprintf("Lvl %d", pSnap.Level)
+	hpFull := fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+	hpCompactNum := fmt.Sprintf("%s • HP: [%s] %s/%s (%d%%)", lvlBadge, hpGauge, renderer.FormatCompactNumber(pSnap.HP), renderer.FormatCompactNumber(maxHP), int(hpPct*100))
+	hpNoPct := fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	hpCompactNoPct := fmt.Sprintf("%s • HP: [%s] %s/%s", lvlBadge, hpGauge, renderer.FormatCompactNumber(pSnap.HP), renderer.FormatCompactNumber(maxHP))
+	hpTight := fmt.Sprintf("%s HP:[%s]%s/%s", lvlBadge, hpGauge, renderer.FormatCompactNumber(pSnap.HP), renderer.FormatCompactNumber(maxHP))
+
 	var hpText string
-	if innerWidth < 30 {
-		hpText = fmt.Sprintf("%s HP:[%s]%d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
-	} else if innerWidth < 36 {
-		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d", lvlBadge, hpGauge, pSnap.HP, maxHP)
+	if renderer.VisibleLen(hpFull) <= innerWidth {
+		hpText = hpFull
+	} else if renderer.VisibleLen(hpCompactNum) <= innerWidth {
+		hpText = hpCompactNum
+	} else if renderer.VisibleLen(hpNoPct) <= innerWidth {
+		hpText = hpNoPct
+	} else if renderer.VisibleLen(hpCompactNoPct) <= innerWidth {
+		hpText = hpCompactNoPct
 	} else {
-		hpText = fmt.Sprintf("%s • HP: [%s] %d/%d (%d%%)", lvlBadge, hpGauge, pSnap.HP, maxHP, int(hpPct*100))
+		hpText = hpTight
 	}
 
 	// 2. Player XP
 	reqXP := int64(player.RequiredXP(pSnap.Level))
 	xpPct := float64(pSnap.XP) / float64(max(int64(1), reqXP))
 	xpGauge := t.renderProgressBar(xpPct, barWidth, t.LightPurpleBold, t.Grey)
+
+	xpFull := fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+	xpCompactNum := fmt.Sprintf("XP: [%s] %s/%s (%d%%)", xpGauge, renderer.FormatCompactNumber(int64(pSnap.XP)), renderer.FormatCompactNumber(reqXP), int(xpPct*100))
+	xpNoPct := fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	xpCompactNoPct := fmt.Sprintf("XP: [%s] %s/%s", xpGauge, renderer.FormatCompactNumber(int64(pSnap.XP)), renderer.FormatCompactNumber(reqXP))
+	xpTight := fmt.Sprintf("XP:[%s]%s/%s", xpGauge, renderer.FormatCompactNumber(int64(pSnap.XP)), renderer.FormatCompactNumber(reqXP))
+
 	var xpText string
-	if innerWidth < 30 {
-		xpText = fmt.Sprintf("XP:[%s]%d/%d", xpGauge, int64(pSnap.XP), reqXP)
-	} else if innerWidth < 36 {
-		xpText = fmt.Sprintf("XP: [%s] %d/%d", xpGauge, int64(pSnap.XP), reqXP)
+	if renderer.VisibleLen(xpFull) <= innerWidth {
+		xpText = xpFull
+	} else if renderer.VisibleLen(xpCompactNum) <= innerWidth {
+		xpText = xpCompactNum
+	} else if renderer.VisibleLen(xpNoPct) <= innerWidth {
+		xpText = xpNoPct
+	} else if renderer.VisibleLen(xpCompactNoPct) <= innerWidth {
+		xpText = xpCompactNoPct
 	} else {
-		xpText = fmt.Sprintf("XP: [%s] %d/%d (%d%%)", xpGauge, int64(pSnap.XP), reqXP, int(xpPct*100))
+		xpText = xpTight
 	}
 
 	// 3. Foe HP / Status
@@ -96,27 +117,39 @@ func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, ac
 		prefixLen := renderer.VisibleLen(foePrefix)
 
 		suffixPct := fmt.Sprintf(" %d/%d (%d%%)", activeEnemy.CurrentHP, eMaxHP, ePctInt)
-		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
-
+		suffixPctComp := fmt.Sprintf(" %s/%s (%d%%)", renderer.FormatCompactNumber(activeEnemy.CurrentHP), renderer.FormatCompactNumber(eMaxHP), ePctInt)
 		suffixShort := fmt.Sprintf(" %d/%d", activeEnemy.CurrentHP, eMaxHP)
+		suffixShortComp := fmt.Sprintf(" %s/%s", renderer.FormatCompactNumber(activeEnemy.CurrentHP), renderer.FormatCompactNumber(eMaxHP))
+
+		neededPct := prefixLen + 2 + renderer.VisibleLen(suffixPct)
+		neededPctComp := prefixLen + 2 + renderer.VisibleLen(suffixPctComp)
 		neededShort := prefixLen + 2 + renderer.VisibleLen(suffixShort)
+		neededShortComp := prefixLen + 2 + renderer.VisibleLen(suffixShortComp)
 
 		if innerWidth >= 34 && neededPct+3 <= innerWidth {
 			foeBarWidth := min(barWidth, innerWidth-neededPct)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
 			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPct)
+		} else if innerWidth >= 34 && neededPctComp+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededPctComp)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixPctComp)
 		} else if neededShort+3 <= innerWidth {
 			foeBarWidth := min(barWidth, innerWidth-neededShort)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
 			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShort)
+		} else if neededShortComp+3 <= innerWidth {
+			foeBarWidth := min(barWidth, innerWidth-neededShortComp)
+			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
+			foeText = fmt.Sprintf("Foe: %s [%s]%s", t.MonsterBold.Sprint(activeEnemy.Name), eGauge, suffixShortComp)
 		} else {
-			shortLen := renderer.VisibleLen(suffixShort)
+			shortLen := renderer.VisibleLen(suffixShortComp)
 			maxNameLen := max(4, innerWidth-5-2-3-shortLen)
 			truncatedName := renderer.TruncateVisible(activeEnemy.Name, maxNameLen)
 			prefixTrunc := fmt.Sprintf("Foe: %s ", t.MonsterBold.Sprint(truncatedName))
 			foeBarWidth := max(3, innerWidth-renderer.VisibleLen(prefixTrunc)-2-shortLen)
 			eGauge := t.renderProgressBar(ePct, foeBarWidth, t.MonsterBold, t.Grey)
-			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShort)
+			foeText = fmt.Sprintf("%s[%s]%s", prefixTrunc, eGauge, suffixShortComp)
 		}
 	} else {
 		if innerWidth < 34 {
