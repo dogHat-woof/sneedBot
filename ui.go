@@ -2203,6 +2203,20 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
+		// Toggle currently selected block on Return / Enter / Space / 't'
+		if rawInput == "\r" || rawInput == "\n" || rawInput == "\r\n" || rawInput == " " || strings.EqualFold(choice, "t") || strings.EqualFold(choice, "enter") {
+			if selectedBlockIdx < totalBlocks {
+				bID := visibleBlocks[selectedBlockIdx]
+				updated := nf.Player.ToggleLogViewerBlock(bID)
+				state := "OFF"
+				if updated.Enabled[bID] {
+					state = "ON"
+				}
+				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
+			}
+			return false
+		}
+
 		switch strings.ToLower(choice) {
 		case "m":
 			updated := nf.Player.CycleLogViewerLayoutMode()
@@ -2240,17 +2254,6 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				nf.Player.MoveLogViewerBlock(bID, false)
 				selectedBlockIdx = min(totalBlocks-1, selectedBlockIdx+1)
 				status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
-			}
-			return false
-		case "t", " ", "\r", "\n", "enter":
-			if selectedBlockIdx < totalBlocks {
-				bID := visibleBlocks[selectedBlockIdx]
-				updated := nf.Player.ToggleLogViewerBlock(bID)
-				state := "OFF"
-				if updated.Enabled[bID] {
-					state = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
 			}
 			return false
 		default:
