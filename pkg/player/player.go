@@ -163,6 +163,19 @@ func (cfg LogViewerConfig) ActiveBlocks() []string {
 	return active
 }
 
+// VisibleOrder returns the block order filtered by whether prestige/Abyssal content is unlocked.
+func (cfg LogViewerConfig) VisibleOrder(prestigeUnlocked bool) []string {
+	cfg.Normalize()
+	var visible []string
+	for _, b := range cfg.Order {
+		if b == BlockAbyssal && !prestigeUnlocked {
+			continue
+		}
+		visible = append(visible, b)
+	}
+	return visible
+}
+
 // Clone creates a deep copy of LogViewerConfig.
 func (cfg LogViewerConfig) Clone() LogViewerConfig {
 	newOrder := append([]string(nil), cfg.Order...)
@@ -1410,7 +1423,7 @@ func (p *Player) ToggleLogViewerBlock(blockID string) LogViewerConfig {
 	return p.base.LogViewer.Clone()
 }
 
-// MoveLogViewerBlock shifts a block up (towards index 0) or down (towards end of stack).
+// MoveLogViewerBlock shifts a block up (towards index 0) or down (towards end of stack) among visible blocks.
 func (p *Player) MoveLogViewerBlock(blockID string, up bool) LogViewerConfig {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1420,21 +1433,41 @@ func (p *Player) MoveLogViewerBlock(blockID string, up bool) LogViewerConfig {
 	}
 	p.base.LogViewer.Normalize()
 
-	idx := -1
-	for i, b := range p.base.LogViewer.Order {
+	prestigeUnlocked := p.hasPrestigeUnlockedLocked()
+	visible := p.base.LogViewer.VisibleOrder(prestigeUnlocked)
+
+	visIdx := -1
+	for i, b := range visible {
 		if b == blockID {
-			idx = i
+			visIdx = i
 			break
 		}
 	}
-	if idx == -1 {
+	if visIdx == -1 {
 		return p.base.LogViewer.Clone()
 	}
 
-	if up && idx > 0 {
-		p.base.LogViewer.Order[idx], p.base.LogViewer.Order[idx-1] = p.base.LogViewer.Order[idx-1], p.base.LogViewer.Order[idx]
-	} else if !up && idx < len(p.base.LogViewer.Order)-1 {
-		p.base.LogViewer.Order[idx], p.base.LogViewer.Order[idx+1] = p.base.LogViewer.Order[idx+1], p.base.LogViewer.Order[idx]
+	var targetID string
+	if up && visIdx > 0 {
+		targetID = visible[visIdx-1]
+	} else if !up && visIdx < len(visible)-1 {
+		targetID = visible[visIdx+1]
+	}
+	if targetID == "" {
+		return p.base.LogViewer.Clone()
+	}
+
+	// Swap blockID and targetID in Order
+	idxA, idxB := -1, -1
+	for i, b := range p.base.LogViewer.Order {
+		if b == blockID {
+			idxA = i
+		} else if b == targetID {
+			idxB = i
+		}
+	}
+	if idxA != -1 && idxB != -1 {
+		p.base.LogViewer.Order[idxA], p.base.LogViewer.Order[idxB] = p.base.LogViewer.Order[idxB], p.base.LogViewer.Order[idxA]
 	}
 
 	return p.base.LogViewer.Clone()

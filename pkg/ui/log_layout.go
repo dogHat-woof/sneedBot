@@ -1478,8 +1478,8 @@ func (t *Theme) RenderPetBlock(innerWidth int, pSnap player.Snapshot, sess playe
 
 	// Line 3: Active Buffs
 	buffStr := petSnap.BuffDesc
-	if buffStr == "" {
-		buffStr = "Companion Attack Active"
+	if buffStr == "" || strings.HasPrefix(buffStr, "No Player Buffs") {
+		buffStr = "No Player Buffs"
 	}
 	maxBuffLen := max(10, innerWidth-9)
 	line3 := fmt.Sprintf("Buffs: %s", t.TextBold.Sprint(renderer.TruncateVisible(buffStr, maxBuffLen)))
@@ -1589,6 +1589,16 @@ func (t *Theme) FormatModularLogViewer(
 
 	cfg := pSnap.LogViewerConfig()
 	activeBlocks := cfg.ActiveBlocks()
+	if !pSnap.HasPrestigeUnlocked() {
+		var filtered []string
+		for _, b := range activeBlocks {
+			if b == player.BlockAbyssal {
+				continue
+			}
+			filtered = append(filtered, b)
+		}
+		activeBlocks = filtered
+	}
 
 	// Determine grouping of blocks into rows
 	type blockRow struct {

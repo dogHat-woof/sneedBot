@@ -43,8 +43,8 @@ var (
 	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
 	configThemeLabels = []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
 
-	configBlocksKeys   = []string{"1-9", "U/D", "M", "R", "Esc", "qa"}
-	configBlocksLabels = []string{"Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
+	configBlocksKeys   = []string{"↑/↓", "Enter", "U/D", "M", "R", "Esc", "qa"}
+	configBlocksLabels = []string{"Select", "Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
 )
 
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
@@ -435,19 +435,12 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		}
 		sb.WriteByte('\n')
 
+		visibleOrder := cfg.VisibleOrder(pSnap.HasPrestigeUnlocked())
+
 		formatBlockRow := func(i int, colWidth int) string {
-			bID := cfg.Order[i]
+			bID := visibleOrder[i]
 			meta := blockMeta[bID]
 			enabled := cfg.Enabled[bID]
-			var keyStr string
-			if i < 9 {
-				keyStr = fmt.Sprintf("%d", i+1)
-			} else if i == 9 {
-				keyStr = "0"
-			} else {
-				keyStr = string(rune('a' + (i - 10)))
-			}
-			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
 			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
@@ -469,7 +462,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
-			if colWidth < 58 {
+			if colWidth < 66 {
 				upBtn = t.Hint.Sprint("[▲]")
 				downBtn = t.Hint.Sprint("[▼]")
 				if i == selectedIdx {
@@ -478,9 +471,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				}
 			}
 
-			return fmt.Sprintf(" %s%s %s %s%s %s %s %s",
+			return fmt.Sprintf(" %s%s %s%s %s %s %s",
 				cursor,
-				keyBadge,
 				posBadge,
 				iconBadge,
 				t.TextBold.Sprint(nameStr),
@@ -490,40 +482,32 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			)
 		}
 
-		half := (len(cfg.Order) + 1) / 2
+		half := (len(visibleOrder) + 1) / 2
 		var rowsA, rowsB []string
-		for i := 0; i < half && i < len(cfg.Order); i++ {
+		for i := 0; i < half && i < len(visibleOrder); i++ {
 			rowsA = append(rowsA, formatBlockRow(i, colWidthA))
 		}
-		for i := half; i < len(cfg.Order); i++ {
+		for i := half; i < len(visibleOrder); i++ {
 			rowsB = append(rowsB, formatBlockRow(i, colWidthB))
 		}
 
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
-		cardA := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [1-%d]", half), rowsA, colWidthA, cardHeight, t.OrangeBold)
-		cardB := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [%d-%d]", half+1, len(cfg.Order)), rowsB, colWidthB, cardHeight, t.OrangeBold)
+		cardA := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [1-%d]", len(rowsA)), rowsA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [%d-%d]", len(rowsA)+1, len(visibleOrder)), rowsB, colWidthB, cardHeight, t.OrangeBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
 		}
 		sb.WriteByte('\n')
 	} else {
+		visibleOrder := cfg.VisibleOrder(pSnap.HasPrestigeUnlocked())
 		var blockLines []string
 		blockLines = append(blockLines, "  "+layoutLine, "  "+emojiLine, "")
 
 		// Block entries in their current configured Order
-		for i, bID := range cfg.Order {
+		for i, bID := range visibleOrder {
 			meta := blockMeta[bID]
 			enabled := cfg.Enabled[bID]
-			var keyStr string
-			if i < 9 {
-				keyStr = fmt.Sprintf("%d", i+1)
-			} else if i == 9 {
-				keyStr = "0"
-			} else {
-				keyStr = string(rune('a' + (i - 10)))
-			}
-			keyBadge := t.OpenBracket + t.ID.Sprint(keyStr) + t.CloseBracket
 			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
@@ -546,10 +530,9 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
 
-			rowLine := fmt.Sprintf("%s%s%s %s %s%s %s %s %s",
+			rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s",
 				leftPad,
 				cursor,
-				keyBadge,
 				posBadge,
 				iconBadge,
 				t.TextBold.Sprint(nameStr),
@@ -574,30 +557,49 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockBars:         "📊 Vitality & Combat",
 		player.BlockLocation:     "🧭 Location & Mastery",
 		player.BlockCombatStats:  "⚔️ Live Combat Stats",
-		player.BlockSorcery:      "🔮 Equipped Sorcery",
+		player.BlockSorcery:      "📖 Equipped Sorcery",
 		player.BlockSand:         "💥 Clash Visualizer",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "🕒 Session Overview",
 		player.BlockResources:    "💰 Total Resources",
 		player.BlockUpgrades:     "⚡ Closest Upgrade",
+		player.BlockPet:          "🐾 Companion Pet Stats",
+		player.BlockAbyssal:      "🔮 Abyssal Masteries",
 	}
 
-	active := cfg.ActiveBlocks()
+	getPreviewName := func(b string) string {
+		if name, ok := blockPreviewName[b]; ok && name != "" {
+			return name
+		}
+		if meta, ok := blockMeta[b]; ok && meta.name != "" {
+			return meta.icon + " " + meta.name
+		}
+		return b
+	}
+
+	rawActive := cfg.ActiveBlocks()
+	var active []string
+	for _, b := range rawActive {
+		if b == player.BlockAbyssal && !pSnap.HasPrestigeUnlocked() {
+			continue
+		}
+		active = append(active, b)
+	}
 	var previewRows []string
 
 	if cfg.LayoutMode != "stacked" && termWidth >= 78 {
 		for i := 0; i < len(active); {
 			b := active[i]
 			if b == player.BlockLogs {
-				name := blockPreviewName[b]
+				name := getPreviewName(b)
 				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 				i++
 				continue
 			}
 			if i+1 < len(active) && active[i+1] != player.BlockLogs {
-				nA := blockPreviewName[b]
-				nB := blockPreviewName[active[i+1]]
+				nA := getPreviewName(b)
+				nB := getPreviewName(active[i+1])
 				paired := fmt.Sprintf("%s%s%s   %s%s%s",
 					t.OpenBracket, t.TextBold.Sprint(nA), t.CloseBracket,
 					t.OpenBracket, t.TextBold.Sprint(nB), t.CloseBracket,
@@ -606,13 +608,13 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				i += 2
 				continue
 			}
-			nA := blockPreviewName[b]
+			nA := getPreviewName(b)
 			previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(nA)+t.CloseBracket)
 			i++
 		}
 	} else {
 		for _, b := range active {
-			name := blockPreviewName[b]
+			name := getPreviewName(b)
 			if b == player.BlockLogs {
 				name = "📜 Live Combat Logs"
 			}
@@ -648,7 +650,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [1-9, 0] toggle, [Enter] toggle selected, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [↑/↓/←/→] select, [Enter] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 

@@ -1971,15 +1971,16 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				}
 
 				// Click on block rows
-				if row >= firstBlockRow && row < firstBlockRow+len(cfg.Order) {
+				visibleBlocks := cfg.VisibleOrder(nf.Player.HasPrestigeUnlocked())
+				if row >= firstBlockRow && row < firstBlockRow+len(visibleBlocks) {
 					idx := row - firstBlockRow
 					selectedBlockIdx = idx
-					bID := cfg.Order[idx]
+					bID := visibleBlocks[idx]
 
 					// Check column for up/down/toggle
 					if col >= termWidth-12 {
 						nf.Player.MoveLogViewerBlock(bID, false)
-						selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+						selectedBlockIdx = min(len(visibleBlocks)-1, selectedBlockIdx+1)
 						status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
 					} else if col >= termWidth-24 {
 						nf.Player.MoveLogViewerBlock(bID, true)
@@ -2166,15 +2167,26 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		}
 
 		cfg := nf.Player.LogViewerConfig()
+		visibleBlocks := cfg.VisibleOrder(nf.Player.HasPrestigeUnlocked())
+		totalBlocks := len(visibleBlocks)
+		if totalBlocks == 0 {
+			return false
+		}
+		if selectedBlockIdx >= totalBlocks {
+			selectedBlockIdx = totalBlocks - 1
+		}
+		if selectedBlockIdx < 0 {
+			selectedBlockIdx = 0
+		}
 
 		// Arrow navigation
-		half := (len(cfg.Order) + 1) / 2
+		half := (totalBlocks + 1) / 2
 		if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(choice, "k") {
 			selectedBlockIdx = max(0, selectedBlockIdx-1)
 			return false
 		}
 		if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(choice, "j") {
-			selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+			selectedBlockIdx = min(totalBlocks-1, selectedBlockIdx+1)
 			return false
 		}
 		// Column switching: Left Arrow (h) and Right Arrow (l)
@@ -2185,66 +2197,13 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 		if rawInput == "\x1b[C" || rawInput == "\x1bOC" || strings.EqualFold(choice, "l") {
-			if selectedBlockIdx < half && selectedBlockIdx+half < len(cfg.Order) {
+			if selectedBlockIdx < half && selectedBlockIdx+half < totalBlocks {
 				selectedBlockIdx += half
 			}
 			return false
 		}
 
-		// Direct 1-9, 0, a, b selection/toggle
 		switch strings.ToLower(choice) {
-		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-			idx := int(choice[0] - '1')
-			if idx < len(cfg.Order) {
-				selectedBlockIdx = idx
-				bID := cfg.Order[idx]
-				updated := nf.Player.ToggleLogViewerBlock(bID)
-				state := "OFF"
-				if updated.Enabled[bID] {
-					state = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
-			}
-			return false
-		case "0":
-			idx := 9
-			if idx < len(cfg.Order) {
-				selectedBlockIdx = idx
-				bID := cfg.Order[idx]
-				updated := nf.Player.ToggleLogViewerBlock(bID)
-				state := "OFF"
-				if updated.Enabled[bID] {
-					state = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
-			}
-			return false
-		case "a":
-			idx := 10
-			if idx < len(cfg.Order) {
-				selectedBlockIdx = idx
-				bID := cfg.Order[idx]
-				updated := nf.Player.ToggleLogViewerBlock(bID)
-				state := "OFF"
-				if updated.Enabled[bID] {
-					state = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
-			}
-			return false
-		case "b":
-			idx := 11
-			if idx < len(cfg.Order) {
-				selectedBlockIdx = idx
-				bID := cfg.Order[idx]
-				updated := nf.Player.ToggleLogViewerBlock(bID)
-				state := "OFF"
-				if updated.Enabled[bID] {
-					state = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("%s set to %s.", bID, state))
-			}
-			return false
 		case "m":
 			updated := nf.Player.CycleLogViewerLayoutMode()
 			status.Set(nf.Theme.Success.Sprintf("Layout mode set to %s.", updated.LayoutMode))
@@ -2268,24 +2227,24 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			status.Set(nf.Theme.Success.Sprint("Log viewer blocks reset to default order."))
 			return false
 		case "u", "+", "[":
-			if selectedBlockIdx < len(cfg.Order) {
-				bID := cfg.Order[selectedBlockIdx]
+			if selectedBlockIdx < totalBlocks {
+				bID := visibleBlocks[selectedBlockIdx]
 				nf.Player.MoveLogViewerBlock(bID, true)
 				selectedBlockIdx = max(0, selectedBlockIdx-1)
 				status.Set(nf.Theme.Success.Sprintf("Moved %s up.", bID))
 			}
 			return false
 		case "d", "-", "]":
-			if selectedBlockIdx < len(cfg.Order) {
-				bID := cfg.Order[selectedBlockIdx]
+			if selectedBlockIdx < totalBlocks {
+				bID := visibleBlocks[selectedBlockIdx]
 				nf.Player.MoveLogViewerBlock(bID, false)
-				selectedBlockIdx = min(len(cfg.Order)-1, selectedBlockIdx+1)
+				selectedBlockIdx = min(totalBlocks-1, selectedBlockIdx+1)
 				status.Set(nf.Theme.Success.Sprintf("Moved %s down.", bID))
 			}
 			return false
 		case "t", " ", "\r", "\n", "enter":
-			if selectedBlockIdx < len(cfg.Order) {
-				bID := cfg.Order[selectedBlockIdx]
+			if selectedBlockIdx < totalBlocks {
+				bID := visibleBlocks[selectedBlockIdx]
 				updated := nf.Player.ToggleLogViewerBlock(bID)
 				state := "OFF"
 				if updated.Enabled[bID] {
@@ -2295,7 +2254,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			}
 			return false
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-9, 0] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [Enter] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
 			return false
 		}
 	}, 500*time.Millisecond)

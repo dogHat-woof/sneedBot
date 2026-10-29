@@ -1079,6 +1079,21 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if mode.LayoutMode != "stacked" {
 		t.Errorf("Expected layout mode stacked, got %s", mode.LayoutMode)
 	}
+
+	// 5. VisibleOrder filtering by prestige unlock
+	visLocked := cfg.VisibleOrder(false)
+	if len(visLocked) != 11 {
+		t.Errorf("Expected 11 visible blocks when prestige is locked, got %d", len(visLocked))
+	}
+	for _, b := range visLocked {
+		if b == BlockAbyssal {
+			t.Errorf("Expected BlockAbyssal to be hidden when prestige is locked")
+		}
+	}
+	visUnlocked := cfg.VisibleOrder(true)
+	if len(visUnlocked) != 12 {
+		t.Errorf("Expected 12 visible blocks when prestige is unlocked, got %d", len(visUnlocked))
+	}
 	mode2 := p.CycleLogViewerLayoutMode()
 	if mode2.LayoutMode != "auto" {
 		t.Errorf("Expected layout mode auto after second cycle, got %s", mode2.LayoutMode)

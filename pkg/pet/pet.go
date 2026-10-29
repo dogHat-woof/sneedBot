@@ -70,7 +70,7 @@ func (p *Pet) BuffSummary() string {
 		parts = append(parts, fmt.Sprintf("+%.1f%% Double Hit", p.BuffDoubleHit*100))
 	}
 	if len(parts) == 0 {
-		return "No Player Buffs (Companion Attack Only)"
+		return "No Player Buffs"
 	}
 	return strings.Join(parts, ", ")
 }

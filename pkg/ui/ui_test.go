@@ -1708,8 +1708,20 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(cleanTab3, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3, "Modular Blocks [7-12]") {
-		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-12], got:\n%s", cleanTab3)
+	if !strings.Contains(cleanTab3, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3, "Modular Blocks [7-11]") {
+		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-11] for locked prestige, got:\n%s", cleanTab3)
+	}
+
+	// Tab 3 with Prestige Unlocked: shows 12 blocks [1-6] and [7-12]
+	maxedHero := player.CreateMaxedTestHero("MaxPrestigeTester")
+	maxSnap := maxedHero.Snapshot()
+	tab3Max := thm.FormatConfigMenu("v1.0.0", 120, 3, "", "pastel", filters, maxSnap, 45, 0)
+	cleanTab3Max := ansiPattern.ReplaceAllString(tab3Max, "")
+	if !strings.Contains(cleanTab3Max, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3Max, "Modular Blocks [7-12]") {
+		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-12] for unlocked prestige, got:\n%s", cleanTab3Max)
+	}
+	if !strings.Contains(cleanTab3Max, "Abyssal Masteries") {
+		t.Errorf("Config Tab 3 should show Abyssal Masteries when prestige is unlocked")
 	}
 	for lineIdx, line := range strings.Split(tab3, "\n") {
 		if visLen := renderer.VisibleLen(line); visLen > 120 {
