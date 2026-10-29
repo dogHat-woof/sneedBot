@@ -43,8 +43,8 @@ var (
 	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
 	configThemeLabels = []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
 
-	configBlocksKeys   = []string{"↑/↓", "Enter", "U/D", "M", "R", "Esc", "qa"}
-	configBlocksLabels = []string{"Select", "Toggle", "Move", "Layout", "Reset", "Back", "Quit"}
+	configBlocksKeys   = []string{"↑/↓", "Enter", "W", "U/D", "M", "R", "Esc", "qa"}
+	configBlocksLabels = []string{"Select", "Toggle", "Width", "Move", "Layout", "Reset", "Back", "Quit"}
 )
 
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
@@ -444,14 +444,23 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
+			var widthBadge string
+			if bID == player.BlockLogs {
+				widthBadge = t.Hint.Sprint("[Full]")
+			} else if cfg.IsFullWidth(bID) {
+				widthBadge = t.Highlight.Sprint("[Full]")
+			} else {
+				widthBadge = t.Hint.Sprint("[Side]")
+			}
+
 			cursor := "  "
 			if i == selectedIdx {
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 25
+			nameLen := 21
 			if colWidth < 58 {
-				nameLen = 19
+				nameLen = 16
 			}
 			iconBadge := padIcon(meta.icon)
 			nameStr := padRight(meta.name, nameLen)
@@ -462,7 +471,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
-			if colWidth < 66 {
+			if colWidth < 68 {
 				upBtn = t.Hint.Sprint("[▲]")
 				downBtn = t.Hint.Sprint("[▼]")
 				if i == selectedIdx {
@@ -471,12 +480,13 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				}
 			}
 
-			return fmt.Sprintf(" %s%s %s%s %s %s %s",
+			return fmt.Sprintf(" %s%s %s%s %s %s %s %s",
 				cursor,
 				posBadge,
 				iconBadge,
 				t.TextBold.Sprint(nameStr),
 				statusBadge,
+				widthBadge,
 				upBtn,
 				downBtn,
 			)
@@ -511,14 +521,23 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			posBadge := t.Hint.Sprintf("#%-2d", i+1)
 			statusBadge := formatToggleBadge(enabled, t)
 
+			var widthBadge string
+			if bID == player.BlockLogs {
+				widthBadge = t.Hint.Sprint("[Full]")
+			} else if cfg.IsFullWidth(bID) {
+				widthBadge = t.Highlight.Sprint("[Full]")
+			} else {
+				widthBadge = t.Hint.Sprint("[Side]")
+			}
+
 			cursor := "  "
 			if i == selectedIdx {
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 25
+			nameLen := 21
 			if boxWidth < 70 {
-				nameLen = 19
+				nameLen = 16
 			}
 			iconBadge := padIcon(meta.icon)
 			nameStr := padRight(meta.name, nameLen)
@@ -530,13 +549,14 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
 			}
 
-			rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s",
+			rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s %s",
 				leftPad,
 				cursor,
 				posBadge,
 				iconBadge,
 				t.TextBold.Sprint(nameStr),
 				statusBadge,
+				widthBadge,
 				upBtn,
 				downBtn,
 			)
@@ -597,7 +617,13 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				i++
 				continue
 			}
-			if i+1 < len(active) && active[i+1] != player.BlockLogs {
+			if cfg.IsFullWidth(b) {
+				name := getPreviewName(b)
+				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name+" (Full Width)")+t.CloseBracket)
+				i++
+				continue
+			}
+			if i+1 < len(active) && active[i+1] != player.BlockLogs && !cfg.IsFullWidth(active[i+1]) && isCompactBlock(b) && isCompactBlock(active[i+1]) {
 				nA := getPreviewName(b)
 				nB := getPreviewName(active[i+1])
 				paired := fmt.Sprintf("%s%s%s   %s%s%s",
@@ -650,7 +676,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [↑/↓/←/→] select, [Enter] toggle, [U/D] move, [M] layout, [E] emoji width, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [↑/↓/←/→] select, [Enter] toggle, [W] width (split/full), [U/D] move, [M] layout, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 

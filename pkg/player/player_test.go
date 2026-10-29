@@ -1094,9 +1094,29 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if len(visUnlocked) != 12 {
 		t.Errorf("Expected 12 visible blocks when prestige is unlocked, got %d", len(visUnlocked))
 	}
+
 	mode2 := p.CycleLogViewerLayoutMode()
 	if mode2.LayoutMode != "auto" {
 		t.Errorf("Expected layout mode auto after second cycle, got %s", mode2.LayoutMode)
+	}
+
+	// 6. FullWidth defaults and toggle
+	if !cfg.IsFullWidth(BlockLogs) {
+		t.Errorf("Expected BlockLogs to be full width by default")
+	}
+	if !cfg.IsFullWidth(BlockSand) {
+		t.Errorf("Expected BlockSand to be full width by default")
+	}
+	if cfg.IsFullWidth(BlockBars) {
+		t.Errorf("Expected BlockBars to be split (not full width) by default")
+	}
+	toggledWidth := p.ToggleLogViewerBlockWidth(BlockBars)
+	if !toggledWidth.IsFullWidth(BlockBars) {
+		t.Errorf("Expected BlockBars to be full width after toggle")
+	}
+	toggledBack := p.ToggleLogViewerBlockWidth(BlockBars)
+	if toggledBack.IsFullWidth(BlockBars) {
+		t.Errorf("Expected BlockBars to be split after toggling back")
 	}
 
 	// 5. Normalization on missing blocks

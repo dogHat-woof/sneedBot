@@ -1977,7 +1977,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 					selectedBlockIdx = idx
 					bID := visibleBlocks[idx]
 
-					// Check column for up/down/toggle
+					// Check column for up/down/width/toggle
 					if col >= termWidth-12 {
 						nf.Player.MoveLogViewerBlock(bID, false)
 						selectedBlockIdx = min(len(visibleBlocks)-1, selectedBlockIdx+1)
@@ -1986,6 +1986,17 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 						nf.Player.MoveLogViewerBlock(bID, true)
 						selectedBlockIdx = max(0, selectedBlockIdx-1)
 						status.Set(nf.Theme.Success.Sprintf("Moved %s up.", bID))
+					} else if col >= termWidth-34 {
+						if bID == player.BlockLogs {
+							status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
+						} else {
+							updated := nf.Player.ToggleLogViewerBlockWidth(bID)
+							mode := "Side-by-Side (Split)"
+							if updated.IsFullWidth(bID) {
+								mode = "Full Width"
+							}
+							status.Set(nf.Theme.Success.Sprintf("%s width set to %s.", bID, mode))
+						}
 					} else {
 						updated := nf.Player.ToggleLogViewerBlock(bID)
 						state := "OFF"
@@ -2240,6 +2251,21 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			selectedBlockIdx = 0
 			status.Set(nf.Theme.Success.Sprint("Log viewer blocks reset to default order."))
 			return false
+		case "w":
+			if selectedBlockIdx < totalBlocks {
+				bID := visibleBlocks[selectedBlockIdx]
+				if bID == player.BlockLogs {
+					status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
+				} else {
+					updated := nf.Player.ToggleLogViewerBlockWidth(bID)
+					mode := "Side-by-Side (Split)"
+					if updated.IsFullWidth(bID) {
+						mode = "Full Width"
+					}
+					status.Set(nf.Theme.Success.Sprintf("%s width set to %s.", bID, mode))
+				}
+			}
+			return false
 		case "u", "+", "[":
 			if selectedBlockIdx < totalBlocks {
 				bID := visibleBlocks[selectedBlockIdx]
@@ -2257,7 +2283,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			}
 			return false
 		default:
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [Enter] to toggle, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [Enter] to toggle, [W] width, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
 			return false
 		}
 	}, 500*time.Millisecond)

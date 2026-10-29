@@ -1723,6 +1723,12 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	if !strings.Contains(cleanTab3Max, "Abyssal Masteries") {
 		t.Errorf("Config Tab 3 should show Abyssal Masteries when prestige is unlocked")
 	}
+	if !strings.Contains(cleanTab3, "[Full]") || !strings.Contains(cleanTab3, "[Side]") {
+		t.Errorf("Config Tab 3 missing width badges [Full] or [Side]")
+	}
+	if !strings.Contains(cleanTab3, "Clash Visualizer (Full Width)") {
+		t.Errorf("Expected Clash Visualizer to be displayed as (Full Width) in preview")
+	}
 	for lineIdx, line := range strings.Split(tab3, "\n") {
 		if visLen := renderer.VisibleLen(line); visLen > 120 {
 			t.Errorf("Tab 3 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)

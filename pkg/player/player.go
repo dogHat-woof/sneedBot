@@ -79,6 +79,7 @@ type LogViewerConfig struct {
 	Order      []string        `json:"order"`                 // Display order of blocks
 	Enabled    map[string]bool `json:"enabled"`               // Enabled status per block
 	LayoutMode string          `json:"layout_mode,omitempty"` // "auto", "stacked"
+	FullWidth  map[string]bool `json:"full_width,omitempty"`  // Blocks explicitly forced to full width
 }
 
 // DefaultLogViewerConfig returns the default block layout configuration.
@@ -113,6 +114,10 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockSand:         true,
 		},
 		LayoutMode: "auto",
+		FullWidth: map[string]bool{
+			BlockLogs: true,
+			BlockSand: true,
+		},
 	}
 }
 
@@ -120,6 +125,15 @@ func DefaultLogViewerConfig() LogViewerConfig {
 func (cfg *LogViewerConfig) Normalize() {
 	if cfg.Enabled == nil {
 		cfg.Enabled = make(map[string]bool)
+	}
+	if cfg.FullWidth == nil {
+		cfg.FullWidth = make(map[string]bool)
+	}
+	if _, exists := cfg.FullWidth[BlockLogs]; !exists {
+		cfg.FullWidth[BlockLogs] = true
+	}
+	if _, exists := cfg.FullWidth[BlockSand]; !exists {
+		cfg.FullWidth[BlockSand] = true
 	}
 	if cfg.LayoutMode != "stacked" && cfg.LayoutMode != "auto" {
 		cfg.LayoutMode = "auto"
@@ -176,6 +190,25 @@ func (cfg LogViewerConfig) VisibleOrder(prestigeUnlocked bool) []string {
 	return visible
 }
 
+// IsFullWidth returns true if the block takes its own line across the full terminal width.
+func (cfg LogViewerConfig) IsFullWidth(blockID string) bool {
+	if cfg.LayoutMode == "stacked" {
+		return true
+	}
+	if blockID == BlockLogs {
+		return true
+	}
+	if cfg.FullWidth != nil {
+		if val, exists := cfg.FullWidth[blockID]; exists {
+			return val
+		}
+	}
+	if blockID == BlockSand {
+		return true
+	}
+	return false
+}
+
 // Clone creates a deep copy of LogViewerConfig.
 func (cfg LogViewerConfig) Clone() LogViewerConfig {
 	newOrder := append([]string(nil), cfg.Order...)
@@ -183,10 +216,15 @@ func (cfg LogViewerConfig) Clone() LogViewerConfig {
 	for k, v := range cfg.Enabled {
 		newEnabled[k] = v
 	}
+	newFullWidth := make(map[string]bool, len(cfg.FullWidth))
+	for k, v := range cfg.FullWidth {
+		newFullWidth[k] = v
+	}
 	return LogViewerConfig{
 		Order:      newOrder,
 		Enabled:    newEnabled,
 		LayoutMode: cfg.LayoutMode,
+		FullWidth:  newFullWidth,
 	}
 }
 
@@ -1420,6 +1458,31 @@ func (p *Player) ToggleLogViewerBlock(blockID string) LogViewerConfig {
 	if !hasEnabled {
 		p.base.LogViewer.Enabled[BlockLogs] = true
 	}
+	return p.base.LogViewer.Clone()
+}
+
+// ToggleLogViewerBlockWidth toggles whether a block takes its own full-width line or pairs side-by-side.
+func (p *Player) ToggleLogViewerBlockWidth(blockID string) LogViewerConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.base.LogViewer == nil {
+		def := DefaultLogViewerConfig()
+		p.base.LogViewer = &def
+	}
+	p.base.LogViewer.Normalize()
+	if blockID == BlockLogs {
+		// Logs block is strictly full-width
+		return p.base.LogViewer.Clone()
+	}
+	curr := false
+	if p.base.LogViewer.FullWidth != nil {
+		if val, exists := p.base.LogViewer.FullWidth[blockID]; exists {
+			curr = val
+		} else if blockID == BlockSand {
+			curr = true
+		}
+	}
+	p.base.LogViewer.FullWidth[blockID] = !curr
 	return p.base.LogViewer.Clone()
 }
 

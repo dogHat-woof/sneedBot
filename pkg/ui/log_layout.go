@@ -1619,7 +1619,13 @@ func (t *Theme) FormatModularLogViewer(
 			continue
 		}
 
-		if allowSideBySide && isCompactBlock(curr) && i+1 < len(activeBlocks) && isCompactBlock(activeBlocks[i+1]) {
+		if cfg.IsFullWidth(curr) {
+			rows = append(rows, blockRow{blockA: curr})
+			i++
+			continue
+		}
+
+		if allowSideBySide && isCompactBlock(curr) && i+1 < len(activeBlocks) && isCompactBlock(activeBlocks[i+1]) && !cfg.IsFullWidth(activeBlocks[i+1]) {
 			rows = append(rows, blockRow{
 				isSideBySide: true,
 				blockA:       curr,
