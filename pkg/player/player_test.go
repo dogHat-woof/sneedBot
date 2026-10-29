@@ -225,8 +225,8 @@ func TestBuyUpgrade(t *testing.T) {
 	if snap.Upgrades.MaxHP != 1 {
 		t.Errorf("Expected Upgrades.MaxHP == 1, got %d", snap.Upgrades.MaxHP)
 	}
-	if snap.MaxHP != 115 { // Base was 100 + 15 = 115
-		t.Errorf("Expected MaxHP to be 115, got %d", snap.MaxHP)
+	if snap.MaxHP != 175 { // Base was 100 + 75 = 175
+		t.Errorf("Expected MaxHP to be 175, got %d", snap.MaxHP)
 	}
 	if snap.Iron != 0 {
 		t.Errorf("Expected 0 iron left, got %d", snap.Iron)
@@ -357,28 +357,36 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected already in zone failure, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 4. Can travel to Whispering Grasslands at Level 1
+	// 4. Cannot travel to Grasslands at Level 1 (Level 8 required)
+	ok, msg = p.SetZone(zone.Grasslands)
+	if ok {
+		t.Errorf("Expected SetZone(Grasslands) to fail at Level 1")
+	}
+
+	// 5. Reach Level 8
+	p.stats.Level = 8
 	ok, msg = p.SetZone(zone.Grasslands)
 	if !ok || p.CurrentZone() != zone.Grasslands {
-		t.Errorf("Expected SetZone(Grasslands) to succeed at Level 1, got ok=%v, msg=%s", ok, msg)
+		t.Errorf("Expected SetZone(Grasslands) to succeed at Level 8, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 5. Level up to Level 3 (RequiredXP: Level 1 needs 100, Level 2 needs ~566 -> total ~666)
-	p.AddXP(700.0)
-	if p.Snapshot().Level < 3 {
-		t.Fatalf("Expected player to be at least Level 3, got %d", p.Snapshot().Level)
+	// 6. Cannot travel to Dark Forest at Level 8 (Level 20 required)
+	ok, msg = p.SetZone(zone.Forest)
+	if ok {
+		t.Errorf("Expected SetZone(Forest) to fail at Level 8")
 	}
 
-	// 6. Can now travel to Dark Forest (Level 3 required)
+	// 7. Reach Level 20
+	p.stats.Level = 20
 	ok, msg = p.SetZone(zone.Forest)
 	if !ok || p.CurrentZone() != zone.Forest {
 		t.Errorf("Expected SetZone(Forest) to succeed, got ok=%v, msg=%s, zone=%v", ok, msg, p.CurrentZone())
 	}
 
-	// 7. Cannot travel to Cosmos Canyon without Level 15
+	// 8. Cannot travel to Cosmos Canyon without Level 62
 	ok, _ = p.SetZone(zone.CosmosCanyon)
 	if ok {
-		t.Errorf("Expected SetZone(CosmosCanyon) to fail for level 3 player")
+		t.Errorf("Expected SetZone(CosmosCanyon) to fail for level 20 player")
 	}
 }
 
@@ -1735,6 +1743,9 @@ func TestCreateMaxedTestHero(t *testing.T) {
 	}
 	if snap.Level != 99 {
 		t.Errorf("Expected level 99, got %d", snap.Level)
+	}
+	if snap.MaxHP < 18000 {
+		t.Errorf("Expected robust HP on test hero: eff=%d", snap.MaxHP)
 	}
 	if snap.AchievementBonuses.AttackPct < 0.90 || snap.AchievementBonuses.HPPct < 0.90 {
 		t.Errorf("Expected maxed achievement buffs on test hero, got AttackPct=%.2f, HPPct=%.2f",

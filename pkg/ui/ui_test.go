@@ -192,34 +192,33 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	// 5. Zone Menu
-	// Level 1 player: Prospering Grounds and Grasslands unlocked
+	// Level 1 player: Prospering Grounds unlocked, Grasslands locked
 	lvl1Zones := zone.GetAvailableZones(p.Snapshot().Level)
 	zoneMenuLvl1 := thm.FormatZoneMenu("v1.0.0", 80, "Choose a zone", p.Snapshot(), lvl1Zones)
 	if !strings.Contains(zoneMenuLvl1, "World Zones") ||
 		!strings.Contains(zoneMenuLvl1, "Prospering Grounds") ||
-		!strings.Contains(zoneMenuLvl1, "Whispering Grasslands") ||
 		!strings.Contains(zoneMenuLvl1, "ACTIVE") {
 		t.Errorf("FormatZoneMenu missing basic zone elements for lvl 1")
 	}
-	if strings.Contains(zoneMenuLvl1, "Dark Forest") || strings.Contains(zoneMenuLvl1, "Gladiator Arena") {
+	if strings.Contains(zoneMenuLvl1, "Whispering Grasslands") || strings.Contains(zoneMenuLvl1, "Dark Forest") || strings.Contains(zoneMenuLvl1, "Gladiator Arena") {
 		t.Errorf("FormatZoneMenu displayed locked zones for lvl 1 player")
 	}
 
-	// Level 5 player: Prospering Grounds, Grasslands, Forest, Dungeon unlocked; Arena locked
-	p5 := player.NewPlayerFromSave(player.SaveData{
+	// Level 35 player: Prospering Grounds, Grasslands, Forest, Dungeon unlocked; Arena locked
+	p35 := player.NewPlayerFromSave(player.SaveData{
 		Base:  player.BaseStats{Name: "Hero", CurrentZone: zone.ProsperingGrounds},
-		Stats: player.CombatStats{Level: 5, MaxHP: 100, HP: 100},
+		Stats: player.CombatStats{Level: 35, MaxHP: 100, HP: 100},
 	})
-	lvl5Zones := zone.GetAvailableZones(p5.Snapshot().Level)
-	zoneMenuLvl5 := thm.FormatZoneMenu("v1.0.0", 80, "", p5.Snapshot(), lvl5Zones)
-	if !strings.Contains(zoneMenuLvl5, "Prospering Grounds") ||
-		!strings.Contains(zoneMenuLvl5, "Whispering Grasslands") ||
-		!strings.Contains(zoneMenuLvl5, "Dark Forest") ||
-		!strings.Contains(zoneMenuLvl5, "Sunken Dungeon") {
-		t.Errorf("FormatZoneMenu missing unlocked zones for lvl 5 player")
+	lvl35Zones := zone.GetAvailableZones(p35.Snapshot().Level)
+	zoneMenuLvl35 := thm.FormatZoneMenu("v1.0.0", 80, "", p35.Snapshot(), lvl35Zones)
+	if !strings.Contains(zoneMenuLvl35, "Prospering Grounds") ||
+		!strings.Contains(zoneMenuLvl35, "Whispering Grasslands") ||
+		!strings.Contains(zoneMenuLvl35, "Dark Forest") ||
+		!strings.Contains(zoneMenuLvl35, "Sunken Dungeon") {
+		t.Errorf("FormatZoneMenu missing unlocked zones for lvl 35 player")
 	}
-	if strings.Contains(zoneMenuLvl5, "Gladiator Arena") || strings.Contains(zoneMenuLvl5, "Cosmos Canyon") {
-		t.Errorf("FormatZoneMenu unexpectedly showed locked zones for lvl 5 player")
+	if strings.Contains(zoneMenuLvl35, "Gladiator Arena") || strings.Contains(zoneMenuLvl35, "Cosmos Canyon") {
+		t.Errorf("FormatZoneMenu unexpectedly showed locked zones for lvl 35 player")
 	}
 }
 
@@ -686,7 +685,10 @@ func TestFormatBestiaryMenu(t *testing.T) {
 		t.Fatalf("Failed to load enemy seeds: %v", err)
 	}
 
-	p := player.NewPlayer("Collector")
+	p := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "Collector", CurrentZone: zone.ProsperingGrounds},
+		Stats: player.CombatStats{Level: 8, MaxHP: 100, HP: 100},
+	})
 	// Record some kills across pages
 	p.RecordEnemyDefeat("bird")
 	p.RecordEnemyDefeat("piglet")
@@ -820,7 +822,10 @@ func TestBestiaryFormattingFoxAndWhisperingGrasslands(t *testing.T) {
 		t.Fatalf("Failed to load enemy seeds: %v", err)
 	}
 
-	p := player.NewPlayer("BestiaryTester")
+	p := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "BestiaryTester", CurrentZone: zone.ProsperingGrounds},
+		Stats: player.CombatStats{Level: 8, MaxHP: 100, HP: 100},
+	})
 	// Discover Fox with 5 defeats
 	for range 5 {
 		p.RecordEnemyDefeat("fox")
@@ -1739,12 +1744,15 @@ func TestInputBufferFormatting(t *testing.T) {
 
 func TestFormatZoneMenuWithMastery(t *testing.T) {
 	thm := NewTheme("pastel")
-	p := player.NewPlayer("ZoneExplorer")
+	p := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "ZoneExplorer", CurrentZone: zone.ProsperingGrounds},
+		Stats: player.CombatStats{Level: 8, MaxHP: 100, HP: 100},
+	})
 	p.AddZoneXP(zone.ProsperingGrounds, 50.0) // Lvl 1, 50 XP
 	p.AddZoneXP(zone.Grasslands, 100_000_000.0) // Maxed out Lvl 99
 
 	snap := p.Snapshot()
-	zones := zone.GetAvailableZones(1)
+	zones := zone.GetAvailableZones(8)
 
 	// Wide terminal test
 	menu := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)

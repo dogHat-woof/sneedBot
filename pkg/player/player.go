@@ -1754,7 +1754,7 @@ func (p *Player) AddXP(xp float64) (leveledUp bool) {
 		p.stats.XP -= req
 		p.stats.Level++
 		// Bonus upon level up: increase MaxHP and restore HP
-		p.stats.MaxHP += 10
+		p.stats.MaxHP += 25
 		p.stats.HP = p.effectiveMaxHPLocked()
 		p.resources.Ticket++
 		p.meta.TicketGained++
@@ -2604,9 +2604,9 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 	switch u {
 	case UpgradeMaxHP:
 		p.upgrades.MaxHP++
-		p.stats.MaxHP += 15
-		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+15)
-		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+15 HP)", p.upgrades.MaxHP)
+		p.stats.MaxHP += 75
+		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+75)
+		return true, fmt.Sprintf("Max HP upgraded to Level %d! (+75 HP)", p.upgrades.MaxHP)
 
 	case UpgradeHit:
 		p.upgrades.Hit++
@@ -3030,9 +3030,9 @@ func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string
 	switch u {
 	case PrestigeMaxHP:
 		p.prestige.MaxHP++
-		p.stats.MaxHP += 25
-		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+25)
-		return true, fmt.Sprintf("Prestige Max HP upgraded to Level %d! (+25 HP)", p.prestige.MaxHP)
+		p.stats.MaxHP += 150
+		p.stats.HP = min(p.effectiveMaxHPLocked(), p.stats.HP+150)
+		return true, fmt.Sprintf("Prestige Max HP upgraded to Level %d! (+150 HP)", p.prestige.MaxHP)
 
 	case PrestigeHit:
 		p.prestige.Hit++
@@ -3325,9 +3325,9 @@ func CreateMaxedTestHero(name string) *Player {
 		DoubleHit:  99,
 	}
 
-	// Calculate base stats with 99 upgrades (using muted 1-99 scaling)
-	p.stats.MaxHP = 100 + 99*15
-	p.stats.HP = p.stats.MaxHP
+	// Calculate base stats with 99 upgrades (using muted 1-99 scaling and robust HP)
+	p.stats.MaxHP = 100 + 98*25 + 99*75
+	p.stats.HP = p.effectiveMaxHPLocked()
 	p.stats.Hit = 15 + 99*2
 	p.stats.Chance = min(0.9975, 0.75+99*0.0025)
 	p.stats.Interval = max(1200*time.Millisecond, 5*time.Second-99*36*time.Millisecond)
@@ -3378,7 +3378,7 @@ func CreateMaxedTestHero(name string) *Player {
 			Level:    99,
 		}
 	}
-	p.equippedSorcery = "earth_rock_spike"
+	p.equippedSorcery = "fire_pyroclasm"
 
 	// Equip Chuck pet
 	p.pets["chuck"] = pet.Progress{Level: 1, XP: 0}
