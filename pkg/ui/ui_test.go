@@ -3151,7 +3151,7 @@ func TestFrameBlock(t *testing.T) {
 			lines: []string{
 				"[10:14:15] 🗡️ Hero sneeded Bird for 10 dmg (Bird HP: 0/14)",
 				"[10:14:15] 👾 💨 Hero missed Bird",
-				"★ VICTORY: Bird Defeated!",
+				"🏆 VICTORY: Bird Defeated!",
 			},
 			width:  77,
 			height: 5,
@@ -3876,7 +3876,7 @@ func TestFormatModularLogViewerMacOSTerminalDimensions119x48(t *testing.T) {
 	snap := p.Snapshot()
 	logs := []string{
 		"[Combat] 🗡️ sneederer hit Snake for 7 dmg",
-		"[Victory] ★ VICTORY: Snake Defeated!",
+		"[Victory] 🏆 VICTORY: Snake Defeated!",
 		"[Combat] 👾 Hedgehog hit sneederer for 3 dmg",
 	}
 	sess := player.SessionStats{}
@@ -4000,8 +4000,8 @@ func TestVictoryMessageUniqueThemingAndResourceLogs(t *testing.T) {
 	vicFormatted := thm.FormatCombatEvent(vicEvt)
 
 	// Must contain gold victory banner
-	if !strings.Contains(vicFormatted, thm.VictoryBold.Sprint("★ VICTORY:")) {
-		t.Errorf("Victory message missing gold ★ VICTORY: header: %s", vicFormatted)
+	if !strings.Contains(vicFormatted, thm.VictoryBold.Sprint("VICTORY:")) || !strings.Contains(vicFormatted, "🏆") {
+		t.Errorf("Victory message missing gold VICTORY: header or 🏆: %s", vicFormatted)
 	}
 	// Must highlight enemy name in MonsterBold
 	if !strings.Contains(vicFormatted, thm.MonsterBold.Sprint("Bird")) {

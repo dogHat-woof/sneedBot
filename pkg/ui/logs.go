@@ -120,20 +120,22 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 
 	case combat.EventVictory:
 		msg := ce.Message
-		if strings.HasPrefix(msg, "★ VICTORY: ") {
-			msg = strings.TrimPrefix(msg, "★ VICTORY: ")
-		} else if strings.HasPrefix(msg, "VICTORY: ") {
-			msg = strings.TrimPrefix(msg, "VICTORY: ")
+		for _, pfx := range []string{"★ VICTORY: ", "🏆 VICTORY: ", "VICTORY: "} {
+			if strings.HasPrefix(msg, pfx) {
+				msg = strings.TrimPrefix(msg, pfx)
+				break
+			}
 		}
 		if strings.HasSuffix(msg, " Defeated!") {
 			enemyName := strings.TrimSuffix(msg, " Defeated!")
-			return fmt.Sprintf("%s %s %s",
-				t.VictoryBold.Sprint("★ VICTORY:"),
+			return fmt.Sprintf("%s%s %s %s",
+				padIcon("🏆"),
+				t.VictoryBold.Sprint("VICTORY:"),
 				t.MonsterBold.Sprint(enemyName),
 				t.VictoryBold.Sprint("Defeated!"),
 			)
 		}
-		return t.VictoryBold.Sprintf("★ VICTORY: %s", msg)
+		return fmt.Sprintf("%s%s %s", padIcon("🏆"), t.VictoryBold.Sprint("VICTORY:"), msg)
 
 	case combat.EventResource:
 		if ce.ResourceData != nil {
