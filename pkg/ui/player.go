@@ -39,8 +39,24 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 	var boxWidth int
 	var cardAWidth, cardBWidth int
 	if useSideBySide {
-		cardAWidth = min(58, termWidth/2+2)
-		cardBWidth = min(50, termWidth-cardAWidth-4)
+		totalSideWidth := min(termWidth-4, 144+max(0, termWidth-144)/3)
+		if totalSideWidth < 100 {
+			totalSideWidth = 100
+		}
+		// Allocate cardB (Realm Intel & Features): 52-56 columns gives generous margins without dead space
+		cardBWidth = 52
+		if totalSideWidth >= 132 {
+			cardBWidth = 56
+		} else if totalSideWidth >= 120 {
+			cardBWidth = 54
+		} else if totalSideWidth < 108 {
+			cardBWidth = 50
+		}
+		cardAWidth = totalSideWidth - 2 - cardBWidth
+		if cardAWidth > 88 {
+			cardAWidth = 88
+			totalSideWidth = cardAWidth + 2 + cardBWidth
+		}
 		boxWidth = cardAWidth
 	} else {
 		boxWidth = min(termWidth-4, 88)
@@ -52,7 +68,7 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 		}
 	}
 
-	contentWidth := boxWidth - 4
+	contentWidth := boxWidth - 6
 
 	var slotLines []string
 	for i, slot := range slots {
@@ -68,8 +84,10 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 			} else {
 				// Name padding
 				namePad := 14
-				if contentWidth >= 56 {
+				if contentWidth >= 68 {
 					namePad = 18
+				} else if contentWidth >= 58 {
+					namePad = 16
 				}
 				paddedName := padRight(slot.Name, namePad)
 
@@ -77,11 +95,20 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 				timeLabel := t.Hint.Sprint(slot.TimePlayed.Round(time.Second).String())
 
 				var compLabel string
-				if contentWidth >= 48 {
-					miniBar := t.renderProgressBar(slot.CompletionPct, 6, t.YellowBold, t.Grey)
-					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%% %s", slot.CompletionPct, miniBar)
+				pctRatio := slot.CompletionPct / 100.0
+				if contentWidth >= 68 {
+					miniBar := t.renderProgressBar(pctRatio, 10, t.YellowBold, t.Grey)
+					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%% [%s]", slot.CompletionPct, miniBar)
+				} else if contentWidth >= 62 {
+					miniBar := t.renderProgressBar(pctRatio, 8, t.YellowBold, t.Grey)
+					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%% [%s]", slot.CompletionPct, miniBar)
+				} else if contentWidth >= 58 {
+					miniBar := t.renderProgressBar(pctRatio, 6, t.YellowBold, t.Grey)
+					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%% [%s]", slot.CompletionPct, miniBar)
+				} else if contentWidth >= 44 {
+					compLabel = t.YellowBold.Sprintf("🏆 %5.1f%%", slot.CompletionPct)
 				} else {
-					compLabel = t.YellowBold.Sprintf("🏆 %.1f%%", slot.CompletionPct)
+					compLabel = t.YellowBold.Sprintf("%.0f%%", slot.CompletionPct)
 				}
 
 				if contentWidth >= 44 {
@@ -110,17 +137,17 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 
 	if useSideBySide {
 		intelLines := []string{
-			t.TextBold.Sprint("⚔️  Combat") + "     " + t.Hint.Sprint("Non-blocking background battles"),
+			t.TextBold.Sprint("⚔️  Combat") + "    " + t.Hint.Sprint("Non-blocking background battles"),
 			"",
-			t.TextBold.Sprint("🔮  Sorcery") + "    " + t.Hint.Sprint("4 Elements & 8 scaling spells"),
+			t.TextBold.Sprint("🔮  Sorcery") + "   " + t.Hint.Sprint("4 Elements & 8 scaling spells"),
 			"",
-			t.TextBold.Sprint("🐾  Pets") + "       " + t.Hint.Sprint("6 companions via Bestiary unlocks"),
+			t.TextBold.Sprint("🐾  Pets") + "      " + t.Hint.Sprint("6 companions via Bestiary unlocks"),
 			"",
-			t.TextBold.Sprint("⛏️  Forge") + "      " + t.Hint.Sprint("Smelt Iron ➔ Silver ➔ Gold"),
+			t.TextBold.Sprint("⛏️  Forge") + "     " + t.Hint.Sprint("Smelt Iron ➔ Silver ➔ Gold"),
 			"",
-			t.TextBold.Sprint("📈  Mastery") + "    " + t.Hint.Sprint("8 world zones up to Level 99"),
+			t.TextBold.Sprint("📈  Mastery") + "   " + t.Hint.Sprint("8 world zones up to Level 99"),
 			"",
-			t.TextBold.Sprint("💡  Quick Tip") + "  " + t.Hint.Sprint("Battles run while browsing menus"),
+			t.TextBold.Sprint("💡  Quick Tip") + " " + t.Hint.Sprint("Battles run while browsing menus"),
 		}
 
 		cardHeight := max(len(slotLines)+2, len(intelLines)+2)

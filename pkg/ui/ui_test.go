@@ -2430,6 +2430,50 @@ func TestCharacterSelectionMenuCompletionRateAndAtmosphere(t *testing.T) {
 	}
 }
 
+func TestCharacterSelectionMenuWidescreenSizingAndProgressBars(t *testing.T) {
+	thm := NewTheme("pastel")
+
+	slots := []save.SaveSlotPreview{
+		{Slot: 1, Exists: true, Name: "sneed", Level: 15, TimePlayed: 11*time.Hour + 14*time.Minute, CompletionPct: 19.4},
+		{Slot: 2, Exists: true, Name: "Transcended Sneed", Level: 99, TimePlayed: 26 * time.Minute, CompletionPct: 92.9},
+		{Slot: 3, Exists: false},
+	}
+
+	widths := []int{104, 110, 119, 130, 140, 150, 160}
+	for _, w := range widths {
+		frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", w, "")
+
+		// Check that lines do not exceed terminal width
+		for lineIdx, line := range strings.Split(frame, "\n") {
+			vLen := renderer.VisibleLen(line)
+			if vLen > w {
+				t.Errorf("Width %d: line %d exceeded terminal width: %d > %d: %q", w, lineIdx, vLen, w, line)
+			}
+		}
+
+		// Realm Intel should never truncate "unlocks" or "menus"
+		if strings.Contains(frame, "Realm Intel & Features") {
+			if strings.Contains(frame, "unloc ") || strings.Contains(frame, "unloc│") {
+				t.Errorf("Width %d: 'unlocks' was truncated to 'unloc'", w)
+			}
+			if strings.Contains(frame, "menu ") || strings.Contains(frame, "menu│") {
+				t.Errorf("Width %d: 'menus' was truncated to 'menu'", w)
+			}
+		}
+
+		// In widths where progress bars are rendered (e.g. >= 119), ensure brackets are intact (not truncated)
+		if w >= 119 {
+			if !strings.Contains(frame, "[") || !strings.Contains(frame, "]") {
+				t.Errorf("Width %d: expected framed progress bar brackets", w)
+			}
+			// Both 19.4% and 92.9% must be present
+			if !strings.Contains(frame, "19.4%") || !strings.Contains(frame, "92.9%") {
+				t.Errorf("Width %d: expected completion percentages in slot rows", w)
+			}
+		}
+	}
+}
+
 func TestFormatAchievementsMenu(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("AchieveTester")
