@@ -2470,6 +2470,22 @@ func TestCharacterSelectionMenuWidescreenSizingAndProgressBars(t *testing.T) {
 			if !strings.Contains(frame, "19.4%") || !strings.Contains(frame, "92.9%") {
 				t.Errorf("Width %d: expected completion percentages in slot rows", w)
 			}
+
+			// Ensure progress bar columns align vertically despite different playtime lengths (11h14m10s vs 26m6s)
+			var troCol1, troCol2 int = -1, -1
+			for _, line := range strings.Split(frame, "\n") {
+				if strings.Contains(line, "sneed") && !strings.Contains(line, "Transcended") && strings.Contains(line, "🏆") {
+					plain := ansiPattern.ReplaceAllString(line, "")
+					troCol1 = strings.Index(plain, "🏆")
+				}
+				if strings.Contains(line, "Transcended Sneed") && strings.Contains(line, "🏆") {
+					plain := ansiPattern.ReplaceAllString(line, "")
+					troCol2 = strings.Index(plain, "🏆")
+				}
+			}
+			if troCol1 != -1 && troCol2 != -1 && troCol1 != troCol2 {
+				t.Errorf("Width %d: progress bar column misaligned! Slot 1 trophy at col %d, Slot 2 trophy at col %d", w, troCol1, troCol2)
+			}
 		}
 	}
 }

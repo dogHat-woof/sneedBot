@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +71,31 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 
 	contentWidth := boxWidth - 6
 
+	// Compute column widths across slots for clean tabular alignment
+	namePad := 14
+	timePad := 9
+	for _, s := range slots {
+		if s.Exists {
+			if l := renderer.VisibleLen(s.Name); l > namePad {
+				namePad = l
+			}
+			tStr := s.TimePlayed.Round(time.Second).String()
+			if len(tStr) > timePad {
+				timePad = len(tStr)
+			}
+		}
+	}
+	if contentWidth >= 68 && namePad < 18 {
+		namePad = 18
+	} else if contentWidth >= 58 && namePad < 16 {
+		namePad = 16
+	}
+	if contentWidth >= 68 && timePad < 11 {
+		timePad = 11
+	} else if contentWidth >= 58 && timePad < 10 {
+		timePad = 10
+	}
+
 	var slotLines []string
 	for i, slot := range slots {
 		var line string
@@ -82,17 +108,13 @@ func (t *Theme) FormatCharacterSelectionMenu(slots []save.SaveSlotPreview, versi
 			} else if slot.IsCorrupt {
 				line = slotLabel + " " + t.Error.Sprint("[ CORRUPT / TAMPERED SAVE ]")
 			} else {
-				// Name padding
-				namePad := 14
-				if contentWidth >= 68 {
-					namePad = 18
-				} else if contentWidth >= 58 {
-					namePad = 16
-				}
 				paddedName := padRight(slot.Name, namePad)
+				lvlStr := padRight(fmt.Sprintf("(Lvl %d)", slot.Level), 8)
+				slotNameLabel := t.TextBold.Sprintf("%s %s", paddedName, lvlStr)
 
-				slotNameLabel := t.TextBold.Sprintf("%s (Lvl %d)", paddedName, slot.Level)
-				timeLabel := t.Hint.Sprint(slot.TimePlayed.Round(time.Second).String())
+				// Time column padding for column alignment
+				timeStr := slot.TimePlayed.Round(time.Second).String()
+				timeLabel := t.Hint.Sprint(padRight(timeStr, timePad))
 
 				var compLabel string
 				pctRatio := slot.CompletionPct / 100.0
