@@ -600,13 +600,16 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	s.Player.AddXP(playerXP)
 
 	var crystalsGained int64
-	var ironGained, silverGained, goldGained int64
+	var ironGained, silverGained, goldGained, ticketGained int64
+	if eSnap.Ticket > 0 && rand.Float64() < 0.50 {
+		ticketGained = 1
+	}
 	if curZone == zone.EnigmaticAbysm {
 		s.Player.RecordAbysmWin()
 		crystalsGained = int64(1 + rand.IntN(3))
 		s.Player.AddNightCrystals(crystalsGained)
-		if eSnap.Ticket > 0 {
-			s.Player.AddTicket(eSnap.Ticket)
+		if ticketGained > 0 {
+			s.Player.AddTicket(ticketGained)
 		}
 	} else {
 		if eSnap.Iron > 0 {
@@ -624,8 +627,8 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 			s.Player.AddGold(gold)
 			goldGained = gold
 		}
-		if eSnap.Ticket > 0 {
-			s.Player.AddTicket(eSnap.Ticket)
+		if ticketGained > 0 {
+			s.Player.AddTicket(ticketGained)
 		}
 	}
 
@@ -674,8 +677,8 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	if goldGained > 0 {
 		dropParts = append(dropParts, fmt.Sprintf("👑 %d Gold", goldGained))
 	}
-	if eSnap.Ticket > 0 {
-		dropParts = append(dropParts, fmt.Sprintf("🎟️ %d Ticket", eSnap.Ticket))
+	if ticketGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("🎟️ %d Ticket", ticketGained))
 	}
 
 	// 5. Elemental Gems Drop Calculation
@@ -750,7 +753,7 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 				Iron:         ironGained,
 				Silver:       silverGained,
 				Gold:         goldGained,
-				Ticket:       eSnap.Ticket,
+				Ticket:       ticketGained,
 				NightCrystal: crystalsGained,
 				Gems:         gemsAwarded,
 			},
@@ -758,11 +761,24 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 		}
 	}
 
-	if eSnap.Ticket > 0 {
-		ticketMsg := fmt.Sprintf("🎟️ %s dropped %d Ticket!", eSnap.Name, eSnap.Ticket)
+	if ticketGained > 0 {
+		ticketMsg := fmt.Sprintf("🎟️ %s dropped %d Ticket!", eSnap.Name, ticketGained)
 		select {
 		case <-ctx.Done():
 		case s.Events <- CombatEvent{Type: EventVictory, Message: ticketMsg}:
+		}
+	}
+
+	if pSnap.Meta.EnemyDefeats[eSnap.ID] == 1 {
+		for _, z := range zone.AllZones {
+			if z.UnlockBossID == eSnap.ID {
+				unlockMsg := fmt.Sprintf("🗺️ NEW ZONE UNLOCKED: %s is now available in [Z] Zones!", z.Name)
+				select {
+				case <-ctx.Done():
+				case s.Events <- CombatEvent{Type: EventVictory, Message: unlockMsg}:
+				}
+				break
+			}
 		}
 	}
 	return true

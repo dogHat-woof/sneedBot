@@ -28,7 +28,10 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 
 	keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
 	nameBadge := t.TextBold.Sprint(z.Name)
-	lvlBadge := t.Hint.Sprintf("(Lvl %d+)", z.MinLevel)
+	var lvlBadge string
+	if z.ID == zone.EnigmaticAbysm {
+		lvlBadge = " " + t.Hint.Sprintf("(Lvl %d+)", z.MinLevel)
+	}
 
 	var activeBadge string
 	if z.ID == pSnap.CurrentZone {
@@ -37,7 +40,7 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 		}
 	}
 
-	titleLine := fmt.Sprintf("%s%s %s %s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
+	titleLine := fmt.Sprintf("%s%s %s%s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
 	lines = append(lines, titleLine)
 
 	// Description lines: auto-wrap to prevent clipping on smaller widths

@@ -1586,7 +1586,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()
-		availableZones := zone.GetAvailableZones(snap.Level, snap.HasPrestigeUnlocked())
+		availableZones := zone.GetAvailableZones(snap.Meta.EnemyDefeats, snap.HasPrestigeUnlocked())
 		if selectedZoneIdx >= len(availableZones) {
 			selectedZoneIdx = max(0, len(availableZones)-1)
 		}

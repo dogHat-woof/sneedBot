@@ -192,8 +192,8 @@ func TestFormatMenus(t *testing.T) {
 	}
 
 	// 5. Zone Menu
-	// Level 1 player: Prospering Grounds unlocked, Grasslands locked
-	lvl1Zones := zone.GetAvailableZones(p.Snapshot().Level)
+	// Initial player: Prospering Grounds unlocked, Grasslands locked
+	lvl1Zones := zone.GetAvailableZones(p.Snapshot().Meta.EnemyDefeats)
 	zoneMenuLvl1 := thm.FormatZoneMenu("v1.0.0", 80, "Choose a zone", p.Snapshot(), lvl1Zones)
 	if !strings.Contains(zoneMenuLvl1, "World Zones") ||
 		!strings.Contains(zoneMenuLvl1, "Prospering Grounds") ||
@@ -204,12 +204,15 @@ func TestFormatMenus(t *testing.T) {
 		t.Errorf("FormatZoneMenu displayed locked zones for lvl 1 player")
 	}
 
-	// Level 35 player: Prospering Grounds, Grasslands, Forest, Dungeon unlocked; Arena locked
+	// Player who defeated bosses 1-3: Prospering Grounds, Grasslands, Forest, Dungeon unlocked; Arena locked
 	p35 := player.NewPlayerFromSave(player.SaveData{
 		Base:  player.BaseStats{Name: "Hero", CurrentZone: zone.ProsperingGrounds},
 		Stats: player.CombatStats{Level: 35, MaxHP: 100, HP: 100},
 	})
-	lvl35Zones := zone.GetAvailableZones(p35.Snapshot().Level)
+	p35.RecordEnemyDefeat("boss_meadow_colossus")
+	p35.RecordEnemyDefeat("boss_grasslands_zephyr_chieftain")
+	p35.RecordEnemyDefeat("boss_forest_ancient")
+	lvl35Zones := zone.GetAvailableZones(p35.Snapshot().Meta.EnemyDefeats)
 	zoneMenuLvl35 := thm.FormatZoneMenu("v1.0.0", 80, "", p35.Snapshot(), lvl35Zones)
 	if !strings.Contains(zoneMenuLvl35, "Prospering Grounds") ||
 		!strings.Contains(zoneMenuLvl35, "Whispering Grasslands") ||
@@ -689,7 +692,8 @@ func TestFormatBestiaryMenu(t *testing.T) {
 		Base:  player.BaseStats{Name: "Collector", CurrentZone: zone.ProsperingGrounds},
 		Stats: player.CombatStats{Level: 8, MaxHP: 100, HP: 100},
 	})
-	// Record some kills across pages
+	// Unlock Grasslands and record some kills across pages
+	p.RecordEnemyDefeat("boss_meadow_colossus")
 	p.RecordEnemyDefeat("bird")
 	p.RecordEnemyDefeat("piglet")
 	p.RecordEnemyDefeat("meadow_slime")
@@ -826,6 +830,7 @@ func TestBestiaryFormattingFoxAndWhisperingGrasslands(t *testing.T) {
 		Base:  player.BaseStats{Name: "BestiaryTester", CurrentZone: zone.ProsperingGrounds},
 		Stats: player.CombatStats{Level: 8, MaxHP: 100, HP: 100},
 	})
+	p.RecordEnemyDefeat("boss_meadow_colossus")
 	// Discover Fox with 5 defeats
 	for range 5 {
 		p.RecordEnemyDefeat("fox")
@@ -1768,9 +1773,10 @@ func TestFormatZoneMenuWithMastery(t *testing.T) {
 	})
 	p.AddZoneXP(zone.ProsperingGrounds, 50.0) // Lvl 1, 50 XP
 	p.AddZoneXP(zone.Grasslands, 100_000_000.0) // Maxed out Lvl 99
+	p.RecordEnemyDefeat("boss_meadow_colossus")
 
 	snap := p.Snapshot()
-	zones := zone.GetAvailableZones(8)
+	zones := zone.GetAvailableZones(snap.Meta.EnemyDefeats)
 
 	// Wide terminal test
 	menu := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)
@@ -1814,7 +1820,7 @@ func TestFormatZoneMenuSpawnRateNoTruncation(t *testing.T) {
 	p := player.NewPlayer("NarrowZoneTester")
 	p.AddZoneXP(zone.ProsperingGrounds, 150.0) // Lvl 4
 	snap := p.Snapshot()
-	zones := zone.GetAvailableZones(1)
+	zones := zone.GetAvailableZones(snap.Meta.EnemyDefeats)
 
 	// Test across challenging widths where truncation previously happened (60, 68, 72, 75, 80, 88)
 	for _, w := range []int{60, 68, 72, 75, 80, 88} {
@@ -2766,7 +2772,8 @@ func TestBestiaryPaginationStandardHeight(t *testing.T) {
 	}
 
 	p := player.NewPlayer("MidgameHunter")
-	p.AddXP(5000) // Unlocks higher zones
+	p.AddXP(5000)
+	p.RecordEnemyDefeat("boss_meadow_colossus") // Unlocks Grasslands
 	snap := p.Snapshot()
 
 	// In standard laptop terminal height (~40-48 lines), 15+ enemies must paginate cleanly
@@ -2832,7 +2839,7 @@ func TestZoneMenuCleanFooter(t *testing.T) {
 	thm := NewTheme("pastel")
 	p := player.NewPlayer("Explorer")
 	snap := p.Snapshot()
-	zones := zone.GetAvailableZones(snap.Level)
+	zones := zone.GetAvailableZones(snap.Meta.EnemyDefeats)
 
 	frame := thm.FormatZoneMenu("v1.0.0", 80, "", snap, zones)
 	if !strings.Contains(frame, "World Zones") {

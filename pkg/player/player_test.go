@@ -345,10 +345,10 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected initial zone to be ProsperingGrounds, got %v", p.CurrentZone())
 	}
 
-	// 2. Cannot travel to Arena (Level 10 required, player is Level 1)
+	// 2. Cannot travel to Arena without defeating Crypt Overlord
 	ok, _ := p.SetZone(zone.Arena)
 	if ok {
-		t.Errorf("Expected SetZone(Arena) to fail for level 1 player")
+		t.Errorf("Expected SetZone(Arena) to fail without defeating Crypt Overlord")
 	}
 
 	// 3. Cannot travel to current zone (already in Prospering Grounds)
@@ -357,36 +357,38 @@ func TestPlayerZones(t *testing.T) {
 		t.Errorf("Expected already in zone failure, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 4. Cannot travel to Grasslands at Level 1 (Level 8 required)
+	// 4. Cannot travel to Grasslands without defeating Meadow Behemoth (even if high level)
+	p.stats.Level = 50
 	ok, msg = p.SetZone(zone.Grasslands)
 	if ok {
-		t.Errorf("Expected SetZone(Grasslands) to fail at Level 1")
+		t.Errorf("Expected SetZone(Grasslands) to fail before defeating Meadow Behemoth")
 	}
 
-	// 5. Reach Level 8
-	p.stats.Level = 8
+	// 5. Defeat Meadow Behemoth -> unlocks Grasslands regardless of player level
+	p.stats.Level = 1
+	p.RecordEnemyDefeat("boss_meadow_colossus")
 	ok, msg = p.SetZone(zone.Grasslands)
 	if !ok || p.CurrentZone() != zone.Grasslands {
-		t.Errorf("Expected SetZone(Grasslands) to succeed at Level 8, got ok=%v, msg=%s", ok, msg)
+		t.Errorf("Expected SetZone(Grasslands) to succeed after defeating Meadow Behemoth, got ok=%v, msg=%s", ok, msg)
 	}
 
-	// 6. Cannot travel to Dark Forest at Level 8 (Level 20 required)
+	// 6. Cannot travel to Dark Forest without defeating Gale Chieftain
 	ok, msg = p.SetZone(zone.Forest)
 	if ok {
-		t.Errorf("Expected SetZone(Forest) to fail at Level 8")
+		t.Errorf("Expected SetZone(Forest) to fail before defeating Gale Chieftain")
 	}
 
-	// 7. Reach Level 20
-	p.stats.Level = 20
+	// 7. Defeat Gale Chieftain -> unlocks Dark Forest
+	p.RecordEnemyDefeat("boss_grasslands_zephyr_chieftain")
 	ok, msg = p.SetZone(zone.Forest)
 	if !ok || p.CurrentZone() != zone.Forest {
 		t.Errorf("Expected SetZone(Forest) to succeed, got ok=%v, msg=%s, zone=%v", ok, msg, p.CurrentZone())
 	}
 
-	// 8. Cannot travel to Cosmos Canyon without Level 62
+	// 8. Cannot travel to Cosmos Canyon without defeating Grand Champion Ignis
 	ok, _ = p.SetZone(zone.CosmosCanyon)
 	if ok {
-		t.Errorf("Expected SetZone(CosmosCanyon) to fail for level 20 player")
+		t.Errorf("Expected SetZone(CosmosCanyon) to fail without defeating Grand Champion Ignis")
 	}
 }
 

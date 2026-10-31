@@ -1288,7 +1288,7 @@ func (p *Player) CurrentZone() zone.ID {
 	return p.base.CurrentZone
 }
 
-// SetZone attempts to move the player to a target zone, enforcing level requirements.
+// SetZone attempts to move the player to a target zone, enforcing boss-defeat and prestige unlock requirements.
 func (p *Player) SetZone(zID zone.ID) (bool, string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1298,12 +1298,17 @@ func (p *Player) SetZone(zID zone.ID) (bool, string) {
 		return false, "Unknown zone"
 	}
 
-	if zID == zone.EnigmaticAbysm && p.upgrades.TotalPurchased() < p.upgrades.MaxPurchasable() {
-		return false, "Enigmatic Abysm requires all core upgrades at Level 99!"
-	}
-
-	if p.stats.Level < info.MinLevel {
-		return false, fmt.Sprintf("Requires Level %d to enter %s (Currently Level %d)", info.MinLevel, info.Name, p.stats.Level)
+	if zID == zone.EnigmaticAbysm {
+		if p.upgrades.TotalPurchased() < p.upgrades.MaxPurchasable() {
+			return false, "Enigmatic Abysm requires all core upgrades at Level 99!"
+		}
+		if p.stats.Level < info.MinLevel {
+			return false, fmt.Sprintf("Requires Level %d to enter %s (Currently Level %d)", info.MinLevel, info.Name, p.stats.Level)
+		}
+	} else if info.UnlockBossID != "" {
+		if p.meta.EnemyDefeats == nil || p.meta.EnemyDefeats[info.UnlockBossID] <= 0 {
+			return false, fmt.Sprintf("Defeat %s to unlock %s!", info.UnlockBossName, info.Name)
+		}
 	}
 
 	if p.base.CurrentZone == zID {
@@ -3492,6 +3497,12 @@ func CreateMaxedTestHero(name string) *Player {
 	for i := 1; i <= 60; i++ {
 		defeatsMap[fmt.Sprintf("foe_%d", i)] = 500
 	}
+	for _, z := range zone.AllZones {
+		if z.UnlockBossID != "" {
+			defeatsMap[z.UnlockBossID] = 50
+		}
+	}
+	defeatsMap["boss_susurrous_archmage"] = 50
 	p.meta = MetaStats{
 		TotalEnemiesDefeated:   500000,
 		TotalXPGained:          50000000.0,

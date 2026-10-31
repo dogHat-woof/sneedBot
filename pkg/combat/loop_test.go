@@ -884,10 +884,10 @@ func TestTreasureRatDefeatDropsTicketAndReward(t *testing.T) {
 	p := player.NewPlayer("RatHunter")
 	saveData := p.SaveData()
 	saveData.Stats.Hit = 500
-	saveData.Stats.Interval = 5 * time.Millisecond
+	saveData.Stats.Chance = 1.0
+	saveData.Stats.Interval = 2 * time.Millisecond
 	testPlayer := player.NewPlayerFromSave(saveData)
 
-	initialTickets := testPlayer.Snapshot().Ticket
 	initialIron := testPlayer.Snapshot().Iron
 	initialSilver := testPlayer.Snapshot().Silver
 	initialGold := testPlayer.Snapshot().Gold
@@ -900,51 +900,69 @@ func TestTreasureRatDefeatDropsTicketAndReward(t *testing.T) {
 		},
 		BaseStats: enemy.BaseStats{
 			Level:    2,
-			MaxHP:    50,
-			Hit:      5,
+			MaxHP:    10,
+			Hit:      1,
 			Chance:   0.80,
 			Interval: 1 * time.Second,
 			XP:       36.0,
 			Iron:     9,
 			Silver:   21,
 			Gold:     1,
-			Ticket:   1,
+			Ticket:   5, // Even if template has >1, drop is capped at max 1 with 50/50 chance
 			Weight:   2,
 		},
 	}
 
-	inst := rat.NewInstance()
-	events := make(chan CombatEvent, 20)
-	session := NewSession(testPlayer, inst, events)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	session.RunBackground(ctx)
-
-	var victoryCount int
+	const trials = 30
+	var dropsZero, dropsOne int
 	var ticketEventFound bool
 
-	for evt := range events {
-		if evt.Type == EventVictory {
-			victoryCount++
-			if strings.Contains(evt.Message, "dropped 1 Ticket") {
-				ticketEventFound = true
+	for i := range trials {
+		if i > 0 {
+			rat.XP = 0 // Avoid player level-up ticket rewards confounding enemy drop ticket counts
+		}
+		beforeTickets := testPlayer.Snapshot().Ticket
+		inst := rat.NewInstance()
+		events := make(chan CombatEvent, 20)
+		session := NewSession(testPlayer, inst, events)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		session.RunBackground(ctx)
+
+		var victoryCount int
+		for evt := range events {
+			if evt.Type == EventVictory {
+				victoryCount++
+				if strings.Contains(evt.Message, "dropped 1 Ticket") {
+					ticketEventFound = true
+				}
 			}
+		}
+		cancel()
+
+		if victoryCount < 1 {
+			t.Fatalf("Expected victory event against Treasure Rat")
+		}
+
+		gained := testPlayer.Snapshot().Ticket - beforeTickets
+		switch gained {
+		case 0:
+			dropsZero++
+		case 1:
+			dropsOne++
+		default:
+			t.Fatalf("Expected ticket drop to be capped at 0 or 1, got %d", gained)
 		}
 	}
 
-	if victoryCount < 1 {
-		t.Fatalf("Expected victory event against Treasure Rat")
+	if dropsZero == 0 || dropsOne == 0 {
+		t.Errorf("Expected 50/50 chance to yield both 0 and 1 ticket outcomes over %d trials, got zero=%d, one=%d", trials, dropsZero, dropsOne)
 	}
 	if !ticketEventFound {
-		t.Errorf("Expected ticket drop victory event message, but none received")
+		t.Errorf("Expected ticket drop victory event message when ticket dropped, but none received")
 	}
 
 	snap := testPlayer.Snapshot()
-	if snap.Ticket != initialTickets+1 {
-		t.Errorf("Expected player ticket to increase by 1, got %d (initial: %d)", snap.Ticket, initialTickets)
-	}
 	if snap.Iron <= initialIron {
 		t.Errorf("Expected player iron to increase, got %d", snap.Iron)
 	}

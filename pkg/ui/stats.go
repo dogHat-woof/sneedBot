@@ -65,7 +65,7 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 		}
 	}
 
-	unlockedZones := zone.GetAvailableZones(pSnap.Level, pSnap.HasPrestigeUnlocked())
+	unlockedZones := zone.GetAvailableZones(pSnap.Meta.EnemyDefeats, pSnap.HasPrestigeUnlocked())
 	for _, z := range unlockedZones {
 		zoneEnemies := enemyCache.GetByZone(z.ID)
 		for _, e := range zoneEnemies {

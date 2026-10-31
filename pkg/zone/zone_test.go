@@ -95,58 +95,74 @@ func TestZoneMarshalRoundtrip(t *testing.T) {
 }
 
 func TestAvailableZones(t *testing.T) {
-	// Level 1: Prospering Grounds (1 zone)
-	lvl1 := GetAvailableZones(1)
-	if len(lvl1) != 1 || lvl1[0].ID != ProsperingGrounds {
-		t.Errorf("Expected Prospering Grounds for Level 1, got %v", lvl1)
+	defeats := make(map[string]int64)
+
+	// No bosses defeated: Prospering Grounds (1 zone)
+	z0 := GetAvailableZones(defeats)
+	if len(z0) != 1 || z0[0].ID != ProsperingGrounds {
+		t.Errorf("Expected Prospering Grounds with no boss defeats, got %v", z0)
 	}
 
-	// Level 8: + Grasslands (2 zones)
-	lvl8 := GetAvailableZones(8)
-	if len(lvl8) != 2 || lvl8[1].ID != Grasslands {
-		t.Errorf("Expected 2 zones for Level 8, got %d", len(lvl8))
+	// Defeat Meadow Behemoth: + Grasslands (2 zones)
+	defeats["boss_meadow_colossus"] = 1
+	z1 := GetAvailableZones(defeats)
+	if len(z1) != 2 || z1[1].ID != Grasslands {
+		t.Errorf("Expected 2 zones after Meadow Behemoth defeat, got %d", len(z1))
 	}
 
-	// Level 20: + Forest (3 zones)
-	lvl20 := GetAvailableZones(20)
-	if len(lvl20) != 3 || lvl20[2].ID != Forest {
-		t.Errorf("Expected 3 zones for Level 20, got %d", len(lvl20))
+	// Defeat Gale Chieftain: + Forest (3 zones)
+	defeats["boss_grasslands_zephyr_chieftain"] = 1
+	z2 := GetAvailableZones(defeats)
+	if len(z2) != 3 || z2[2].ID != Forest {
+		t.Errorf("Expected 3 zones after Gale Chieftain defeat, got %d", len(z2))
 	}
 
-	// Level 35: + Dungeon (4 zones)
-	lvl35 := GetAvailableZones(35)
-	if len(lvl35) != 4 || lvl35[3].ID != Dungeon {
-		t.Errorf("Expected 4 zones for Level 35, got %d", len(lvl35))
+	// Defeat Elder Treant: + Dungeon (4 zones)
+	defeats["boss_forest_ancient"] = 1
+	z3 := GetAvailableZones(defeats)
+	if len(z3) != 4 || z3[3].ID != Dungeon {
+		t.Errorf("Expected 4 zones after Elder Treant defeat, got %d", len(z3))
 	}
 
-	// Level 48: + Arena (5 zones)
-	lvl48 := GetAvailableZones(48)
-	if len(lvl48) != 5 || lvl48[4].ID != Arena {
-		t.Errorf("Expected 5 zones for Level 48, got %d", len(lvl48))
+	// Defeat Crypt Overlord: + Arena (5 zones)
+	defeats["boss_dungeon_crypt_lord"] = 1
+	z4 := GetAvailableZones(defeats)
+	if len(z4) != 5 || z4[4].ID != Arena {
+		t.Errorf("Expected 5 zones after Crypt Overlord defeat, got %d", len(z4))
 	}
 
-	// Level 62: + Cosmos Canyon (6 zones)
-	lvl62 := GetAvailableZones(62)
-	if len(lvl62) != 6 || lvl62[5].ID != CosmosCanyon {
-		t.Errorf("Expected 6 zones for Level 62, got %d", len(lvl62))
+	// Defeat Grand Champion Ignis: + Cosmos Canyon (6 zones)
+	defeats["boss_arena_ignis"] = 1
+	z5 := GetAvailableZones(defeats)
+	if len(z5) != 6 || z5[5].ID != CosmosCanyon {
+		t.Errorf("Expected 6 zones after Grand Champion Ignis defeat, got %d", len(z5))
 	}
 
-	// Level 75: + Polar Desert (7 zones)
-	lvl75 := GetAvailableZones(75)
-	if len(lvl75) != 7 || lvl75[6].ID != PolarDesert {
-		t.Errorf("Expected 7 zones for Level 75, got %d", len(lvl75))
+	// Defeat Cosmic Leviathan: + Polar Desert (7 zones)
+	defeats["boss_canyon_stellar_drake"] = 1
+	z6 := GetAvailableZones(defeats)
+	if len(z6) != 7 || z6[6].ID != PolarDesert {
+		t.Errorf("Expected 7 zones after Cosmic Leviathan defeat, got %d", len(z6))
 	}
 
-	// Level 85: + Coral Jungle (8 zones)
-	lvl85 := GetAvailableZones(85)
-	if len(lvl85) != 8 || lvl85[7].ID != CoralJungle {
-		t.Errorf("Expected 8 zones for Level 85, got %d", len(lvl85))
+	// Defeat Glacial Sovereign: + Coral Jungle (8 zones)
+	defeats["boss_polar_sovereign"] = 1
+	z7 := GetAvailableZones(defeats)
+	if len(z7) != 8 || z7[7].ID != CoralJungle {
+		t.Errorf("Expected 8 zones after Glacial Sovereign defeat, got %d", len(z7))
 	}
 
-	// Level 95: + Susurrous Cave (all 9 core zones)
-	lvl95 := GetAvailableZones(95)
-	if len(lvl95) != 9 || lvl95[8].ID != SusurrousCave {
-		t.Errorf("Expected all 9 zones for Level 95, got %d", len(lvl95))
+	// Defeat Abyssal Kraken: + Susurrous Cave (all 9 core zones)
+	defeats["boss_coral_abyssal_kraken"] = 1
+	z8 := GetAvailableZones(defeats)
+	if len(z8) != 9 || z8[8].ID != SusurrousCave {
+		t.Errorf("Expected all 9 core zones after Abyssal Kraken defeat, got %d", len(z8))
+	}
+
+	// Unlock Prestige: + Enigmatic Abysm (10 zones)
+	z9 := GetAvailableZones(defeats, true)
+	if len(z9) != 10 || z9[9].ID != EnigmaticAbysm {
+		t.Errorf("Expected 10 zones with prestige unlocked, got %d", len(z9))
 	}
 }
 
