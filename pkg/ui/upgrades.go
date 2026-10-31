@@ -798,7 +798,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		t.Pipe,
 		bonusDesc,
 	)
-	ticketLine2 := t.AltText.Sprint("1-5 Upgrades (5 is rare)")
+	ticketLine2 := t.AltText.Sprint("0-5 Upgrades (5 is rare)")
 
 	ticketTitle := fmt.Sprintf("%sLucky Ticket Redemption", padIcon("🎟️"))
 	titleLen := renderer.VisibleLen(ticketTitle)

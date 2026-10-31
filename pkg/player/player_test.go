@@ -731,8 +731,8 @@ func TestTicketRedemption(t *testing.T) {
 	if err != nil || !res.Success {
 		t.Fatalf("Expected successful redemption, got err=%v, res=%+v", err, res)
 	}
-	if res.NumUpgrades < 1 || res.NumUpgrades > 5 {
-		t.Errorf("Expected 1-5 upgrades, got %d", res.NumUpgrades)
+	if res.NumUpgrades < 0 || res.NumUpgrades > 5 {
+		t.Errorf("Expected 0-5 upgrades, got %d", res.NumUpgrades)
 	}
 	if res.IsMilestone {
 		t.Errorf("1st ticket should not be a milestone bonus")
@@ -822,24 +822,34 @@ func TestTicketRedemption(t *testing.T) {
 }
 
 func TestRollTicketUpgradeCountDistribution(t *testing.T) {
-	// Test standard roll distribution over 10,000 rolls
+	// Test standard roll distribution over 20,000 rolls
 	counts := make(map[int]int)
-	const trials = 10000
+	const trials = 20000
 	for range trials {
 		c := RollTicketUpgradeCount(false)
-		if c < 1 || c > 5 {
+		if c < 0 || c > 5 {
 			t.Fatalf("RollTicketUpgradeCount(false) returned out of bounds count %d", c)
 		}
 		counts[c]++
+	}
+
+	// 0 should be the most common outcome, but just barely higher than 1
+	pct0 := float64(counts[0]) / float64(trials)
+	pct1 := float64(counts[1]) / float64(trials)
+	if pct0 < 0.35 || pct0 > 0.42 {
+		t.Errorf("Expected 0 upgrades around 38%%, got %.4f", pct0)
+	}
+	if pct1 < 0.33 || pct1 > 0.39 {
+		t.Errorf("Expected 1 upgrade around 36%%, got %.4f", pct1)
+	}
+	if counts[0] <= counts[2] || counts[0] <= counts[3] {
+		t.Errorf("Expected 0 to be far more common than 2 or 3: %+v", counts)
 	}
 
 	// 5 should be extremely rare (< 2%)
 	pct5 := float64(counts[5]) / float64(trials)
 	if pct5 > 0.02 {
 		t.Errorf("5 upgrades should be extremely rare, got frequency %.4f", pct5)
-	}
-	if counts[1] <= counts[3] || counts[1] <= counts[4] {
-		t.Errorf("Expected 1 to be far more common than 3 or 4: %+v", counts)
 	}
 
 	// Test milestone roll over 1,000 rolls

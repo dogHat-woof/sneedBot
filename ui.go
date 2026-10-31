@@ -1212,11 +1212,17 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				var bannerText string
 				if res.IsMilestone {
 					bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
+				} else if res.NumUpgrades == 0 {
+					bannerText = "🎟️ Ticket Roll! No upgrades granted — better luck next roll!"
 				} else {
 					bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
 				}
 
-				status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+				statusColor := nf.Theme.Success
+				if res.NumUpgrades == 0 {
+					statusColor = nf.Theme.Hint
+				}
+				status.SetWithDuration(statusColor.Sprint(bannerText), 6*time.Second)
 				if nf.Manager != nil {
 					nf.Manager.PushLog(game.LogEvent{
 						Type:      game.LogSystem,

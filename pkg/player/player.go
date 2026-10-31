@@ -2849,7 +2849,7 @@ func (p *Player) BuyUpgrade(u UpgradeType) (bool, string) {
 
 // RollTicketUpgradeCount determines the number of upgrades granted by a single ticket roll.
 // If isMilestone is true (every 5th ticket spent), guarantees at least 3 or more upgrades (3-5).
-// Otherwise, grants 1-5 upgrades with 5 being extremely rare (0.5%).
+// Otherwise, grants 0-5 upgrades with 0 having the highest chance (just barely above 1) and 5 being extremely rare (0.5%).
 func RollTicketUpgradeCount(isMilestone bool) int {
 	r := rand.Float64()
 	if isMilestone {
@@ -2864,14 +2864,21 @@ func RollTicketUpgradeCount(isMilestone bool) int {
 		}
 	}
 
-	// Normal roll: 1-5 upgrades, 5 extremely rare (0.5%)
-	// 1: 55%, 2: 30%, 3: 11%, 4: 3.5%, 5: 0.5%
+	// Normal roll: 0-5 upgrades, with 0 having the highest chance (barely edging out 1), and 5 extremely rare (0.5%)
+	// 0: 38% (0.000 -> 0.380)
+	// 1: 36% (0.380 -> 0.740)
+	// 2: 17% (0.740 -> 0.910)
+	// 3: 6.5% (0.910 -> 0.975)
+	// 4: 2.0% (0.975 -> 0.995)
+	// 5: 0.5% (0.995 -> 1.000)
 	switch {
-	case r < 0.55:
+	case r < 0.38:
+		return 0
+	case r < 0.74:
 		return 1
-	case r < 0.85:
+	case r < 0.91:
 		return 2
-	case r < 0.96:
+	case r < 0.975:
 		return 3
 	case r < 0.995:
 		return 4
@@ -2934,6 +2941,8 @@ func (p *Player) RedeemTicket() (TicketRollResult, error) {
 	var resultMsg string
 	if isMilestone {
 		resultMsg = fmt.Sprintf("Milestone bonus roll! Granted %d upgrades.", len(gains))
+	} else if len(gains) == 0 {
+		resultMsg = "Ticket roll granted no upgrades."
 	} else {
 		resultMsg = fmt.Sprintf("Ticket roll granted %d upgrade(s).", len(gains))
 	}
