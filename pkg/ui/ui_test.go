@@ -165,7 +165,7 @@ func TestFormatMenus(t *testing.T) {
 		!strings.Contains(upgradesMenu, "Auto-Healer") ||
 		!strings.Contains(upgradesMenu, "Lifesteal") ||
 		!strings.Contains(upgradesMenu, "Double Hit") ||
-		!strings.Contains(upgradesMenu, "1-9") {
+		!strings.Contains(upgradesMenu, "Upgrade [→]") {
 		t.Errorf("FormatUpgradesMenu missing upgrade options")
 	}
 	if !strings.Contains(upgradesMenu, "100 Iron") || !strings.Contains(upgradesMenu, "5 Gold") {
@@ -626,30 +626,20 @@ func TestUpgradeCostLayoutAndAlignment(t *testing.T) {
 		t.Errorf("Treasury content missing currencies: %s", trimmedContent)
 	}
 
-	// 6. Constrained & Centered Lucky Ticket Redemption Box on wide display
+	// 6. Verify ticket redemption is removed from Permanent Upgrades and moved to Casino tab
 	wideMenu := thm.FormatUpgradesMenu("v1.0.0", 180, "", snap)
 	wideLines := strings.Split(wideMenu, "\n")
-	foundTicketCardTop := false
 	for _, l := range wideLines {
 		clean := ansiPattern.ReplaceAllString(l, "")
 		if strings.Contains(clean, "Lucky Ticket Redemption") {
-			foundTicketCardTop = true
-			cardTop := strings.TrimSpace(clean)
-			ticketCardWidth := renderer.VisibleLen(cardTop)
-			if ticketCardWidth > 75 {
-				t.Errorf("Lucky ticket redemption box should be constrained snugly around its content, but got width %d", ticketCardWidth)
-			}
-			break
+			t.Errorf("Expected Lucky Ticket Redemption to be decoupled from FormatUpgradesMenu")
 		}
-	}
-	if !foundTicketCardTop {
-		t.Errorf("Expected to find Lucky Ticket Redemption card in wide menu")
 	}
 
 	// 7. Verify side-by-side cards use extra space on 180-width fullscreen (cutting unused space in half)
 	for _, l := range wideLines {
 		clean := ansiPattern.ReplaceAllString(l, "")
-		if strings.Contains(clean, "Core Attributes [1-5]") && strings.Contains(clean, "Combat Masteries [6-9]") {
+		if strings.Contains(clean, "Core Attributes") && strings.Contains(clean, "Combat Masteries") {
 			combinedWidth := renderer.VisibleLen(strings.TrimSpace(clean))
 			// With boxWidth = 140 + (180-140)/2 = 160, combined card header width should be ~160 (well above previous 140 cap)
 			if combinedWidth < 155 {
@@ -1808,10 +1798,13 @@ func TestFormatZoneMenuWithMastery(t *testing.T) {
 		t.Errorf("FormatZoneMenu missing Lvl 1 in narrow layout")
 	}
 
-	// Wide terminal test (>= 108 cols, side-by-side dual blocks)
+	// Wide terminal test (>= 108 cols, side-by-side dual blocks without numbering)
 	wideMenu := thm.FormatZoneMenu("v1.0.0", 120, "", snap, zones)
-	if !strings.Contains(wideMenu, "World Zones [1-") {
-		t.Errorf("Expected side-by-side World Zones cards in wide terminal:\n%s", wideMenu)
+	if !strings.Contains(wideMenu, "World Zones") || strings.Contains(wideMenu, "World Zones [1-") {
+		t.Errorf("Expected unnumbered side-by-side World Zones cards in wide terminal:\n%s", wideMenu)
+	}
+	if !strings.Contains(wideMenu, "Travel [Enter]") {
+		t.Errorf("Expected 'Travel [Enter]' in Zone menu footer:\n%s", wideMenu)
 	}
 }
 
@@ -2006,10 +1999,32 @@ func TestFormatPetMenu(t *testing.T) {
 		t.Errorf("FormatPetMenu narrow layout missing essential elements")
 	}
 
-	// 4. Wide layout test (side-by-side blocks)
-	frameWide := thm.FormatPetMenu("v1.0.0", 120, "", snap, pets, 25.0)
-	if !strings.Contains(frameWide, "Companions [1-") || !strings.Contains(frameWide, "Companions [2-") {
-		t.Errorf("Expected side-by-side companion headers in wide terminal:\n%s", frameWide)
+	// 4. Wide layout test (side-by-side blocks without numbering, with XP bar, and Chuck's [Requires ???])
+	allSeedPetsCache, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		t.Fatalf("Failed to load seed pets: %v", err)
+	}
+	allSeedPets := allSeedPetsCache.All()
+	p.SetPetCache(allSeedPetsCache)
+	snapSeed := p.Snapshot()
+
+	for _, w := range []int{76, 80, 90, 100, 104, 110, 120} {
+		frameSeed := thm.FormatPetMenu("v1.0.0", w, "", snapSeed, allSeedPets, 9.2)
+		if strings.Contains(frameSeed, "Bestiary: 9.2%") || strings.Contains(frameSeed, "Bestiary Progress:") {
+			t.Errorf("[Width %d] Expected Bestiary %% to be removed from FormatPetMenu:\n%s", w, frameSeed)
+		}
+		if !strings.Contains(frameSeed, "[Requires ???]") || strings.Contains(frameSeed, "999%") {
+			t.Errorf("[Width %d] Expected Chuck (#7) to display '[Requires ???]' instead of '999%%':\n%s", w, frameSeed)
+		}
+		if !strings.Contains(frameSeed, "★ EQUIPPED") || !strings.Contains(frameSeed, "(x1.2)") || !strings.Contains(frameSeed, "faithfully") || !strings.Contains(frameSeed, "side.") {
+			t.Errorf("[Width %d] Expected full non-truncated pet stats and description in FormatPetMenu:\n%s", w, frameSeed)
+		}
+		if !strings.Contains(frameSeed, "[Requires 20% Bestiary]") || !strings.Contains(frameSeed, "[Requires 100% Bestiary]") {
+			t.Errorf("[Width %d] Expected non-truncated Bestiary requirement tags in FormatPetMenu:\n%s", w, frameSeed)
+		}
+		if strings.Contains(frameSeed, "Companions [1-") || strings.Contains(frameSeed, "Unequip [0]") {
+			t.Errorf("[Width %d] Expected numbering and [0] unequip to be removed from FormatPetMenu:\n%s", w, frameSeed)
+		}
 	}
 }
 
@@ -2138,18 +2153,31 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 	p := player.NewPlayer("Upgrader")
 	p.AddTicket(3)
 
-	menuStr := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
-	if !strings.Contains(menuStr, "Roll Ticket") {
-		t.Errorf("FormatUpgradesMenu missing 'Roll Ticket', got: %s", menuStr)
-	}
-	if !strings.Contains(menuStr, "1 🎟️") || !strings.Contains(menuStr, "(3)") {
-		t.Errorf("FormatUpgradesMenu missing ticket count '1 🎟️ (3)', got: %s", menuStr)
-	}
-	if !strings.Contains(menuStr, "3+ Bonus: 0/5") {
-		t.Errorf("FormatUpgradesMenu missing milestone progress '3+ Bonus: 0/5', got: %s", menuStr)
+	// Permanent Upgrades should NOT contain ticket rolling options anymore
+	upgStr := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
+	if strings.Contains(upgStr, "Roll 1 Ticket") || strings.Contains(upgStr, "Lucky Ticket Redemption") {
+		t.Errorf("Expected ticket rolling removed from FormatUpgradesMenu, got:\n%s", upgStr)
 	}
 
-	// Redeem 4 tickets to test 4/5 bonus imminent message
+	// Casino menu should display standard ticket rolling and milestone progress
+	casinoStr := thm.FormatCasinoMenu("v1.0.0", 80, "", p.Snapshot(), 0, 35)
+	if !strings.Contains(casinoStr, "The Lucky Casino") {
+		t.Errorf("FormatCasinoMenu missing 'The Lucky Casino', got: %s", casinoStr)
+	}
+	if !strings.Contains(casinoStr, "Roll 1 Ticket") || !strings.Contains(casinoStr, "Roll 5 Tickets") {
+		t.Errorf("FormatCasinoMenu missing ticket roll options, got: %s", casinoStr)
+	}
+	if !strings.Contains(casinoStr, "3 Tickets Available") {
+		t.Errorf("FormatCasinoMenu missing '3 Tickets Available', got: %s", casinoStr)
+	}
+	if !strings.Contains(casinoStr, "3+ Bonus: 0/5") {
+		t.Errorf("FormatCasinoMenu missing milestone progress '3+ Bonus: 0/5', got: %s", casinoStr)
+	}
+	if !strings.Contains(casinoStr, "Roll [→]") {
+		t.Errorf("FormatCasinoMenu missing 'Roll [→]' in footer, got: %s", casinoStr)
+	}
+
+	// Redeem 4 tickets to test 4/5 bonus imminent message in Casino
 	p.AddTicket(1)
 	for range 4 {
 		_, err := p.RedeemTicket()
@@ -2161,9 +2189,9 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 	if snap4.Meta.TicketsRedeemed != 4 {
 		t.Fatalf("Expected 4 tickets redeemed, got %d", snap4.Meta.TicketsRedeemed)
 	}
-	menuStr4 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap4)
-	if !strings.Contains(menuStr4, "3+ BONUS NEXT! (4/5)") {
-		t.Errorf("FormatUpgradesMenu missing bonus next message, got: %s", menuStr4)
+	casinoStr4 := thm.FormatCasinoMenu("v1.0.0", 80, "", snap4, 0, 35)
+	if !strings.Contains(casinoStr4, "3+ BONUS NEXT! (4/5)") {
+		t.Errorf("FormatCasinoMenu missing bonus next message, got: %s", casinoStr4)
 	}
 }
 
@@ -2300,7 +2328,7 @@ func TestFormatUpgradesMenuWidthAwareStatusNotification(t *testing.T) {
 
 	// Frame without status banner has hint line
 	frameNoStatus := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
-	if !strings.Contains(frameNoStatus, "Enter 1-9 to buy upgrade, [R] to roll ticket") {
+	if !strings.Contains(frameNoStatus, "Use [↑/↓] to select upgrade, [→] to upgrade") {
 		t.Errorf("Expected hint line in menu when statusMsg is empty")
 	}
 }
@@ -3800,11 +3828,8 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 	if !strings.Contains(menuStr, "🔨 Permanent Upgrades") {
 		t.Errorf("FormatUpgradesMenu missing Permanent Upgrades box title")
 	}
-	if !strings.Contains(menuStr, "Lucky Ticket Redemption") || !strings.Contains(menuStr, "🎟️") {
-		t.Errorf("FormatUpgradesMenu missing Lucky Ticket Redemption box title")
-	}
-	if strings.Contains(menuStr, "🎟️Lucky") {
-		t.Errorf("Expected ticket emoji not to touch 'Lucky' in box title, got: %s", menuStr)
+	if strings.Contains(menuStr, "Lucky Ticket Redemption") {
+		t.Errorf("FormatUpgradesMenu should not contain Lucky Ticket Redemption box (moved to Casino tab)")
 	}
 
 	// Verify selection cursor
@@ -3825,7 +3850,7 @@ func TestFormatUpgradesMenuSelectionAndBoxStyle(t *testing.T) {
 
 	// Wide layout test (>= 108 cols, side-by-side dual blocks)
 	wideMenu := thm.FormatUpgradesMenu("v1.0.0", 120, "", snap, 0, 30)
-	if !strings.Contains(wideMenu, "Core Attributes [1-5]") || !strings.Contains(wideMenu, "Combat Masteries [6-9]") {
+	if !strings.Contains(wideMenu, "🔨 Core Attributes") || !strings.Contains(wideMenu, "⚡ Combat Masteries") {
 		t.Errorf("Expected side-by-side dual upgrade blocks in wide terminal:\n%s", wideMenu)
 	}
 }
@@ -4503,37 +4528,43 @@ func TestFormatPlayerStatsMenuWidescreen(t *testing.T) {
 func TestFormatUpgradesTabBar(t *testing.T) {
 	thm := NewTheme("pastel")
 
-	bar0 := thm.formatUpgradesTabBar(0, 80)
-	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") || !strings.Contains(bar0, "[3] Smelter Exchange") {
+	// Without prestige: 4 tabs (Upgrades > Sorcery > Casino > Smelter)
+	bar0 := thm.formatUpgradesTabBar(0, 100)
+	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") || !strings.Contains(bar0, "[3] The Casino") || !strings.Contains(bar0, "[4] Smelter Exchange") {
 		t.Errorf("TabBar tab 0 mismatch: %s", bar0)
 	}
 
-	bar1 := thm.formatUpgradesTabBar(1, 80)
-	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") || !strings.Contains(bar1, "[3] Smelter Exchange") {
+	bar1 := thm.formatUpgradesTabBar(1, 100)
+	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") || !strings.Contains(bar1, "[3] The Casino") || !strings.Contains(bar1, "[4] Smelter Exchange") {
 		t.Errorf("TabBar tab 1 mismatch: %s", bar1)
 	}
 
-	bar2 := thm.formatUpgradesTabBar(2, 80)
-	if !strings.Contains(bar2, "[1] Permanent Upgrades") || !strings.Contains(bar2, "[2] Sorcery Spellbook") || !strings.Contains(bar2, "[3] Smelter Exchange (Active)") {
+	bar2 := thm.formatUpgradesTabBar(2, 100)
+	if !strings.Contains(bar2, "[1] Permanent Upgrades") || !strings.Contains(bar2, "[2] Sorcery Spellbook") || !strings.Contains(bar2, "[3] The Casino (Active)") || !strings.Contains(bar2, "[4] Smelter Exchange") {
 		t.Errorf("TabBar tab 2 mismatch: %s", bar2)
 	}
 
-	// Narrow width < 80
-	barNarrow := thm.formatUpgradesTabBar(2, 70)
-	if !strings.Contains(barNarrow, "[1] Upgrades") || !strings.Contains(barNarrow, "[2] Sorcery") || !strings.Contains(barNarrow, "[3] Smelter (Active)") {
+	bar3 := thm.formatUpgradesTabBar(3, 100)
+	if !strings.Contains(bar3, "[1] Permanent Upgrades") || !strings.Contains(bar3, "[2] Sorcery Spellbook") || !strings.Contains(bar3, "[3] The Casino") || !strings.Contains(bar3, "[4] Smelter Exchange (Active)") {
+		t.Errorf("TabBar tab 3 mismatch: %s", bar3)
+	}
+
+	// Narrow width < 85: short names (Upgrades, Sorcery, Casino, Smelter)
+	barNarrow := thm.formatUpgradesTabBar(3, 75)
+	if !strings.Contains(barNarrow, "[1] Upgrades") || !strings.Contains(barNarrow, "[2] Sorcery") || !strings.Contains(barNarrow, "[3] Casino") || !strings.Contains(barNarrow, "[4] Smelter (Active)") {
 		t.Errorf("TabBar narrow mismatch: %s", barNarrow)
 	}
 
-	// Prestige tab bar on width 100 (should use short names: Upgrades, Sorcery, Smelter, Prestige without wrapping)
-	barPres100 := thm.formatUpgradesTabBar(3, 100, true)
-	if !strings.Contains(barPres100, "[4] Prestige (Active)") || strings.Contains(barPres100, "\n") {
-		t.Errorf("TabBar prestige on 100 col should be single line with short names: %s", barPres100)
+	// Prestige tab bar on width 100 (5 tabs: Upgrades > Prestige > Sorcery > Casino > Smelter, single line with short names)
+	barPres100 := thm.formatUpgradesTabBar(1, 100, true)
+	if !strings.Contains(barPres100, "[1] Upgrades") || !strings.Contains(barPres100, "[2] Prestige (Active)") || !strings.Contains(barPres100, "[3] Sorcery") || !strings.Contains(barPres100, "[4] Casino") || !strings.Contains(barPres100, "[5] Smelter") || strings.Contains(barPres100, "\n") {
+		t.Errorf("TabBar prestige on 100 col should be single line with short names in order Upgrades > Prestige > Sorcery > Casino > Smelter: %s", barPres100)
 	}
 
-	// Prestige tab bar on width 120 (full names)
-	barPres120 := thm.formatUpgradesTabBar(3, 120, true)
-	if !strings.Contains(barPres120, "[4] Abyssal Prestige (Active)") {
-		t.Errorf("TabBar prestige on 120 col should use full name: %s", barPres120)
+	// Prestige tab bar on width 125 (full names)
+	barPres125 := thm.formatUpgradesTabBar(1, 125, true)
+	if !strings.Contains(barPres125, "[2] Abyssal Prestige (Active)") || !strings.Contains(barPres125, "[4] Abyssal Casino") {
+		t.Errorf("TabBar prestige on 125 col should use full names: %s", barPres125)
 	}
 }
 
@@ -5810,12 +5841,69 @@ func TestCompactNumberDisplaysInUI(t *testing.T) {
 	}
 }
 
+func TestFormatPrestigeMenuAndCasinoTheming(t *testing.T) {
+	thm := NewTheme("pastel")
+	sc := sorcery.DefaultCache()
+	allSpells := sc.All()
 
+	// Create a maxed player with prestige unlocked and levels matching the user screenshot
+	p := player.CreateMaxedTestHero("AbyssalHero")
+	p.SetSorceryCache(sc)
+	snap := p.Snapshot()
+	snap.Prestige = player.PrestigeUpgrades{
+		MaxHP:      4,
+		Hit:        2,
+		Speed:      9, // Cost: 136 Crystals
+		CritDamage: 2,
+		AutoHealer: 1,
+		Lifesteal:  0,
+		DoubleHit:  2,
+	}
+	snap.Spells["earth_verdant_growth"] = sorcery.Progress{Unlocked: true, Level: 99}
+	snap.Spells["earth_toxic_spores"] = sorcery.Progress{Unlocked: true, Level: 102}
+	snap.Spells["fire_flame_dart"] = sorcery.Progress{Unlocked: true, Level: 101}
+	snap.Spells["fire_pyroclasm"] = sorcery.Progress{Unlocked: true, Level: 101}
+	snap.Spells["water_tidal_surge"] = sorcery.Progress{Unlocked: true, Level: 101}
+	snap.Spells["water_ocean_embrace"] = sorcery.Progress{Unlocked: true, Level: 101}
 
+	expectedSpeedCost := fmt.Sprintf("%d", player.CalculatePrestigeUpgradeCost(9)) // 136
 
+	for _, w := range []int{76, 80, 90, 100, 104, 110, 120} {
+		frame := thm.FormatPrestigeMenu("v1.0.0", w, "", snap, allSpells, 12, 40)
 
+		// 1. Ensure Attack Speed crystal cost (136) is never cut off to "13"
+		if !strings.Contains(frame, expectedSpeedCost) {
+			t.Errorf("[Width %d] Attack Speed prestige crystal cost (%s) was cut off in frame:\n%s", w, expectedSpeedCost, frame)
+		}
 
+		// 2. Ensure numbering badges [S1]..[S6] and ticket roll box are removed
+		if strings.Contains(frame, "[S1]") || strings.Contains(frame, "Abyssal Lucky Ticket Roll") {
+			t.Errorf("[Width %d] Expected [S1] numbering and Ticket Roll box to be removed from FormatPrestigeMenu:\n%s", w, frame)
+		}
 
+		// 3. Ensure simplified footer
+		if !strings.Contains(frame, "Upgrade [→]") || strings.Contains(frame, "Transcend Spell [U]") {
+			t.Errorf("[Width %d] Expected simplified footer with 'Upgrade [→]' in FormatPrestigeMenu:\n%s", w, frame)
+		}
 
+		// 4. Verify no line exceeds terminal width
+		for idx, l := range strings.Split(frame, "\n") {
+			if vis := renderer.VisibleLen(l); vis > w {
+				t.Errorf("[Width %d] Line %d exceeds width (%d > %d): %q", w, idx, vis, w, l)
+			}
+		}
+	}
 
+	// Verify Abyssal Casino theming when prestige is unlocked
+	abyssalCasino := thm.FormatCasinoMenu("v1.0.0", 90, "", snap, 0, 35)
+	if !strings.Contains(abyssalCasino, "The Abyssal Casino") {
+		t.Errorf("Expected 'The Abyssal Casino' when prestige is unlocked, got:\n%s", abyssalCasino)
+	}
+	if !strings.Contains(abyssalCasino, "Roll 1 Ticket") || !strings.Contains(abyssalCasino, "Roll ALL Tickets") {
+		t.Errorf("Expected 'Roll 1 Ticket' and 'Roll ALL Tickets' in Abyssal Casino, got:\n%s", abyssalCasino)
+	}
+	if !strings.Contains(abyssalCasino, "10% Success") || !strings.Contains(abyssalCasino, "90% Fizzle") {
+		t.Errorf("Expected 10%% Success / 90%% Fizzle in Abyssal Casino, got:\n%s", abyssalCasino)
+	}
+}
 

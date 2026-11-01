@@ -22,11 +22,10 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 		if z.ID == pSnap.CurrentZone {
 			actionTag = " " + t.Success.Sprint("[ Active ]")
 		} else {
-			actionTag = " " + t.LightBlueBold.Sprint("[ Travel → ]")
+			actionTag = " " + t.LightBlueBold.Sprint("[ Enter: Travel ]")
 		}
 	}
 
-	keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
 	nameBadge := t.TextBold.Sprint(z.Name)
 	var lvlBadge string
 	if z.ID == zone.EnigmaticAbysm {
@@ -35,12 +34,16 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 
 	var activeBadge string
 	if z.ID == pSnap.CurrentZone {
-		if contentWidth >= 62 || actionTag == "" {
+		if contentWidth >= 56 || actionTag == "" {
 			activeBadge = "  " + t.Success.Sprint("★ ACTIVE")
 		}
 	}
 
-	titleLine := fmt.Sprintf("%s%s %s%s%s%s", cursor, keyBadge, nameBadge, lvlBadge, activeBadge, actionTag)
+	titleLine := fmt.Sprintf("%s%s%s%s%s", cursor, nameBadge, lvlBadge, activeBadge, actionTag)
+	if renderer.VisibleLen(titleLine) > contentWidth && i == selectedIdx && z.ID != pSnap.CurrentZone {
+		actionTag = " " + t.LightBlueBold.Sprint("[ Travel ]")
+		titleLine = fmt.Sprintf("%s%s%s%s%s", cursor, nameBadge, lvlBadge, activeBadge, actionTag)
+	}
 	lines = append(lines, titleLine)
 
 	// Description lines: auto-wrap to prevent clipping on smaller widths
@@ -113,12 +116,6 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 // inside the modern framed box styling with interactive arrow navigation and unique thematic borders.
 func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, pSnap player.Snapshot, availableZones []zone.ZoneInfo, optArgs ...int) string {
 	numZones := len(availableZones)
-	var travelKey string
-	if numZones == 1 {
-		travelKey = "1"
-	} else if numZones > 1 {
-		travelKey = fmt.Sprintf("1-%d", numZones)
-	}
 
 	selectedIdx := -1
 	if len(optArgs) > 0 {
@@ -131,9 +128,9 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 
 	var keys []string
 	var labels []string
-	if travelKey != "" {
-		keys = []string{travelKey, "Esc", "qa"}
-		labels = []string{"Travel", "Back", "Quit"}
+	if numZones > 0 {
+		keys = []string{"↑/↓", "Enter", "Esc", "qa"}
+		labels = []string{"Select", "Travel", "Back", "Quit"}
 	} else {
 		keys = []string{"Esc", "qa"}
 		labels = []string{"Back", "Quit"}
@@ -174,8 +171,8 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 		}
 
 		cardHeight := max(len(linesA), len(linesB)) + 2
-		cardA := t.FrameBlock(fmt.Sprintf("🗺️ World Zones [1-%d]", half), linesA, colWidthA, cardHeight, t.LightBlueBold)
-		cardB := t.FrameBlock(fmt.Sprintf("🗺️ World Zones [%d-%d]", half+1, len(availableZones)), linesB, colWidthB, cardHeight, t.LightBlueBold)
+		cardA := t.FrameBlock("🗺️ World Zones", linesA, colWidthA, cardHeight, t.LightBlueBold)
+		cardB := t.FrameBlock("🗺️ World Zones", linesB, colWidthB, cardHeight, t.LightBlueBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
@@ -205,8 +202,8 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if travelKey != "" {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Enter %s to travel, or [Esc] Back to Logs", travelKey), termWidth))
+	} else if numZones > 0 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select zone, [Enter] to travel, or [Esc] Back to Logs"), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
 	}
