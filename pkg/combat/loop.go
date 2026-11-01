@@ -29,6 +29,7 @@ const (
 	EventResource
 	EventSorcery
 	EventStatusTick
+	EventEncounter
 )
 
 // ResourceContext holds the breakdown of XP and currencies awarded from a victory.
@@ -102,6 +103,22 @@ func (s *Session) RunBackground(ctx context.Context) {
 		defer close(s.Events)
 		if s.Player != nil {
 			s.Player.EnsureSpellCooldownInitialized()
+		}
+
+		if s.Enemy != nil {
+			enemyName := s.Enemy.Name
+			select {
+			case <-ctx.Done():
+				return
+			case s.Events <- CombatEvent{
+				Type:    EventEncounter,
+				Message: fmt.Sprintf("%s encountered!", enemyName),
+				HitData: &HitContext{
+					TargetName: enemyName,
+					IsEnemy:    true,
+				},
+			}:
+			}
 		}
 
 		effectivePlayerInterval := func(snap player.Snapshot) time.Duration {

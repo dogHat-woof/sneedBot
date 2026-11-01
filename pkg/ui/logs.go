@@ -303,6 +303,24 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 	case combat.EventPetLevelUp:
 		return t.PetBold.Sprintf("🐾 %s", ce.Message)
 
+	case combat.EventEncounter:
+		enemyName := ""
+		if ce.HitData != nil && ce.HitData.TargetName != "" {
+			enemyName = ce.HitData.TargetName
+		} else if strings.HasSuffix(ce.Message, " encountered!") {
+			enemyName = strings.TrimSuffix(ce.Message, " encountered!")
+			enemyName = strings.TrimPrefix(enemyName, "⚔️ ")
+			enemyName = strings.TrimPrefix(enemyName, "👾 ")
+		}
+		if enemyName != "" {
+			return fmt.Sprintf("%s%s %s",
+				padIcon("⚔️"),
+				t.MonsterBold.Sprint(enemyName),
+				t.Combat.Sprint("encountered!"),
+			)
+		}
+		return fmt.Sprintf("%s%s", padIcon("⚔️"), t.Combat.Sprint(ce.Message))
+
 	default:
 		return ce.Message
 	}
@@ -324,6 +342,9 @@ func (t *Theme) FormatLogEvent(evt game.LogEvent) string {
 		}
 		if strings.Contains(lower, "pet level up") {
 			return t.PetBold.Sprintf("%s%s", padIcon("🐾"), cleanLeadingIcon(evt.SystemMsg, "🐾"))
+		}
+		if strings.Contains(lower, "encountered") {
+			return fmt.Sprintf("%s%s", padIcon("⚔️"), t.Combat.Sprint(cleanLeadingIcon(evt.SystemMsg, "⚔️")))
 		}
 		if strings.Contains(lower, "loot:") || strings.Contains(lower, "gained:") || strings.Contains(lower, "resource") {
 			return t.GoldBold.Sprintf("%s%s", padIcon("💰"), cleanLeadingIcon(evt.SystemMsg, "💰"))

@@ -53,9 +53,16 @@ func TestSessionVictory(t *testing.T) {
 
 	session.RunBackground(ctx)
 
+	var encounterReceived bool
 	var victoryReceived bool
 	var resourceReceived bool
 	for evt := range events {
+		if evt.Type == EventEncounter {
+			encounterReceived = true
+			if evt.HitData == nil || evt.HitData.TargetName != "Dummy Rat" {
+				t.Errorf("Expected EventEncounter with TargetName 'Dummy Rat', got %+v", evt.HitData)
+			}
+		}
 		if evt.Type == EventHit && evt.HitData != nil {
 			if evt.HitData.TargetHP < 0 {
 				t.Errorf("TargetHP was negative: %d", evt.HitData.TargetHP)
@@ -74,6 +81,9 @@ func TestSessionVictory(t *testing.T) {
 		}
 	}
 
+	if !encounterReceived {
+		t.Fatalf("Expected EventEncounter event, but none was received")
+	}
 	if !victoryReceived {
 		t.Fatalf("Expected EventVictory event, but none was received")
 	}

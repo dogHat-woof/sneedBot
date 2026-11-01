@@ -951,7 +951,7 @@ func TestPlayerLogFilterConfig(t *testing.T) {
 	if filters.ShowAutosave {
 		t.Errorf("Expected ShowAutosave=false by default")
 	}
-	if !filters.ShowEnemy || !filters.ShowPet || !filters.ShowPlayer || !filters.ShowRewards || !filters.ShowResources || !filters.ShowSystem {
+	if !filters.ShowEncounters || !filters.ShowEnemy || !filters.ShowPet || !filters.ShowPlayer || !filters.ShowRewards || !filters.ShowResources || !filters.ShowSystem {
 		t.Errorf("Expected all other filter flags to be true by default")
 	}
 
@@ -959,6 +959,11 @@ func TestPlayerLogFilterConfig(t *testing.T) {
 	updated := p.ToggleLogFilter("autosave")
 	if !updated.ShowAutosave {
 		t.Errorf("Expected ShowAutosave=true after toggle")
+	}
+
+	updated = p.ToggleLogFilter("encounters")
+	if updated.ShowEncounters {
+		t.Errorf("Expected ShowEncounters=false after toggle")
 	}
 
 	updated = p.ToggleLogFilter("enemy")

@@ -627,7 +627,7 @@ func TestAllowsLogFilter(t *testing.T) {
 	if def.ShowAutosave {
 		t.Errorf("DefaultLogFilterConfig must have ShowAutosave=false")
 	}
-	if !def.ShowEnemy || !def.ShowPet || !def.ShowPlayer || !def.ShowRewards || !def.ShowResources || !def.ShowSystem {
+	if !def.ShowEncounters || !def.ShowEnemy || !def.ShowPet || !def.ShowPlayer || !def.ShowRewards || !def.ShowResources || !def.ShowSystem {
 		t.Errorf("DefaultLogFilterConfig must have combat categories enabled")
 	}
 
@@ -749,6 +749,23 @@ func TestAllowsLogFilter(t *testing.T) {
 	filters.ShowResources = false
 	if AllowsLog(lootEvt, filters) {
 		t.Errorf("Expected resource loot to be filtered when ShowResources=false")
+	}
+
+	// 8. Enemy encounter logs
+	encEvt := LogEvent{
+		Type: LogCombat,
+		CombatEvent: &combat.CombatEvent{
+			Type:    combat.EventEncounter,
+			Message: "Cave Bat encountered!",
+		},
+	}
+	filters = player.DefaultLogFilterConfig()
+	if !AllowsLog(encEvt, filters) {
+		t.Errorf("Expected encounter log to be allowed by default")
+	}
+	filters.ShowEncounters = false
+	if AllowsLog(encEvt, filters) {
+		t.Errorf("Expected encounter log to be filtered when ShowEncounters=false")
 	}
 }
 

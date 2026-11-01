@@ -1786,13 +1786,14 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 		id    string
 		label string
 	}{
-		{"autosave", "Autosave"},
+		{"encounters", "Enemy encounter"},
 		{"enemy", "Enemy attack"},
-		{"pet", "Companion pet"},
 		{"player", "Player attack"},
+		{"pet", "Companion pet"},
 		{"rewards", "Rewards & outcomes"},
 		{"resources", "Resource gain"},
 		{"system", "System recovery"},
+		{"autosave", "Autosave"},
 	}
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -1955,7 +1956,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			}
 
 		case 2:
-			totalFilterItems := len(filterKeys) + 1 // 7 filters + 1 Reset option
+			totalFilterItems := len(filterKeys) + 1 // 8 filters + 1 Reset option
 			half := 4
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedFilterIdx = max(0, selectedFilterIdx-1)
@@ -1992,20 +1993,22 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 					updated := nf.Player.ToggleLogFilter(fk.id)
 					var enabled bool
 					switch fk.id {
-					case "autosave":
-						enabled = updated.ShowAutosave
+					case "encounters":
+						enabled = updated.ShowEncounters
 					case "enemy":
 						enabled = updated.ShowEnemy
-					case "pet":
-						enabled = updated.ShowPet
 					case "player":
 						enabled = updated.ShowPlayer
+					case "pet":
+						enabled = updated.ShowPet
 					case "rewards":
 						enabled = updated.ShowRewards
 					case "resources":
 						enabled = updated.ShowResources
 					case "system":
 						enabled = updated.ShowSystem
+					case "autosave":
+						enabled = updated.ShowAutosave
 					}
 					stateStr := "OFF"
 					if enabled {

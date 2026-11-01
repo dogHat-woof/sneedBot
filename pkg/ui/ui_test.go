@@ -2152,6 +2152,25 @@ func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 		if !strings.Contains(enemyMiss, thm.MonsterBold.Sprint("Goblin")) {
 			t.Errorf("[%s] Expected enemy 'Goblin' styled with MonsterBold on miss, got: %s", themeName, enemyMiss)
 		}
+
+		// 7. Enemy encounter: ⚔️ [Monster in MonsterBold] encountered! (in Combat bold)
+		encEvt := thm.FormatCombatEvent(&combat.CombatEvent{
+			Type:    combat.EventEncounter,
+			Message: "Goblin encountered!",
+			HitData: &combat.HitContext{
+				TargetName: "Goblin",
+				IsEnemy:    true,
+			},
+		})
+		if !strings.Contains(encEvt, "⚔️") {
+			t.Errorf("[%s] Expected encounter to contain ⚔️, got: %s", themeName, encEvt)
+		}
+		if !strings.Contains(encEvt, thm.MonsterBold.Sprint("Goblin")) {
+			t.Errorf("[%s] Expected monster name 'Goblin' styled with MonsterBold, got: %s", themeName, encEvt)
+		}
+		if !strings.Contains(encEvt, thm.Combat.Sprint("encountered!")) {
+			t.Errorf("[%s] Expected 'encountered!' styled with Combat bold, got: %s", themeName, encEvt)
+		}
 	}
 }
 
@@ -2986,7 +3005,7 @@ func TestFormatConfigMenu(t *testing.T) {
 	if !strings.Contains(tab2, "Autosave Logs") || !strings.Contains(tab2, "Enemy Attack Logs") ||
 		!strings.Contains(tab2, "Companion Pet Logs") || !strings.Contains(tab2, "Player Attack Logs") ||
 		!strings.Contains(tab2, "Rewards & Drops") || !strings.Contains(tab2, "Resource Gain Logs") ||
-		!strings.Contains(tab2, "System & Recovery") {
+		!strings.Contains(tab2, "System & Recovery") || !strings.Contains(tab2, "Enemy Encounter Logs") {
 		t.Errorf("ConfigMenu Tab 2 missing filter categories")
 	}
 	// By default, Autosave is OFF, while combat streams are ON

@@ -132,6 +132,8 @@ func formatLogEvent(evt LogEvent) string {
 		return ce.Message
 	case combat.EventSorcery, combat.EventStatusTick:
 		return ce.Message
+	case combat.EventEncounter:
+		return ce.Message
 	default:
 		return ""
 	}
@@ -157,6 +159,9 @@ func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
 		}
 		if strings.Contains(lower, "ticket") || strings.Contains(lower, "bonus roll") || strings.Contains(lower, "victory") {
 			return f.ShowRewards
+		}
+		if strings.Contains(lower, "encounter") {
+			return f.ShowEncounters
 		}
 		return f.ShowSystem
 	}
@@ -184,6 +189,9 @@ func AllowsLog(evt LogEvent, f player.LogFilterConfig) bool {
 
 		case combat.EventPetLevelUp:
 			return f.ShowPet
+
+		case combat.EventEncounter:
+			return f.ShowEncounters
 
 		default:
 			return f.ShowSystem

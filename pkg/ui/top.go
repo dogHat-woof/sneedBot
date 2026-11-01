@@ -223,6 +223,14 @@ func (t *Theme) FormatCovertTopMenu(
 					cmd = "status_d"
 				}
 				state = "tick"
+			case combat.EventEncounter:
+				cpu = 1.0
+				if ce.HitData != nil && ce.HitData.TargetName != "" {
+					cmd = ce.HitData.TargetName
+				} else {
+					cmd = "spawn_d"
+				}
+				state = "spawn"
 			}
 		} else {
 			if strings.Contains(evt.SystemMsg, "Auto-Healer") || strings.Contains(evt.SystemMsg, "regen") {

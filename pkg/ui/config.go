@@ -100,13 +100,14 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	}
 
 	options := []filterOption{
-		{"💾", "Autosave Logs", filters.ShowAutosave, "Periodic save notifications (status always shows in top display)"},
+		{"⚔️", "Enemy Encounter Logs", filters.ShowEncounters, "New monster encounter start announcements"},
 		{"👾", "Enemy Attack Logs", filters.ShowEnemy, "Monster attack damage dealt to player and enemy misses"},
-		{"🐾", "Companion Pet Logs", filters.ShowPet, "Pet companion attacks, crits, and pet level-up notices"},
 		{"🗡️", "Player Attack Logs", filters.ShowPlayer, "Player strikes, crits, double hits, and missed swings"},
+		{"🐾", "Companion Pet Logs", filters.ShowPet, "Pet companion attacks, crits, and pet level-up notices"},
 		{"🏆", "Rewards & Drops", filters.ShowRewards, "Encounter victories, ticket rewards, and zone level-ups"},
 		{"💰", "Resource Gain Logs", filters.ShowResources, "Loot dropped from defeats: Iron, Silver, Gold, Tickets & XP"},
 		{"💚", "System & Recovery", filters.ShowSystem, "Auto-Healer passive HP regeneration and revival countdowns"},
+		{"💾", "Autosave Logs", filters.ShowAutosave, "Periodic save notifications (status always shows in top display)"},
 	}
 
 	boxWidth := min(termWidth-4, 84)
@@ -162,7 +163,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 		filterLinesB := formatOptLines(options[4:], 4, innerB)
 
 		resetCursor := "  "
-		if selectedIdx == 7 {
+		if selectedIdx == 8 {
 			resetCursor = t.GoldBold.Sprint("► ")
 		}
 		filterLinesB = append(filterLinesB, "", fmt.Sprintf("  %s%s", resetCursor, t.AltTextBold.Sprint("🔄 Reset All Filters to Default")))
@@ -192,7 +193,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 		}
 
 		resetCursor := "  "
-		if selectedIdx == 7 {
+		if selectedIdx == 8 {
 			resetCursor = t.GoldBold.Sprint("► ")
 		}
 		resetLine := fmt.Sprintf("%s%s%s", leftPad, resetCursor, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
