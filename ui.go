@@ -1806,11 +1806,38 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 // =====================================================================
 
 func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
+	themes := ui.AvailableThemes()
+	initialThemeIdx := 0
+	if nf.Theme != nil {
+		norm := ui.NormalizeThemeName(nf.Theme.Name)
+		for i, name := range themes {
+			if name == norm {
+				initialThemeIdx = i
+				break
+			}
+		}
+	}
+
 	var (
-		status           statusBanner
-		currentTab       = 1 // 1: Color Themes, 2: Log Filters, 3: Layout Blocks
-		selectedBlockIdx = 0
+		status            statusBanner
+		currentTab        = 1 // 1: Color Themes, 2: Log Filters, 3: Layout Blocks
+		selectedThemeIdx  = initialThemeIdx
+		selectedFilterIdx = 0
+		selectedBlockIdx  = 0
 	)
+
+	filterKeys := []struct {
+		id    string
+		label string
+	}{
+		{"autosave", "Autosave"},
+		{"enemy", "Enemy attack"},
+		{"pet", "Companion pet"},
+		{"player", "Player attack"},
+		{"rewards", "Rewards & outcomes"},
+		{"resources", "Resource gain"},
+		{"system", "System recovery"},
+	}
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		var snap player.Snapshot
@@ -1820,7 +1847,14 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			filters = snap.LogFilters()
 		}
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap, termHeight, selectedBlockIdx)
+		activeSelectedIdx := selectedThemeIdx
+		switch currentTab {
+		case 2:
+			activeSelectedIdx = selectedFilterIdx
+		case 3:
+			activeSelectedIdx = selectedBlockIdx
+		}
+		frame := nf.Theme.FormatConfigMenu(Version, termWidth, currentTab, statusMsg, nf.Theme.Name, filters, snap, termHeight, activeSelectedIdx)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1914,6 +1948,119 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			}
 		}
 
+		// Tab navigation via Tab / Shift+Tab
+		if rawInput == "\t" || strings.EqualFold(rawInput, "tab") {
+			currentTab = (currentTab % 3) + 1
+			status.Clear()
+			return false
+		}
+		if rawInput == "\x1b[Z" {
+			currentTab = (currentTab - 2 + 3) % 3 + 1
+			status.Clear()
+			return false
+		}
+
+		// Arrow navigation before processInputString so escape sequences aren't swallowed
+		switch currentTab {
+		case 1:
+			totalThemes := len(themes)
+			half := (totalThemes + 1) / 2
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedThemeIdx = max(0, selectedThemeIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedThemeIdx = min(totalThemes-1, selectedThemeIdx+1)
+				return false
+			}
+			if rawInput == "\x1b[D" || rawInput == "\x1bOD" || strings.EqualFold(rawInput, "h") {
+				if selectedThemeIdx >= half {
+					selectedThemeIdx -= half
+				}
+				return false
+			}
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || strings.EqualFold(rawInput, "l") {
+				if selectedThemeIdx < half && selectedThemeIdx+half < totalThemes {
+					selectedThemeIdx += half
+				}
+				return false
+			}
+			if rawInput == "\r" || rawInput == "\n" {
+				if selectedThemeIdx >= 0 && selectedThemeIdx < totalThemes {
+					targetTheme := themes[selectedThemeIdx]
+					nf.setTheme(targetTheme)
+					nf.Theme.InputBuffer = nf.inputBuffer
+					if nf.Player != nil {
+						nf.Player.SetTheme(targetTheme)
+					}
+					status.Set(nf.Theme.Success.Sprintf("✔ Theme switched to %s!", ui.ThemeDisplayName(targetTheme)))
+				}
+				return false
+			}
+
+		case 2:
+			totalFilterItems := len(filterKeys) + 1 // 7 filters + 1 Reset option
+			half := 4
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedFilterIdx = max(0, selectedFilterIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedFilterIdx = min(totalFilterItems-1, selectedFilterIdx+1)
+				return false
+			}
+			if rawInput == "\x1b[D" || rawInput == "\x1bOD" || strings.EqualFold(rawInput, "h") {
+				if selectedFilterIdx >= half {
+					selectedFilterIdx -= half
+				}
+				return false
+			}
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || strings.EqualFold(rawInput, "l") {
+				if selectedFilterIdx < half && selectedFilterIdx+half < totalFilterItems {
+					selectedFilterIdx += half
+				}
+				return false
+			}
+			if rawInput == "\r" || rawInput == "\n" {
+				if nf.Player == nil {
+					status.Set(nf.Theme.Error.Sprint("No active player loaded."))
+					return false
+				}
+				if selectedFilterIdx == len(filterKeys) {
+					nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
+					status.Set(nf.Theme.Success.Sprint("✔ Log filters reset to default (Autosave OFF, Combat ON)."))
+					return false
+				}
+				if selectedFilterIdx >= 0 && selectedFilterIdx < len(filterKeys) {
+					fk := filterKeys[selectedFilterIdx]
+					updated := nf.Player.ToggleLogFilter(fk.id)
+					var enabled bool
+					switch fk.id {
+					case "autosave":
+						enabled = updated.ShowAutosave
+					case "enemy":
+						enabled = updated.ShowEnemy
+					case "pet":
+						enabled = updated.ShowPet
+					case "player":
+						enabled = updated.ShowPlayer
+					case "rewards":
+						enabled = updated.ShowRewards
+					case "resources":
+						enabled = updated.ShowResources
+					case "system":
+						enabled = updated.ShowSystem
+					}
+					stateStr := "OFF"
+					if enabled {
+						stateStr = "ON"
+					}
+					status.Set(nf.Theme.Success.Sprintf("✔ %s log stream set to %s.", fk.label, stateStr))
+				}
+				return false
+			}
+		}
+
 		choice, quit := nf.processInputString(rawInput)
 		if quit {
 			quitGame = true
@@ -1928,32 +2075,8 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		// Universal Tab navigation (Tab / Shift+Tab / Brackets)
-		if rawInput == "\t" || choice == "]" {
-			currentTab = (currentTab % 3) + 1
-			status.Clear()
-			return false
-		}
-		if rawInput == "\x1b[Z" || choice == "[" {
-			currentTab = (currentTab - 2 + 3) % 3 + 1
-			status.Clear()
-			return false
-		}
-
-		// Universal direct tab jumps
-		if strings.EqualFold(choice, "b") {
-			currentTab = 3
-			status.Clear()
-			return false
-		}
-		if strings.EqualFold(choice, "f") {
-			currentTab = 2
-			status.Clear()
-			return false
-		}
-
 		if currentTab == 1 {
-			// Cycle theme hotkey
+			// Cycle equipped theme hotkey
 			if strings.EqualFold(choice, "c") {
 				next := ui.NextTheme(nf.Theme.Name)
 				nf.setTheme(next)
@@ -1961,121 +2084,37 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				if nf.Player != nil {
 					nf.Player.SetTheme(next)
 				}
-				status.Set(nf.Theme.Success.Sprintf("Theme cycled to %s!", ui.ThemeDisplayName(next)))
+				for i, name := range themes {
+					if name == next {
+						selectedThemeIdx = i
+						break
+					}
+				}
+				status.Set(nf.Theme.Success.Sprintf("✔ Theme cycled to %s!", ui.ThemeDisplayName(next)))
 				return false
 			}
 
-			// Direct 1-8 selection
-			var targetTheme string
-			switch choice {
-			case "1":
-				targetTheme = "pastel"
-			case "2":
-				targetTheme = "neon"
-			case "3":
-				targetTheme = "catppuccin"
-			case "4":
-				targetTheme = "tokyonight"
-			case "5":
-				targetTheme = "gruvbox"
-			case "6":
-				targetTheme = "gotham"
-			case "7":
-				targetTheme = "panda"
-			case "8":
-				targetTheme = "grayscale"
-			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Enter 1-8, [C]ycle, [F] Filters, [B] Blocks, or [Esc] Back to Logs."))
-				return false
-			}
-
-			nf.setTheme(targetTheme)
-			nf.Theme.InputBuffer = nf.inputBuffer
-			if nf.Player != nil {
-				nf.Player.SetTheme(targetTheme)
-			}
-			status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(targetTheme)))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [Tab] switch tabs, [↑/↓] select, [Enter] apply, [C] cycle, or [Esc] Back."))
 			return false
 		}
 
 		if currentTab == 2 {
-			if strings.EqualFold(choice, "c") {
-				currentTab = 1
-				status.Clear()
-				return false
-			}
-
 			if nf.Player == nil {
 				status.Set(nf.Theme.Error.Sprint("No active player loaded."))
 				return false
 			}
 
-			switch choice {
-			case "1":
-				updated := nf.Player.ToggleLogFilter("autosave")
-				stateStr := "OFF"
-				if updated.ShowAutosave {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Autosave log stream set to %s.", stateStr))
-			case "2":
-				updated := nf.Player.ToggleLogFilter("enemy")
-				stateStr := "OFF"
-				if updated.ShowEnemy {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Enemy attack log stream set to %s.", stateStr))
-			case "3":
-				updated := nf.Player.ToggleLogFilter("pet")
-				stateStr := "OFF"
-				if updated.ShowPet {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Companion pet log stream set to %s.", stateStr))
-			case "4":
-				updated := nf.Player.ToggleLogFilter("player")
-				stateStr := "OFF"
-				if updated.ShowPlayer {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Player attack log stream set to %s.", stateStr))
-			case "5":
-				updated := nf.Player.ToggleLogFilter("rewards")
-				stateStr := "OFF"
-				if updated.ShowRewards {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Rewards & outcomes log stream set to %s.", stateStr))
-			case "6":
-				updated := nf.Player.ToggleLogFilter("resources")
-				stateStr := "OFF"
-				if updated.ShowResources {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("Resource gain log stream set to %s.", stateStr))
-			case "7":
-				updated := nf.Player.ToggleLogFilter("system")
-				stateStr := "OFF"
-				if updated.ShowSystem {
-					stateStr = "ON"
-				}
-				status.Set(nf.Theme.Success.Sprintf("System recovery log stream set to %s.", stateStr))
-			case "8":
+			if strings.EqualFold(choice, "r") {
 				nf.Player.SetLogFilters(player.DefaultLogFilterConfig())
-				status.Set(nf.Theme.Success.Sprint("Log filters reset to default (Autosave OFF, Combat ON)."))
-			default:
-				status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [1-7] to toggle, [8] to reset, [C] for Themes, [B] for Blocks, or [Esc] Back to Logs."))
+				status.Set(nf.Theme.Success.Sprint("✔ Log filters reset to default (Autosave OFF, Combat ON)."))
+				return false
 			}
+
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [Tab] switch tabs, [↑/↓] select, [Enter] toggle, [R] reset, or [Esc] Back."))
 			return false
 		}
 
 		// Tab 3: Layout Blocks
-		if strings.EqualFold(choice, "c") {
-			currentTab = 1
-			status.Clear()
-			return false
-		}
-
 		if nf.Player == nil {
 			status.Set(nf.Theme.Error.Sprint("No active player loaded."))
 			return false

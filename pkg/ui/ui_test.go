@@ -1650,8 +1650,8 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	// Tab 1: Themes on wide display (width 120)
 	tab1 := thm.FormatConfigMenu("v1.0.0", 120, 1, "", "pastel", filters, snap)
 	cleanTab1 := ansiPattern.ReplaceAllString(tab1, "")
-	if !strings.Contains(cleanTab1, "Color Themes [1-4]") || !strings.Contains(cleanTab1, "Color Themes [5-8]") {
-		t.Errorf("Config Tab 1 missing side-by-side theme cards [1-4] and [5-8], got:\n%s", cleanTab1)
+	if !strings.Contains(cleanTab1, "Color Themes") || strings.Contains(cleanTab1, "Color Themes [1-4]") {
+		t.Errorf("Config Tab 1 expected unnumbered side-by-side theme cards, got:\n%s", cleanTab1)
 	}
 	if !strings.Contains(cleanTab1, "Theme Preview") {
 		t.Errorf("Config Tab 1 missing Theme Preview card")
@@ -1675,8 +1675,8 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	// Tab 2: Log Filters on wide display (width 120)
 	tab2 := thm.FormatConfigMenu("v1.0.0", 120, 2, "", "pastel", filters, snap)
 	cleanTab2 := ansiPattern.ReplaceAllString(tab2, "")
-	if !strings.Contains(cleanTab2, "Combat & Entity Filters [1-4]") || !strings.Contains(cleanTab2, "Rewards & System Filters [5-8]") {
-		t.Errorf("Config Tab 2 missing side-by-side filter cards, got:\n%s", cleanTab2)
+	if !strings.Contains(cleanTab2, "Combat & Entity Filters") || !strings.Contains(cleanTab2, "Rewards & System Filters") || strings.Contains(cleanTab2, "[1-4]") {
+		t.Errorf("Config Tab 2 expected unnumbered side-by-side filter cards, got:\n%s", cleanTab2)
 	}
 	if !strings.Contains(cleanTab2, "Reset All Filters to Default") {
 		t.Errorf("Config Tab 2 missing reset filter line")
@@ -1703,17 +1703,17 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(cleanTab3, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3, "Modular Blocks [7-11]") {
-		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-11] for locked prestige, got:\n%s", cleanTab3)
+	if !strings.Contains(cleanTab3, "Modular Blocks") || strings.Contains(cleanTab3, "Modular Blocks [1-6]") {
+		t.Errorf("Config Tab 3 expected unnumbered side-by-side modular block cards, got:\n%s", cleanTab3)
 	}
 
-	// Tab 3 with Prestige Unlocked: shows 12 blocks [1-6] and [7-12]
+	// Tab 3 with Prestige Unlocked: shows 12 blocks including Abyssal Masteries
 	maxedHero := player.CreateMaxedTestHero("MaxPrestigeTester")
 	maxSnap := maxedHero.Snapshot()
 	tab3Max := thm.FormatConfigMenu("v1.0.0", 120, 3, "", "pastel", filters, maxSnap, 45, 0)
 	cleanTab3Max := ansiPattern.ReplaceAllString(tab3Max, "")
-	if !strings.Contains(cleanTab3Max, "Modular Blocks [1-6]") || !strings.Contains(cleanTab3Max, "Modular Blocks [7-12]") {
-		t.Errorf("Config Tab 3 missing side-by-side modular block cards [1-6] and [7-12] for unlocked prestige, got:\n%s", cleanTab3Max)
+	if !strings.Contains(cleanTab3Max, "Modular Blocks") || strings.Contains(cleanTab3Max, "Modular Blocks [1-6]") {
+		t.Errorf("Config Tab 3 expected unnumbered side-by-side modular block cards for unlocked prestige, got:\n%s", cleanTab3Max)
 	}
 	if !strings.Contains(cleanTab3Max, "Abyssal Masteries") {
 		t.Errorf("Config Tab 3 should show Abyssal Masteries when prestige is unlocked")
@@ -1727,6 +1727,18 @@ func TestFormatConfigMenuWidescreen(t *testing.T) {
 	for lineIdx, line := range strings.Split(tab3, "\n") {
 		if visLen := renderer.VisibleLen(line); visLen > 120 {
 			t.Errorf("Tab 3 line %d length %d exceeds width 120: %q", lineIdx, visLen, line)
+		}
+	}
+
+	// Verify Tab 3 at tighter side-by-side widths (104, 110) has no cut-off brackets or mid-word truncations
+	for _, w := range []int{104, 110, 116} {
+		t3Tight := ansiPattern.ReplaceAllString(thm.FormatConfigMenu("v1.0.0", w, 3, "", "pastel", filters, snap, 45, 0), "")
+		if !strings.Contains(t3Tight, "Closest Achievements") || !strings.Contains(t3Tight, "Companion Pet Stats") ||
+			!strings.Contains(t3Tight, "Location & Mastery") || !strings.Contains(t3Tight, "Equipped Sorcery") {
+			t.Errorf("[Width %d] Expected clean un-truncated block names in Tab 3:\n%s", w, t3Tight)
+		}
+		if strings.Contains(t3Tight, "[Side] [│") || strings.Contains(t3Tight, "[Full] [│") || strings.Contains(t3Tight, "[▲│") {
+			t.Errorf("[Width %d] Expected no cut-off button brackets at right border of Tab 3:\n%s", w, t3Tight)
 		}
 	}
 }
@@ -2920,8 +2932,8 @@ func TestFormatConfigMenu(t *testing.T) {
 	if !strings.Contains(tab1, "Color Themes (Active)") {
 		t.Errorf("ConfigMenu Tab 1 missing active theme tab indicator")
 	}
-	if !strings.Contains(tab1, "[F] Log Filters") {
-		t.Errorf("ConfigMenu Tab 1 missing Log Filters tab shortcut")
+	if !strings.Contains(tab1, "Log Filters") {
+		t.Errorf("ConfigMenu Tab 1 missing Log Filters tab")
 	}
 	if !strings.Contains(tab1, "Sample Preview") {
 		t.Errorf("ConfigMenu Tab 1 missing live theme preview")
@@ -3687,7 +3699,7 @@ func TestFormatConfigBlocksTab(t *testing.T) {
 	if !strings.Contains(tab3, "Game Configuration") {
 		t.Errorf("Tab 3 missing Game Configuration header")
 	}
-	if !strings.Contains(tab3, "[B] Layout Blocks (Active)") {
+	if !strings.Contains(tab3, "Layout Blocks (Active)") {
 		t.Errorf("Tab 3 missing active tab indicator for Layout Blocks")
 	}
 	if !strings.Contains(tab3, "Layout Mode:") {

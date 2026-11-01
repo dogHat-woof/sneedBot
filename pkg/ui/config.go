@@ -12,19 +12,37 @@ import (
 // formatConfigTabBar formats the 3-tab navigation bar for the Configuration menu.
 func (t *Theme) formatConfigTabBar(activeTab int, termWidth int) string {
 	var tab1, tab2, tab3 string
+	if termWidth < 72 {
+		switch activeTab {
+		case 1:
+			tab1 = t.OrangeBold.Sprint("[ Themes ★ ]")
+			tab2 = t.Orange.Sprint("[ Filters ]")
+			tab3 = t.Orange.Sprint("[ Blocks ]")
+		case 2:
+			tab1 = t.Orange.Sprint("[ Themes ]")
+			tab2 = t.OrangeBold.Sprint("[ Filters ★ ]")
+			tab3 = t.Orange.Sprint("[ Blocks ]")
+		default:
+			tab1 = t.Orange.Sprint("[ Themes ]")
+			tab2 = t.Orange.Sprint("[ Filters ]")
+			tab3 = t.OrangeBold.Sprint("[ Blocks ★ ]")
+		}
+		return t.formatTextCenter(tab1+"  "+tab2+"  "+tab3, termWidth)
+	}
+
 	switch activeTab {
 	case 1:
-		tab1 = t.OrangeBold.Sprint("[C] Color Themes (Active)")
-		tab2 = t.Orange.Sprint("[F] Log Filters")
-		tab3 = t.Orange.Sprint("[B] Layout Blocks")
+		tab1 = t.OrangeBold.Sprint("[ 🎨 Color Themes (Active) ]")
+		tab2 = t.Orange.Sprint("[ 📜 Log Filters ]")
+		tab3 = t.Orange.Sprint("[ 🧩 Layout Blocks ]")
 	case 2:
-		tab1 = t.Orange.Sprint("[C] Color Themes")
-		tab2 = t.OrangeBold.Sprint("[F] Log Filters (Active)")
-		tab3 = t.Orange.Sprint("[B] Layout Blocks")
+		tab1 = t.Orange.Sprint("[ 🎨 Color Themes ]")
+		tab2 = t.OrangeBold.Sprint("[ 📜 Log Filters (Active) ]")
+		tab3 = t.Orange.Sprint("[ 🧩 Layout Blocks ]")
 	default:
-		tab1 = t.Orange.Sprint("[C] Color Themes")
-		tab2 = t.Orange.Sprint("[F] Log Filters")
-		tab3 = t.OrangeBold.Sprint("[B] Layout Blocks (Active)")
+		tab1 = t.Orange.Sprint("[ 🎨 Color Themes ]")
+		tab2 = t.Orange.Sprint("[ 📜 Log Filters ]")
+		tab3 = t.OrangeBold.Sprint("[ 🧩 Layout Blocks (Active) ]")
 	}
 	return t.formatTextCenter(tab1+"    "+tab2+"    "+tab3, termWidth)
 }
@@ -37,23 +55,32 @@ func formatToggleBadge(enabled bool, t *Theme) string {
 }
 
 var (
-	configFilterKeys   = []string{"1-7", "8", "C", "B", "Esc", "qa"}
-	configFilterLabels = []string{"Toggle", "Reset", "Themes", "Blocks", "Back", "Quit"}
+	configFilterKeys   = []string{"Tab", "↑/↓", "Enter", "R", "Esc", "qa"}
+	configFilterLabels = []string{"Tabs", "Select", "Toggle", "Reset", "Back", "Quit"}
 
-	configThemeKeys   = []string{"1-8", "C", "F", "B", "Esc", "qa"}
-	configThemeLabels = []string{"Select", "Cycle", "Filters", "Blocks", "Back", "Quit"}
+	configThemeKeys   = []string{"Tab", "↑/↓", "Enter", "C", "Esc", "qa"}
+	configThemeLabels = []string{"Tabs", "Select", "Apply", "Cycle", "Back", "Quit"}
 
-	configBlocksKeys   = []string{"↑/↓", "Enter", "W", "U/D", "M", "R", "Esc", "qa"}
-	configBlocksLabels = []string{"Select", "Toggle", "Width", "Move", "Layout", "Reset", "Back", "Quit"}
+	configBlocksKeys   = []string{"Tab", "↑/↓", "Enter", "W", "U/D", "M", "R", "Esc", "qa"}
+	configBlocksLabels = []string{"Tabs", "Select", "Toggle", "Width", "Move", "Layout", "Reset", "Back", "Quit"}
 )
 
 // FormatLogFiltersMenu renders the log stream filter configuration screen (Tab 2 of Config).
-func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg string, filters player.LogFilterConfig, pSnap player.Snapshot) string {
+func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg string, filters player.LogFilterConfig, pSnap player.Snapshot, optArgs ...int) string {
+	selectedIdx := 0
+	termHeight := 0
+	if len(optArgs) > 0 {
+		selectedIdx = optArgs[0]
+	}
+	if len(optArgs) > 1 {
+		termHeight = optArgs[1]
+	}
+
 	var sb LineBuilder
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, termHeight))
 	sb.WriteByte('\n')
 
 	// Configuration Header & Tabs
@@ -66,7 +93,6 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	type filterOption struct {
-		key     string
 		icon    string
 		name    string
 		enabled bool
@@ -74,13 +100,13 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	}
 
 	options := []filterOption{
-		{"1", "💾", "Autosave Logs", filters.ShowAutosave, "Periodic save notifications (status always shows in top display)"},
-		{"2", "👾", "Enemy Attack Logs", filters.ShowEnemy, "Monster attack damage dealt to player and enemy misses"},
-		{"3", "🐾", "Companion Pet Logs", filters.ShowPet, "Pet companion attacks, crits, and pet level-up notices"},
-		{"4", "🗡️", "Player Attack Logs", filters.ShowPlayer, "Player strikes, crits, double hits, and missed swings"},
-		{"5", "🏆", "Rewards & Drops", filters.ShowRewards, "Encounter victories, ticket rewards, and zone level-ups"},
-		{"6", "💰", "Resource Gain Logs", filters.ShowResources, "Loot dropped from defeats: Iron, Silver, Gold, Tickets & XP"},
-		{"7", "💚", "System & Recovery", filters.ShowSystem, "Auto-Healer passive HP regeneration and revival countdowns"},
+		{"💾", "Autosave Logs", filters.ShowAutosave, "Periodic save notifications (status always shows in top display)"},
+		{"👾", "Enemy Attack Logs", filters.ShowEnemy, "Monster attack damage dealt to player and enemy misses"},
+		{"🐾", "Companion Pet Logs", filters.ShowPet, "Pet companion attacks, crits, and pet level-up notices"},
+		{"🗡️", "Player Attack Logs", filters.ShowPlayer, "Player strikes, crits, double hits, and missed swings"},
+		{"🏆", "Rewards & Drops", filters.ShowRewards, "Encounter victories, ticket rewards, and zone level-ups"},
+		{"💰", "Resource Gain Logs", filters.ShowResources, "Loot dropped from defeats: Iron, Silver, Gold, Tickets & XP"},
+		{"💚", "System & Recovery", filters.ShowSystem, "Auto-Healer passive HP regeneration and revival countdowns"},
 	}
 
 	boxWidth := min(termWidth-4, 84)
@@ -90,6 +116,20 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	contentWidth := max(20, boxWidth-4)
 	leftPad := "  "
 
+	formatDescLines := func(desc string, indent string, width int) []string {
+		avail := max(16, width-renderer.VisibleLen(indent)-3)
+		wrapped := wrapWords(desc, avail)
+		var out []string
+		for idx, wl := range wrapped {
+			if idx == 0 {
+				out = append(out, indent+t.Hint.Sprint("└─ "+wl))
+			} else {
+				out = append(out, indent+"   "+t.Hint.Sprint(wl))
+			}
+		}
+		return out
+	}
+
 	if termWidth >= 104 {
 		sideBoxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
@@ -97,25 +137,20 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 		innerA := max(20, colWidthA-4)
 		innerB := max(20, colWidthB-4)
 
-		formatOptLines := func(opts []filterOption, width int) []string {
+		formatOptLines := func(opts []filterOption, startIdx int, width int) []string {
 			var res []string
 			for idx, opt := range opts {
-				keyBadge := t.OpenBracket + t.ID.Sprint(opt.key) + t.CloseBracket
-				nameStr := fmt.Sprintf("%s %-20s", opt.icon, opt.name+":")
+				globalIdx := startIdx + idx
+				cursor := "  "
+				if globalIdx == selectedIdx {
+					cursor = t.GoldBold.Sprint("► ")
+				}
+				nameStr := fmt.Sprintf("%s%-20s", padIcon(opt.icon), opt.name+":")
 				badge := formatToggleBadge(opt.enabled, t)
 
-				line1 := fmt.Sprintf("  %s %s %s", keyBadge, t.TextBold.Sprint(nameStr), badge)
+				line1 := fmt.Sprintf("  %s%s %s", cursor, t.TextBold.Sprint(nameStr), badge)
 				res = append(res, line1)
-
-				descLine := fmt.Sprintf("        %s", t.Hint.Sprint("└─ "+opt.desc))
-				if renderer.VisibleLen(descLine) > width {
-					wrapped := t.WrapStatusMessage(descLine, width)
-					for wl := range strings.SplitSeq(wrapped, "\n") {
-						res = append(res, wl)
-					}
-				} else {
-					res = append(res, descLine)
-				}
+				res = append(res, formatDescLines(opt.desc, "      ", width)...)
 				if idx < len(opts)-1 {
 					res = append(res, "")
 				}
@@ -123,42 +158,44 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 			return res
 		}
 
-		filterLinesA := formatOptLines(options[:4], innerA)
-		filterLinesB := formatOptLines(options[4:], innerB)
+		filterLinesA := formatOptLines(options[:4], 0, innerA)
+		filterLinesB := formatOptLines(options[4:], 4, innerB)
 
-		filterLinesB = append(filterLinesB, "", fmt.Sprintf("  %s %s", t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default")))
-		filterLinesB = append(filterLinesB, fmt.Sprintf("        %s", t.Hint.Sprint("└─ Autosave OFF, Combat ON")))
+		resetCursor := "  "
+		if selectedIdx == 7 {
+			resetCursor = t.GoldBold.Sprint("► ")
+		}
+		filterLinesB = append(filterLinesB, "", fmt.Sprintf("  %s%s", resetCursor, t.AltTextBold.Sprint("🔄 Reset All Filters to Default")))
+		filterLinesB = append(filterLinesB, formatDescLines("Autosave OFF, Combat ON", "      ", innerB)...)
 
 		cardHeight := max(len(filterLinesA), len(filterLinesB)) + 2
-		cardA := t.FrameBlock("📜 Combat & Entity Filters [1-4]", filterLinesA, colWidthA, cardHeight, t.OrangeBold)
-		cardB := t.FrameBlock("🏆 Rewards & System Filters [5-8]", filterLinesB, colWidthB, cardHeight, t.OrangeBold)
+		cardA := t.FrameBlock("📜 Combat & Entity Filters", filterLinesA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🏆 Rewards & System Filters", filterLinesB, colWidthB, cardHeight, t.OrangeBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
 		}
 	} else {
 		var filterLines []string
-		for _, opt := range options {
-			keyBadge := t.OpenBracket + t.ID.Sprint(opt.key) + t.CloseBracket
-			nameStr := fmt.Sprintf("%s %-20s", opt.icon, opt.name+":")
+		for idx, opt := range options {
+			cursor := "  "
+			if idx == selectedIdx {
+				cursor = t.GoldBold.Sprint("► ")
+			}
+			nameStr := fmt.Sprintf("%s%-20s", padIcon(opt.icon), opt.name+":")
 			badge := formatToggleBadge(opt.enabled, t)
 
-			line1 := fmt.Sprintf("%s%s %s %s", leftPad, keyBadge, t.TextBold.Sprint(nameStr), badge)
+			line1 := fmt.Sprintf("%s%s%s %s", leftPad, cursor, t.TextBold.Sprint(nameStr), badge)
 			filterLines = append(filterLines, line1)
-
-			descLine := fmt.Sprintf("%s      %s", leftPad, t.Hint.Sprint("└─ "+opt.desc))
-			if renderer.VisibleLen(descLine) > contentWidth && boxWidth > 25 {
-				wrapped := t.WrapStatusMessage(descLine, contentWidth)
-				for wl := range strings.SplitSeq(wrapped, "\n") {
-					filterLines = append(filterLines, wl)
-				}
-			} else {
-				filterLines = append(filterLines, descLine)
-			}
+			filterLines = append(filterLines, formatDescLines(opt.desc, leftPad+"    ", contentWidth)...)
 			filterLines = append(filterLines, "")
 		}
 
-		resetLine := fmt.Sprintf("%s%s %s", leftPad, t.OpenBracket+t.ID.Sprint("8")+t.CloseBracket, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
+		resetCursor := "  "
+		if selectedIdx == 7 {
+			resetCursor = t.GoldBold.Sprint("► ")
+		}
+		resetLine := fmt.Sprintf("%s%s%s", leftPad, resetCursor, t.AltTextBold.Sprint("🔄 Reset All Filters to Default (Autosave OFF, Combat ON)"))
 		filterLines = append(filterLines, resetLine)
 
 		card := t.FrameBlock("📜 Live Combat Log Filters", filterLines, boxWidth, len(filterLines)+2, t.OrangeBold)
@@ -174,7 +211,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-7] toggle, [8] reset, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] to select, [Enter] to toggle/reset, [R] to reset all, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
@@ -182,12 +219,31 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 }
 
 // FormatConfigThemeTab renders Tab 1 of the configuration menu (Themes with Config header and tabs).
-func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot, termHeight ...int) string {
+func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg string, activeTheme string, pSnap player.Snapshot, optArgs ...int) string {
+	tHeight := 0
+	if len(optArgs) > 0 {
+		tHeight = optArgs[0]
+	}
+
+	activeNorm := NormalizeThemeName(activeTheme)
+	themes := AvailableThemes()
+
+	selectedIdx := 0
+	for i, name := range themes {
+		if name == activeNorm {
+			selectedIdx = i
+			break
+		}
+	}
+	if len(optArgs) > 1 && optArgs[1] >= 0 && optArgs[1] < len(themes) {
+		selectedIdx = optArgs[1]
+	}
+
 	var sb LineBuilder
 	sb.Grow(4096)
 
 	// Header
-	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap))
+	sb.WriteLine(t.FormatSubmenuTopBar(version, termWidth, pSnap, tHeight))
 	sb.WriteByte('\n')
 
 	// Configuration Header & Tabs
@@ -195,39 +251,39 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	sb.WriteLine(t.formatConfigTabBar(1, termWidth))
 	sb.WriteByte('\n')
 
-	activeNorm := NormalizeThemeName(activeTheme)
-	themes := AvailableThemes()
+	renderThemeLines := func(startIdx, endIdx, innerWidth int, compact bool) []string {
+		var out []string
+		for i := startIdx; i < endIdx && i < len(themes); i++ {
+			name := themes[i]
+			cursor := "  "
+			if i == selectedIdx {
+				cursor = t.GoldBold.Sprint("► ")
+			}
+			dispName := padRight(ThemeDisplayName(name), 12)
+			swatch := t.OpenBracket + ThemeSwatch(name) + t.CloseBracket
 
-	type themeRow struct {
-		titleLine string
-		descLine  string
-	}
-	var rows []themeRow
-	maxWidth := 0
+			var statusBadge string
+			if name == activeNorm {
+				statusBadge = "  " + t.Success.Sprint("● ACTIVE")
+			} else if i == selectedIdx {
+				statusBadge = "  " + t.Highlight.Sprint("[ Enter: Apply ]")
+			}
 
-	for i, name := range themes {
-		keyBadge := t.OpenBracket + t.ID.Sprintf("%d", i+1) + t.CloseBracket
-		dispName := padRight(ThemeDisplayName(name), 12)
-		swatch := t.OpenBracket + ThemeSwatch(name) + t.CloseBracket
+			titleLine := fmt.Sprintf("  %s%s %s%s", cursor, t.TextBold.Sprint(dispName), swatch, statusBadge)
+			if renderer.VisibleLen(titleLine) > innerWidth && i == selectedIdx && name != activeNorm {
+				statusBadge = " " + t.Highlight.Sprint("[ Apply ]")
+				titleLine = fmt.Sprintf("  %s%s %s%s", cursor, t.TextBold.Sprint(dispName), swatch, statusBadge)
+			}
+			out = append(out, titleLine)
 
-		activeIndicator := ""
-		if name == activeNorm {
-			activeIndicator = "  " + t.Success.Sprint("● ACTIVE")
+			if !compact {
+				availDesc := max(20, innerWidth-6)
+				for _, wl := range wrapWords(ThemeDescription(name), availDesc) {
+					out = append(out, "      "+t.Hint.Sprint(wl))
+				}
+			}
 		}
-
-		titleLine := fmt.Sprintf("%s %s %s%s", keyBadge, t.TextBold.Sprint(dispName), swatch, activeIndicator)
-		descLine := "    " + t.Hint.Sprint(ThemeDescription(name))
-
-		w1 := renderer.VisibleLen(titleLine)
-		w2 := renderer.VisibleLen(descLine)
-		if w1 > maxWidth {
-			maxWidth = w1
-		}
-		if w2 > maxWidth {
-			maxWidth = w2
-		}
-
-		rows = append(rows, themeRow{titleLine: titleLine, descLine: descLine})
+		return out
 	}
 
 	boxWidth := min(termWidth-4, 84)
@@ -235,27 +291,19 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 		boxWidth = termWidth
 	}
 
-	compact := len(termHeight) > 0 && termHeight[0] > 0 && termHeight[0] < 34
+	compact := tHeight > 0 && tHeight < 34
 
 	if termWidth >= 104 {
 		sideBoxWidth := min(termWidth-4, 140+max(0, termWidth-140)/2)
 		colWidthA := (sideBoxWidth - 2) / 2
 		colWidthB := sideBoxWidth - 2 - colWidthA
 
-		var themeLinesA, themeLinesB []string
-		for i, r := range rows {
-			if i < 4 {
-				themeLinesA = append(themeLinesA, "  "+r.titleLine)
-				themeLinesA = append(themeLinesA, "  "+r.descLine)
-			} else {
-				themeLinesB = append(themeLinesB, "  "+r.titleLine)
-				themeLinesB = append(themeLinesB, "  "+r.descLine)
-			}
-		}
+		themeLinesA := renderThemeLines(0, 4, colWidthA-4, compact)
+		themeLinesB := renderThemeLines(4, len(themes), colWidthB-4, compact)
 
 		cardHeight := max(len(themeLinesA), len(themeLinesB)) + 2
-		cardA := t.FrameBlock("🎨 Color Themes [1-4]", themeLinesA, colWidthA, cardHeight, t.OrangeBold)
-		cardB := t.FrameBlock("🎨 Color Themes [5-8]", themeLinesB, colWidthB, cardHeight, t.OrangeBold)
+		cardA := t.FrameBlock("🎨 Color Themes", themeLinesA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🎨 Color Themes", themeLinesB, colWidthB, cardHeight, t.OrangeBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
@@ -265,13 +313,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 		// Update boxWidth to match the sideBoxWidth for the preview card
 		boxWidth = sideBoxWidth
 	} else {
-		var themeLines []string
-		for _, r := range rows {
-			themeLines = append(themeLines, "  "+r.titleLine)
-			if !compact {
-				themeLines = append(themeLines, "  "+r.descLine)
-			}
-		}
+		themeLines := renderThemeLines(0, len(themes), boxWidth-4, compact)
 
 		themeCard := t.FrameBlock("🎨 Color Themes", themeLines, boxWidth, len(themeLines)+2, t.OrangeBold)
 		for _, l := range themeCard {
@@ -319,7 +361,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab] switch tabs, [1-8] choose theme, [C] to cycle, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] to select theme, [Enter] to apply, [C] to cycle, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
@@ -376,21 +418,22 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	emojiLine := fmt.Sprintf("Emoji Spacing: %s   %s", emojiBadge, t.Hint.Sprint("(Press [E] to change)"))
 
 	blockMeta := map[string]struct {
-		name string
-		icon string
+		name      string
+		shortName string
+		icon      string
 	}{
-		player.BlockBars:         {"Vitality & Combat Bars", "📊"},
-		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
-		player.BlockCombatStats:  {"Live Combat Stats", "⚔️"},
-		player.BlockSorcery:      {"Equipped Sorcery & Magic", "📖"},
-		player.BlockVisualizer:   {"Clash Visualizer", "💥"},
-		player.BlockLogs:         {"Live Combat Logs", "📜"},
-		player.BlockAchievements: {"Closest Achievements", "🏆"},
-		player.BlockSession:      {"Current Session Overview", "🕒"},
-		player.BlockResources:    {"Total Resources", "💰"},
-		player.BlockUpgrades:     {"Closest Upgrade", "⚡"},
-		player.BlockPet:          {"Companion Pet Stats", "🐾"},
-		player.BlockAbyssal:      {"Abyssal Masteries", "🔮"},
+		player.BlockBars:         {"Vitality & Combat Bars", "Vitality & Combat", "📊"},
+		player.BlockLocation:     {"Location & Zone Mastery", "Location & Mastery", "🧭"},
+		player.BlockCombatStats:  {"Live Combat Stats", "Live Combat Stats", "⚔️"},
+		player.BlockSorcery:      {"Equipped Sorcery & Magic", "Equipped Sorcery", "📖"},
+		player.BlockVisualizer:   {"Clash Visualizer", "Clash Visualizer", "💥"},
+		player.BlockLogs:         {"Live Combat Logs", "Live Combat Logs", "📜"},
+		player.BlockAchievements: {"Closest Achievements", "Closest Achievements", "🏆"},
+		player.BlockSession:      {"Current Session Overview", "Session Overview", "🕒"},
+		player.BlockResources:    {"Total Resources", "Total Resources", "💰"},
+		player.BlockUpgrades:     {"Closest Upgrade", "Closest Upgrade", "⚡"},
+		player.BlockPet:          {"Companion Pet Stats", "Companion Pet Stats", "🐾"},
+		player.BlockAbyssal:      {"Abyssal Masteries", "Abyssal Masteries", "🔮"},
 	}
 
 	leftPad := "  "
@@ -455,39 +498,47 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 25
-			if colWidth < 68 {
-				nameLen = 18
-			}
 			iconBadge := padIcon(meta.icon)
-			nameTrunc := renderer.TruncateVisible(meta.name, nameLen)
-			nameStr := padRight(nameTrunc, nameLen)
+			innerColWidth := colWidth - 4
 
-			upBtn := t.Hint.Sprint("[ ▲ Up ]")
-			downBtn := t.Hint.Sprint("[ ▼ Down ]")
-			if i == selectedIdx {
-				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
-				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+			if innerColWidth >= 70 {
+				nameStr := padRight(meta.name, 25)
+				upBtn := t.Hint.Sprint("[ ▲ Up ]")
+				downBtn := t.Hint.Sprint("[ ▼ Down ]")
+				if i == selectedIdx {
+					upBtn = t.Highlight.Sprint("[ ▲ Up ]")
+					downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+				}
+				return fmt.Sprintf(" %s%s %s%s %s %s %s %s",
+					cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge, upBtn, downBtn)
 			}
-			if colWidth < 74 {
-				upBtn = t.Hint.Sprint("[▲]")
-				downBtn = t.Hint.Sprint("[▼]")
+
+			if innerColWidth >= 58 {
+				nameStr := padRight(meta.name, 24)
+				upBtn := t.Hint.Sprint("[▲]")
+				downBtn := t.Hint.Sprint("[▼]")
 				if i == selectedIdx {
 					upBtn = t.Highlight.Sprint("[▲]")
 					downBtn = t.Highlight.Sprint("[▼]")
 				}
+				return fmt.Sprintf(" %s%s %s%s %s %s %s %s",
+					cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge, upBtn, downBtn)
 			}
 
-			return fmt.Sprintf(" %s%s %s%s %s %s %s %s",
-				cursor,
-				posBadge,
-				iconBadge,
-				t.TextBold.Sprint(nameStr),
-				statusBadge,
-				widthBadge,
-				upBtn,
-				downBtn,
-			)
+			nameStr := padRight(meta.shortName, 20)
+			if innerColWidth >= 53 {
+				upBtn := t.Hint.Sprint("[▲]")
+				downBtn := t.Hint.Sprint("[▼]")
+				if i == selectedIdx {
+					upBtn = t.Highlight.Sprint("[▲]")
+					downBtn = t.Highlight.Sprint("[▼]")
+				}
+				return fmt.Sprintf(" %s%s %s%s %s %s %s %s",
+					cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge, upBtn, downBtn)
+			}
+
+			return fmt.Sprintf("%s%s %s%s %s %s",
+				cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge)
 		}
 
 		half := (len(visibleOrder) + 1) / 2
@@ -500,8 +551,8 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		}
 
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
-		cardA := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [1-%d]", len(rowsA)), rowsA, colWidthA, cardHeight, t.OrangeBold)
-		cardB := t.FrameBlock(fmt.Sprintf("🧩 Modular Blocks [%d-%d]", len(rowsA)+1, len(visibleOrder)), rowsB, colWidthB, cardHeight, t.OrangeBold)
+		cardA := t.FrameBlock("🧩 Modular Blocks", rowsA, colWidthA, cardHeight, t.OrangeBold)
+		cardB := t.FrameBlock("🧩 Modular Blocks", rowsB, colWidthB, cardHeight, t.OrangeBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
@@ -533,41 +584,37 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 				cursor = t.GoldBold.Sprint("► ")
 			}
 
-			nameLen := 25
-			if boxWidth < 70 {
-				nameLen = 19
-			}
 			iconBadge := padIcon(meta.icon)
-			nameTrunc := renderer.TruncateVisible(meta.name, nameLen)
-			nameStr := padRight(nameTrunc, nameLen)
+			innerWidth := boxWidth - 4
 
-			upBtn := t.Hint.Sprint("[ ▲ Up ]")
-			downBtn := t.Hint.Sprint("[ ▼ Down ]")
-			if i == selectedIdx {
-				upBtn = t.Highlight.Sprint("[ ▲ Up ]")
-				downBtn = t.Highlight.Sprint("[ ▼ Down ]")
-			}
-			if boxWidth < 74 {
-				upBtn = t.Hint.Sprint("[▲]")
-				downBtn = t.Hint.Sprint("[▼]")
+			if innerWidth >= 70 {
+				nameStr := padRight(meta.name, 25)
+				upBtn := t.Hint.Sprint("[ ▲ Up ]")
+				downBtn := t.Hint.Sprint("[ ▼ Down ]")
+				if i == selectedIdx {
+					upBtn = t.Highlight.Sprint("[ ▲ Up ]")
+					downBtn = t.Highlight.Sprint("[ ▼ Down ]")
+				}
+				rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s %s",
+					leftPad, cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge, upBtn, downBtn)
+				blockLines = append(blockLines, rowLine)
+			} else if innerWidth >= 54 {
+				nameStr := padRight(meta.shortName, 20)
+				upBtn := t.Hint.Sprint("[▲]")
+				downBtn := t.Hint.Sprint("[▼]")
 				if i == selectedIdx {
 					upBtn = t.Highlight.Sprint("[▲]")
 					downBtn = t.Highlight.Sprint("[▼]")
 				}
+				rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s %s",
+					leftPad, cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge, upBtn, downBtn)
+				blockLines = append(blockLines, rowLine)
+			} else {
+				nameStr := padRight(meta.shortName, 20)
+				rowLine := fmt.Sprintf("%s%s %s%s %s %s",
+					cursor, posBadge, iconBadge, t.TextBold.Sprint(nameStr), statusBadge, widthBadge)
+				blockLines = append(blockLines, rowLine)
 			}
-
-			rowLine := fmt.Sprintf("%s%s%s %s%s %s %s %s %s",
-				leftPad,
-				cursor,
-				posBadge,
-				iconBadge,
-				t.TextBold.Sprint(nameStr),
-				statusBadge,
-				widthBadge,
-				upBtn,
-				downBtn,
-			)
-			blockLines = append(blockLines, rowLine)
 		}
 
 		card := t.FrameBlock("🧩 Log Viewer Modular Blocks", blockLines, boxWidth, len(blockLines)+2, t.OrangeBold)
@@ -686,7 +733,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [↑/↓/←/→] select, [Enter] toggle, [W] width (split/full), [U/D] move, [M] layout, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓/←/→] to select, [Enter] to toggle, [W] width, [U/D] move, [M] layout, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
@@ -705,20 +752,25 @@ func (t *Theme) FormatConfigMenu(
 	optArgs ...int,
 ) string {
 	termHeight := 0
-	selectedBlockIdx := 0
+	selectedIdx := -1
 	if len(optArgs) > 0 {
 		termHeight = optArgs[0]
 	}
 	if len(optArgs) > 1 {
-		selectedBlockIdx = optArgs[1]
+		selectedIdx = optArgs[1]
 	}
 
 	switch activeTab {
 	case 2:
-		return t.FormatLogFiltersMenu(version, termWidth, statusMsg, filters, pSnap)
+		filterIdx := max(0, selectedIdx)
+		return t.FormatLogFiltersMenu(version, termWidth, statusMsg, filters, pSnap, filterIdx, termHeight)
 	case 3:
-		return t.FormatConfigBlocksTab(version, termWidth, statusMsg, pSnap, selectedBlockIdx, termHeight)
+		blockIdx := max(0, selectedIdx)
+		return t.FormatConfigBlocksTab(version, termWidth, statusMsg, pSnap, blockIdx, termHeight)
 	default:
+		if selectedIdx >= 0 {
+			return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap, termHeight, selectedIdx)
+		}
 		return t.FormatConfigThemeTab(version, termWidth, statusMsg, activeTheme, pSnap, termHeight)
 	}
 }
