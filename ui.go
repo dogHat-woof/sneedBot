@@ -745,7 +745,7 @@ const (
 	viewHelp
 	viewCovertTop
 	viewPets
-	viewSand
+	viewVisualizer
 )
 
 // runGameSession manages the active game session with flat universal navigation,
@@ -826,8 +826,8 @@ func (nf *Sneed) runGameSession() {
 			}
 			currentView = next
 
-		case viewSand:
-			next, quit := nf.renderSandMenu()
+		case viewVisualizer:
+			next, quit := nf.renderVisualizerMenu()
 			if quit {
 				nf.stopGame()
 				return
@@ -909,8 +909,8 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			for {
 				select {
 				case evt := <-nf.Manager.LogChan:
-					if nf.Sand != nil {
-						nf.Sand.ProcessEvent(evt)
+					if nf.Visualizer != nil {
+						nf.Visualizer.ProcessEvent(evt)
 					}
 					// Deduplicate events already loaded from RecentLogs history
 					if evt.ID != 0 && evt.ID <= lastSeenLogID {
@@ -932,8 +932,8 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 		Drained:
 		}
 
-		if nf.Sand != nil {
-			nf.Sand.Tick()
+		if nf.Visualizer != nil {
+			nf.Visualizer.Tick()
 		}
 
 		// Trim old logs so the slice never grows unbounded
@@ -955,7 +955,7 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			activeEnemySnap = &eSnap
 		}
 
-		frame := nf.Theme.FormatModularLogViewer(Version, termWidth, termHeight, displayLogs, snap, activeEnemySnap, snap.Session, nf.Sand)
+		frame := nf.Theme.FormatModularLogViewer(Version, termWidth, termHeight, displayLogs, snap, activeEnemySnap, snap.Session, nf.Visualizer)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -1002,8 +1002,8 @@ func (nf *Sneed) renderLogViewer() (nextView gameView, quitGame bool) {
 			nextView = viewCovertTop
 			return true
 		}
-		if strings.EqualFold(choice, "d") {
-			nextView = viewSand
+		if strings.EqualFold(choice, "v") {
+			nextView = viewVisualizer
 			return true
 		}
 
@@ -1786,8 +1786,8 @@ func (nf *Sneed) renderCovertTopMenu() (nextView gameView, quitGame bool) {
 			nextView = viewHelp
 			return true
 		}
-		if strings.EqualFold(choice, "d") {
-			nextView = viewSand
+		if strings.EqualFold(choice, "v") {
+			nextView = viewVisualizer
 			return true
 		}
 		if strings.EqualFold(choice, "c") {
@@ -1891,7 +1891,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 					} else if col >= termWidth-34 {
 						if bID == player.BlockLogs {
 							status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
-						} else if bID == player.BlockSand {
+						} else if bID == player.BlockVisualizer {
 							status.Set(nf.Theme.Hint.Sprint("Clash Visualizer block is permanently full-width."))
 						} else {
 							updated := nf.Player.ToggleLogViewerBlockWidth(bID)
@@ -2160,7 +2160,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				bID := visibleBlocks[selectedBlockIdx]
 				if bID == player.BlockLogs {
 					status.Set(nf.Theme.Hint.Sprint("Combat Logs block is permanently full-width."))
-				} else if bID == player.BlockSand {
+				} else if bID == player.BlockVisualizer {
 					status.Set(nf.Theme.Hint.Sprint("Clash Visualizer block is permanently full-width."))
 				} else {
 					updated := nf.Player.ToggleLogViewerBlockWidth(bID)
@@ -2382,19 +2382,19 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 }
 
 // =====================================================================
-// SAND MODE MENU
+// VISUALIZER MENU
 // =====================================================================
 
-func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
+func (nf *Sneed) renderVisualizerMenu() (nextView gameView, quitGame bool) {
 	var status statusBanner
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
-		// Non-blockingly drain pending combat logs to feed the sand simulation
+		// Non-blockingly drain pending combat logs to feed the visualizer
 		for {
 			select {
 			case evt := <-nf.Manager.LogChan:
-				if nf.Sand != nil {
-					nf.Sand.ProcessEvent(evt)
+				if nf.Visualizer != nil {
+					nf.Visualizer.ProcessEvent(evt)
 				}
 			default:
 				goto Drained
@@ -2402,8 +2402,8 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 		}
 	Drained:
 
-		if nf.Sand != nil {
-			nf.Sand.Tick()
+		if nf.Visualizer != nil {
+			nf.Visualizer.Tick()
 		}
 
 		pSnap := nf.Player.Snapshot()
@@ -2414,7 +2414,7 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 		}
 
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatSandMenu(Version, termWidth, termHeight, statusMsg, nf.Sand, pSnap, activeEnemySnap)
+		frame := nf.Theme.FormatVisualizerMenu(Version, termWidth, termHeight, statusMsg, nf.Visualizer, pSnap, activeEnemySnap)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -2430,20 +2430,38 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 
-		// R: Reset sand piles
-		if strings.EqualFold(choice, "r") {
-			if nf.Sand != nil {
-				nf.Sand.Reset()
-				status.Set(nf.Theme.Success.Sprint("✔ Sand piles reset!"))
+		// M or V: Cycle Visual Mode (Full Bars, Top Line, Peak-Hold EQ, Mirrored Wave)
+		if strings.EqualFold(choice, "m") || strings.EqualFold(choice, "v") {
+			if nf.Visualizer != nil {
+				modeName := nf.Visualizer.CycleMode()
+				status.Set(nf.Theme.Success.Sprintf("✔ Visual Mode set to: %s", modeName))
 			}
 			return false
 		}
 
-		// G: Cycle Grain Style
+		// G: Cycle Glyph Style
 		if strings.EqualFold(choice, "g") {
-			if nf.Sand != nil {
-				styleName := nf.Sand.CycleGrainStyle()
-				status.Set(nf.Theme.Success.Sprintf("✔ Sand Grain Style set to: %s", styleName))
+			if nf.Visualizer != nil {
+				styleName := nf.Visualizer.CycleGlyphStyle()
+				status.Set(nf.Theme.Success.Sprintf("✔ Glyph Style set to: %s", styleName))
+			}
+			return false
+		}
+
+		// S: Cycle Wave Speed / Sensitivity
+		if strings.EqualFold(choice, "s") {
+			if nf.Visualizer != nil {
+				speedName := nf.Visualizer.CycleSpeedPreset()
+				status.Set(nf.Theme.Success.Sprintf("✔ Wave Speed set to: %s", speedName))
+			}
+			return false
+		}
+
+		// R: Reset visualizer
+		if strings.EqualFold(choice, "r") {
+			if nf.Visualizer != nil {
+				nf.Visualizer.Reset()
+				status.Set(nf.Theme.Success.Sprint("✔ Clash Visualizer reset!"))
 			}
 			return false
 		}
@@ -2463,10 +2481,6 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 			nextView = viewZones
 			return true
 		}
-		if strings.EqualFold(choice, "s") {
-			nextView = viewStats
-			return true
-		}
 		if strings.EqualFold(choice, "p") {
 			nextView = viewPets
 			return true
@@ -2484,9 +2498,9 @@ func (nf *Sneed) renderSandMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [R] Reset Sand, [G] Grain Style, or [Esc] Back to Logs."))
+		status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [M] Visual Mode, [G] Glyph Style, [S] Wave Speed, [R] Reset, or [Esc] Back."))
 		return false
-	}, 100*time.Millisecond) // Tick at 100ms (10 FPS) for smooth falling sand animation
+	}, 100*time.Millisecond) // Tick at 100ms (10 FPS) for smooth wave animation
 
 	return nextView, quitGame
 }

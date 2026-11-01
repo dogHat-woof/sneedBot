@@ -1044,7 +1044,7 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 		BlockUpgrades,
 		BlockPet,
 		BlockAbyssal,
-		BlockSand,
+		BlockVisualizer,
 	}
 	for i, b := range expectedOrder {
 		if cfg.Order[i] != b {
@@ -1116,8 +1116,8 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if !cfg.IsFullWidth(BlockLogs) {
 		t.Errorf("Expected BlockLogs to be full width by default")
 	}
-	if !cfg.IsFullWidth(BlockSand) {
-		t.Errorf("Expected BlockSand to be full width by default")
+	if !cfg.IsFullWidth(BlockVisualizer) {
+		t.Errorf("Expected BlockVisualizer to be full width by default")
 	}
 	if cfg.IsFullWidth(BlockBars) {
 		t.Errorf("Expected BlockBars to be split (not full width) by default")
@@ -1130,10 +1130,10 @@ func TestPlayerLogViewerConfig(t *testing.T) {
 	if toggledBack.IsFullWidth(BlockBars) {
 		t.Errorf("Expected BlockBars to be split after toggling back")
 	}
-	// Verify Logs and Sand cannot be toggled to split
-	toggledSand := p.ToggleLogViewerBlockWidth(BlockSand)
-	if !toggledSand.IsFullWidth(BlockSand) {
-		t.Errorf("Expected BlockSand to remain permanently full width")
+	// Verify Logs and Visualizer cannot be toggled to split
+	toggledVis := p.ToggleLogViewerBlockWidth(BlockVisualizer)
+	if !toggledVis.IsFullWidth(BlockVisualizer) {
+		t.Errorf("Expected BlockVisualizer to remain permanently full width")
 	}
 	toggledLogs := p.ToggleLogViewerBlockWidth(BlockLogs)
 	if !toggledLogs.IsFullWidth(BlockLogs) {

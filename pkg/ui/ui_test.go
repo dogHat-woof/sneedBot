@@ -15,9 +15,9 @@ import (
 	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
-	"sneeder/pkg/sand"
 	"sneeder/pkg/save"
 	"sneeder/pkg/sorcery"
+	"sneeder/pkg/visualizer"
 	"sneeder/pkg/zone"
 	"sneeder/resources"
 )
@@ -5001,40 +5001,40 @@ func TestFormatModularLogViewerWithCombatStatsAndSorcery(t *testing.T) {
 	}
 }
 
-func TestRenderSandBlock(t *testing.T) {
+func TestRenderVisualizerBlock(t *testing.T) {
 	thm := NewTheme("pastel")
 
-	// Nil sim returns standby line
-	nilLines := thm.RenderSandBlock(40, nil)
+	// Nil visualizer returns standby line
+	nilLines := thm.RenderVisualizerBlock(40, nil)
 	if len(nilLines) != 1 || !strings.Contains(nilLines[0], "standby") {
-		t.Errorf("Expected standby message for nil sand sim, got: %v", nilLines)
+		t.Errorf("Expected standby message for nil visualizer, got: %v", nilLines)
 	}
 
-	// Active sim
-	sim := sand.NewSimulation(40, 5)
-	sim.ProcessEvent(game.LogEvent{
+	// Active visualizer
+	vis := visualizer.NewVisualizer(40, 5)
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{DamageDealt: 25},
 		},
 	})
-	sim.ProcessEvent(game.LogEvent{
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 12},
 		},
 	})
-	sim.ProcessEvent(game.LogEvent{
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{IsPet: true, DamageDealt: 8},
 		},
 	})
-	sim.Tick()
+	vis.Tick()
 
-	lines := thm.RenderSandBlock(40, sim)
+	lines := thm.RenderVisualizerBlock(40, vis)
 	if len(lines) != 5 { // 1 wave header + 3 wave rows + 1 stat footer
-		t.Errorf("Expected 5 lines from RenderSandBlock, got %d", len(lines))
+		t.Errorf("Expected 5 lines from RenderVisualizerBlock, got %d", len(lines))
 	}
 
 	joined := strings.Join(lines, "\n")
@@ -5046,9 +5046,9 @@ func TestRenderSandBlock(t *testing.T) {
 	}
 }
 
-func TestFormatSandMenu(t *testing.T) {
+func TestFormatVisualizerMenu(t *testing.T) {
 	thm := NewTheme("pastel")
-	p := player.NewPlayer("SandHero")
+	p := player.NewPlayer("SynthHero")
 	pSnap := p.Snapshot()
 	eSnap := enemy.Snapshot{
 		ID:        "dune_beetle",
@@ -5057,33 +5057,33 @@ func TestFormatSandMenu(t *testing.T) {
 		MaxHP:     100,
 	}
 
-	sim := sand.NewSimulation(80, 12)
-	sim.ProcessEvent(game.LogEvent{
+	vis := visualizer.NewVisualizer(80, 12)
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{IsCrit: true, DamageDealt: 150},
 		},
 	})
-	sim.ProcessEvent(game.LogEvent{
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:        combat.EventSorcery,
 			SorceryData: &combat.SorceryContext{School: sorcery.Earth, Heal: 30},
 		},
 	})
-	sim.ProcessEvent(game.LogEvent{
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 20},
 		},
 	})
-	sim.Tick()
+	vis.Tick()
 
 	// 1. Full height (includes legend)
-	outFull := thm.FormatSandMenu("v1.0.0", 80, 32, "Reset confirmed", sim, pSnap, &eSnap)
-	if !strings.Contains(outFull, "Sand Mode") {
-		t.Errorf("Expected title in sand menu: %s", outFull)
+	outFull := thm.FormatVisualizerMenu("v1.0.0", 80, 32, "Reset confirmed", vis, pSnap, &eSnap)
+	if !strings.Contains(outFull, "Clash Visualizer") {
+		t.Errorf("Expected title in visualizer menu: %s", outFull)
 	}
-	if !strings.Contains(outFull, "SandHero") {
+	if !strings.Contains(outFull, "SynthHero") {
 		t.Errorf("Expected hero snapshot: %s", outFull)
 	}
 	if !strings.Contains(outFull, "Dune Beetle") {
@@ -5092,48 +5092,50 @@ func TestFormatSandMenu(t *testing.T) {
 	if !strings.Contains(outFull, "Event Color Key") {
 		t.Errorf("Expected color legend at 32 height: %s", outFull)
 	}
-	if !strings.Contains(outFull, "Reset Sand [R]") {
-		t.Errorf("Expected reset sand hotkey hint: %s", outFull)
+	if !strings.Contains(outFull, "Reset [R]") {
+		t.Errorf("Expected reset hotkey hint: %s", outFull)
 	}
 
 	// 2. Compact height (legend omitted for space)
-	outCompact := thm.FormatSandMenu("v1.0.0", 60, 20, "", sim, pSnap, nil)
-	if !strings.Contains(outCompact, "Sand Mode") {
-		t.Errorf("Expected title in compact sand menu: %s", outCompact)
+	outCompact := thm.FormatVisualizerMenu("v1.0.0", 60, 20, "", vis, pSnap, nil)
+	if !strings.Contains(outCompact, "Clash Visualizer") {
+		t.Errorf("Expected title in compact visualizer menu: %s", outCompact)
 	}
 	if strings.Contains(outCompact, "Event Color Key") {
 		t.Errorf("Expected legend omitted at 20 height: %s", outCompact)
 	}
 
 	// 3. Wide terminal
-	outWide := thm.FormatSandMenu("v1.0.0", 120, 35, "", sim, pSnap, &eSnap)
-	if !strings.Contains(outWide, "Hero") || !strings.Contains(outWide, "Enemy") {
-		t.Errorf("Expected emitters in wide sand menu: %s", outWide)
+	outWide := thm.FormatVisualizerMenu("v1.0.0", 120, 35, "", vis, pSnap, &eSnap)
+	if !strings.Contains(outWide, "SynthHero") || !strings.Contains(outWide, "Dune Beetle") {
+		t.Errorf("Expected hero and enemy headers in wide visualizer menu: %s", outWide)
 	}
-	if !strings.Contains(outWide, "Grain Style [G]") {
-		t.Errorf("Expected Grain Style [G] in footer: %s", outWide)
+	if !strings.Contains(outWide, "Visual Mode [M]") || !strings.Contains(outWide, "Glyph Style [G]") || !strings.Contains(outWide, "Wave Speed [S]") {
+		t.Errorf("Expected Visual Mode [M], Glyph Style [G], Wave Speed [S] in footer: %s", outWide)
 	}
-	if !strings.Contains(outWide, "Fine Square") {
-		t.Errorf("Expected Fine Square grain style in arena title: %s", outWide)
+	if !strings.Contains(outWide, "Full Bars") || !strings.Contains(outWide, "Spectrum Bars") {
+		t.Errorf("Expected Full Bars mode and Spectrum Bars glyph style in arena title: %s", outWide)
 	}
 
-	// 4. Verify style cycling reflects in arena
-	sim.CycleGrainStyle()
-	outCycled := thm.FormatSandMenu("v1.0.0", 80, 32, "", sim, pSnap, &eSnap)
-	if !strings.Contains(outCycled, "Micro Dot") {
-		t.Errorf("Expected Micro Dot in arena title after cycle: %s", outCycled)
+	// 4. Verify mode, glyph, and speed cycling reflect in arena
+	vis.CycleMode()
+	vis.CycleGlyphStyle()
+	vis.CycleSpeedPreset()
+	outCycled := thm.FormatVisualizerMenu("v1.0.0", 90, 32, "", vis, pSnap, &eSnap)
+	if !strings.Contains(outCycled, "Top Line") || !strings.Contains(outCycled, "Thin Synth") || !strings.Contains(outCycled, "Chill") {
+		t.Errorf("Expected Top Line, Thin Synth, and Chill in arena title after cycle: %s", outCycled)
 	}
 }
 
-func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
+func TestFormatModularLogViewerWithVisualizerBlock(t *testing.T) {
 	thm := NewTheme("pastel")
-	sim := sand.NewSimulation(80, 6)
-	thm.SandSim = sim
+	vis := visualizer.NewVisualizer(80, 6)
+	thm.Visualizer = vis
 
-	p := player.NewPlayer("SandHero")
-	// Move BlockSand to top position
+	p := player.NewPlayer("VisHero")
+	// Move BlockVisualizer to top position
 	for i := 0; i < 10; i++ {
-		p.MoveLogViewerBlock(player.BlockSand, true)
+		p.MoveLogViewerBlock(player.BlockVisualizer, true)
 	}
 
 	snap := p.Snapshot()
@@ -5146,82 +5148,82 @@ func TestFormatModularLogViewerWithSandBlock(t *testing.T) {
 	}
 }
 
-func TestSandModeAndWaveVisualizerThemeAdherence(t *testing.T) {
-	sim := sand.NewSimulation(50, 8)
-	sim.ProcessEvent(game.LogEvent{
+func TestVisualizerThemeAdherence(t *testing.T) {
+	vis := visualizer.NewVisualizer(50, 8)
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{DamageDealt: 50},
 		},
 	})
-	sim.ProcessEvent(game.LogEvent{
+	vis.ProcessEvent(game.LogEvent{
 		CombatEvent: &combat.CombatEvent{
 			Type:    combat.EventHit,
 			HitData: &combat.HitContext{IsEnemy: true, DamageDealt: 30},
 		},
 	})
-	sim.Tick()
+	vis.Tick()
 
 	// 1. Catppuccin Theme Application
 	thmCat := NewTheme("catppuccin")
-	thmCat.ApplySandTheme(sim)
+	thmCat.ApplyVisualizerTheme(vis)
 
 	catHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", CatppuccinPalette.LightBlue.R(), CatppuccinPalette.LightBlue.G(), CatppuccinPalette.LightBlue.B())
 	catEnemyEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", CatppuccinPalette.Red.R(), CatppuccinPalette.Red.G(), CatppuccinPalette.Red.B())
 
-	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != catHeroEsc {
+	if got := vis.AnsiEscape(visualizer.ColorPlayerHit); got != catHeroEsc {
 		t.Errorf("Expected Catppuccin Hero hit escape %q, got %q", catHeroEsc, got)
 	}
-	if got := sim.AnsiEscape(sand.ColorEnemyHit); got != catEnemyEsc {
+	if got := vis.AnsiEscape(visualizer.ColorEnemyHit); got != catEnemyEsc {
 		t.Errorf("Expected Catppuccin Enemy hit escape %q, got %q", catEnemyEsc, got)
 	}
 
 	// Render wave lines with Catppuccin
-	catWaves := strings.Join(sim.RenderWaveLines(40, 3), "\n")
+	catWaves := strings.Join(vis.RenderWaveLines(40, 3), "\n")
 	if !strings.Contains(catWaves, catHeroEsc) && !strings.Contains(catWaves, catEnemyEsc) {
 		t.Errorf("Expected Catppuccin RGB escapes in wave visualizer output: %s", catWaves)
 	}
 
-	// Render sand block in log viewer with Catppuccin
-	blockLines := thmCat.RenderSandBlock(40, sim)
+	// Render visualizer block in log viewer with Catppuccin
+	blockLines := thmCat.RenderVisualizerBlock(40, vis)
 	blockOutput := strings.Join(blockLines, "\n")
 	if !strings.Contains(blockOutput, catHeroEsc) && !strings.Contains(blockOutput, catEnemyEsc) {
-		t.Errorf("Expected Catppuccin RGB escapes in RenderSandBlock: %s", blockOutput)
+		t.Errorf("Expected Catppuccin RGB escapes in RenderVisualizerBlock: %s", blockOutput)
 	}
 
 	// 2. Grayscale Theme Application (Pure Monochrome)
 	thmGray := NewTheme("grayscale")
-	thmGray.ApplySandTheme(sim)
+	thmGray.ApplyVisualizerTheme(vis)
 
 	grayHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", GrayscalePalette.LightBlue.R(), GrayscalePalette.LightBlue.G(), GrayscalePalette.LightBlue.B())
 	grayEnemyEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", GrayscalePalette.Red.R(), GrayscalePalette.Red.G(), GrayscalePalette.Red.B())
 
-	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != grayHeroEsc {
+	if got := vis.AnsiEscape(visualizer.ColorPlayerHit); got != grayHeroEsc {
 		t.Errorf("Expected Grayscale Hero hit escape %q, got %q", grayHeroEsc, got)
 	}
-	if got := sim.AnsiEscape(sand.ColorEnemyHit); got != grayEnemyEsc {
+	if got := vis.AnsiEscape(visualizer.ColorEnemyHit); got != grayEnemyEsc {
 		t.Errorf("Expected Grayscale Enemy hit escape %q, got %q", grayEnemyEsc, got)
 	}
 
 	p := player.NewPlayer("GrayHero")
-	grayMenu := thmGray.FormatSandMenu("v1.0.0", 80, 32, "", sim, p.Snapshot(), nil)
+	grayMenu := thmGray.FormatVisualizerMenu("v1.0.0", 80, 32, "", vis, p.Snapshot(), nil)
 	if !strings.Contains(grayMenu, "(Mono)") {
-		t.Errorf("Expected '(Mono)' in Grayscale Sand Mode legend: %s", grayMenu)
+		t.Errorf("Expected '(Mono)' in Grayscale Visualizer legend: %s", grayMenu)
 	}
 
 	// 3. Neon Theme Dynamic Switch
 	thmNeon := NewTheme("neon")
-	thmNeon.ApplySandTheme(sim)
+	thmNeon.ApplyVisualizerTheme(vis)
 
 	neonHeroEsc := fmt.Sprintf("\033[38;2;%d;%d;%dm", NeonPalette.LightBlue.R(), NeonPalette.LightBlue.G(), NeonPalette.LightBlue.B())
-	if got := sim.AnsiEscape(sand.ColorPlayerHit); got != neonHeroEsc {
+	if got := vis.AnsiEscape(visualizer.ColorPlayerHit); got != neonHeroEsc {
 		t.Errorf("Expected Neon Hero hit escape %q, got %q", neonHeroEsc, got)
 	}
 
-	// Settled sand arena lines should immediately reflect Neon palette
-	arenaLines := strings.Join(sim.RenderLines(50, 8), "\n")
+	// Visualizer arena lines should immediately reflect Neon palette
+	arenaLines := strings.Join(vis.RenderLines(50, 8), "\n")
 	if !strings.Contains(arenaLines, neonHeroEsc) {
-		t.Errorf("Expected Neon RGB escapes in sand arena lines: %s", arenaLines)
+		t.Errorf("Expected Neon RGB escapes in visualizer arena lines: %s", arenaLines)
 	}
 }
 
@@ -5562,7 +5564,7 @@ func TestDefaultModularLogViewerLayoutOrder(t *testing.T) {
 	}
 
 	// Verify reset defaults restores this exact layout
-	p.MoveLogViewerBlock(player.BlockSand, true) // move sand up
+	p.MoveLogViewerBlock(player.BlockVisualizer, true) // move visualizer up
 	p.SetLogViewerConfig(player.DefaultLogViewerConfig())
 	resetSnap := p.Snapshot()
 	resetCfg := resetSnap.LogViewerConfig()
@@ -5671,14 +5673,14 @@ func TestWhirlwindEmojiTerminalPadding(t *testing.T) {
 		t.Errorf("Expected '🌪️  Tailwind Surge' in Stats menu under macOS profile:\n%s", statsMenuMac)
 	}
 
-	// Sand event color legend check
-	legendLines := thm.formatSandLegend(80)
+	// Visualizer event color legend check
+	legendLines := thm.formatVisualizerLegend(80)
 	legendCombined := strings.Join(legendLines, "\n")
 	if strings.Contains(legendCombined, "🌪️Wind") {
-		t.Errorf("Whirlwind emoji touching 'Wind' in sand legend: %s", legendCombined)
+		t.Errorf("Whirlwind emoji touching 'Wind' in visualizer legend: %s", legendCombined)
 	}
 	if !strings.Contains(legendCombined, "🌪️  Wind") {
-		t.Errorf("Expected '🌪️  Wind' with 2 spaces in sand legend under macOS profile: %s", legendCombined)
+		t.Errorf("Expected '🌪️  Wind' with 2 spaces in visualizer legend under macOS profile: %s", legendCombined)
 	}
 
 	// 2. Windows PowerShell / 2-cell profile: VS-16 symbols take 2 terminal cells, needing single space

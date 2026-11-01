@@ -249,7 +249,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		{tag: "[Tab] Tabs", desc: "Switch tabs within Upgrades/Sorcery, Stats, and Configuration."},
 		{tag: "[H] Help", desc: "View this game guide anytime from the base Log Viewer."},
 		{tag: "[T] Top", desc: "Covert Unix top-style disguise monitor with live combat ticker."},
-		{tag: "[D] Sand", desc: "Falling-sand particle visualizer simulation & color legend; [R] resets piles."},
+		{tag: "[V] Visualizer", desc: "Dedicated combat wave visualizer; [M] Mode, [G] Glyph, [S] Speed, [R] Reset."},
 		{tag: "[Esc] Back", desc: "Return to the base battle log viewer from any screen."},
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}

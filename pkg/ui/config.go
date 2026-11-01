@@ -383,7 +383,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLocation:     {"Location & Zone Mastery", "🧭"},
 		player.BlockCombatStats:  {"Live Combat Stats", "⚔️"},
 		player.BlockSorcery:      {"Equipped Sorcery & Magic", "📖"},
-		player.BlockSand:         {"Clash Visualizer", "💥"},
+		player.BlockVisualizer:   {"Clash Visualizer", "💥"},
 		player.BlockLogs:         {"Live Combat Logs", "📜"},
 		player.BlockAchievements: {"Closest Achievements", "🏆"},
 		player.BlockSession:      {"Current Session Overview", "🕒"},
@@ -442,7 +442,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			statusBadge := formatToggleBadge(enabled, t)
 
 			var widthBadge string
-			if bID == player.BlockLogs || bID == player.BlockSand {
+			if bID == player.BlockLogs || bID == player.BlockVisualizer {
 				widthBadge = t.Hint.Sprint("[Full]")
 			} else if cfg.IsFullWidth(bID) {
 				widthBadge = t.Highlight.Sprint("[Full]")
@@ -520,7 +520,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 			statusBadge := formatToggleBadge(enabled, t)
 
 			var widthBadge string
-			if bID == player.BlockLogs || bID == player.BlockSand {
+			if bID == player.BlockLogs || bID == player.BlockVisualizer {
 				widthBadge = t.Hint.Sprint("[Full]")
 			} else if cfg.IsFullWidth(bID) {
 				widthBadge = t.Highlight.Sprint("[Full]")
@@ -585,7 +585,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 		player.BlockLocation:     "🧭 Location & Mastery",
 		player.BlockCombatStats:  "⚔️ Live Combat Stats",
 		player.BlockSorcery:      "📖 Equipped Sorcery",
-		player.BlockSand:         "💥 Clash Visualizer (Full Width)",
+		player.BlockVisualizer:   "💥 Clash Visualizer (Full Width)",
 		player.BlockLogs:         "📜 Live Combat Logs (Full Width)",
 		player.BlockAchievements: "🏆 Closest Achievements",
 		player.BlockSession:      "🕒 Session Overview",
@@ -618,7 +618,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	if cfg.LayoutMode != "stacked" && termWidth >= 78 {
 		for i := 0; i < len(active); {
 			b := active[i]
-			if b == player.BlockLogs || b == player.BlockSand {
+			if b == player.BlockLogs || b == player.BlockVisualizer {
 				name := getPreviewName(b)
 				previewRows = append(previewRows, t.OpenBracket+t.TextBold.Sprint(name)+t.CloseBracket)
 				i++

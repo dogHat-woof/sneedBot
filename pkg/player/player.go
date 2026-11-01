@@ -48,7 +48,7 @@ const (
 	BlockLocation     LogViewerBlock = "location"
 	BlockCombatStats  LogViewerBlock = "combat_stats"
 	BlockSorcery      LogViewerBlock = "sorcery"
-	BlockSand         LogViewerBlock = "sand"
+	BlockVisualizer   LogViewerBlock = "visualizer"
 	BlockLogs         LogViewerBlock = "logs"
 	BlockAchievements LogViewerBlock = "achievements"
 	BlockSession      LogViewerBlock = "session"
@@ -71,7 +71,7 @@ var AllLogViewerBlocks = []string{
 	BlockUpgrades,
 	BlockPet,
 	BlockAbyssal,
-	BlockSand,
+	BlockVisualizer,
 }
 
 // LogViewerConfig controls the layout and ordering of modular blocks in the live combat Log Viewer.
@@ -97,7 +97,7 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockUpgrades,
 			BlockPet,
 			BlockAbyssal,
-			BlockSand,
+			BlockVisualizer,
 		},
 		Enabled: map[string]bool{
 			BlockBars:         true,
@@ -111,12 +111,12 @@ func DefaultLogViewerConfig() LogViewerConfig {
 			BlockUpgrades:     true,
 			BlockPet:          true,
 			BlockAbyssal:      true,
-			BlockSand:         true,
+			BlockVisualizer:   true,
 		},
 		LayoutMode: "auto",
 		FullWidth: map[string]bool{
-			BlockLogs: true,
-			BlockSand: true,
+			BlockLogs:       true,
+			BlockVisualizer: true,
 		},
 	}
 }
@@ -129,11 +129,25 @@ func (cfg *LogViewerConfig) Normalize() {
 	if cfg.FullWidth == nil {
 		cfg.FullWidth = make(map[string]bool)
 	}
+	// Migrate legacy "sand" block key from older saves to "visualizer"
+	if sandEnabled, ok := cfg.Enabled["sand"]; ok {
+		if _, hasVis := cfg.Enabled[BlockVisualizer]; !hasVis {
+			cfg.Enabled[BlockVisualizer] = sandEnabled
+		}
+		delete(cfg.Enabled, "sand")
+	}
+	delete(cfg.FullWidth, "sand")
+	for i, b := range cfg.Order {
+		if b == "sand" {
+			cfg.Order[i] = BlockVisualizer
+		}
+	}
+
 	if _, exists := cfg.FullWidth[BlockLogs]; !exists {
 		cfg.FullWidth[BlockLogs] = true
 	}
-	if _, exists := cfg.FullWidth[BlockSand]; !exists {
-		cfg.FullWidth[BlockSand] = true
+	if _, exists := cfg.FullWidth[BlockVisualizer]; !exists {
+		cfg.FullWidth[BlockVisualizer] = true
 	}
 	if cfg.LayoutMode != "stacked" && cfg.LayoutMode != "auto" {
 		cfg.LayoutMode = "auto"
@@ -195,7 +209,7 @@ func (cfg LogViewerConfig) IsFullWidth(blockID string) bool {
 	if cfg.LayoutMode == "stacked" {
 		return true
 	}
-	if blockID == BlockLogs || blockID == BlockSand {
+	if blockID == BlockLogs || blockID == BlockVisualizer {
 		return true
 	}
 	if cfg.FullWidth != nil {
@@ -1472,7 +1486,7 @@ func (p *Player) ToggleLogViewerBlockWidth(blockID string) LogViewerConfig {
 		p.base.LogViewer = &def
 	}
 	p.base.LogViewer.Normalize()
-	if blockID == BlockLogs || blockID == BlockSand {
+	if blockID == BlockLogs || blockID == BlockVisualizer {
 		// Logs and Clash Visualizer are strictly full-width
 		return p.base.LogViewer.Clone()
 	}

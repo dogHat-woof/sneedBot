@@ -1,4 +1,4 @@
-package sand
+package visualizer
 
 import (
 	"strings"
@@ -8,7 +8,7 @@ import (
 	"sneeder/pkg/sorcery"
 )
 
-// Owner designates which pile of sand receives grains from an event.
+// Owner designates which emitter channel originates a wave pulse from an event.
 type Owner int
 
 const (
@@ -17,40 +17,40 @@ const (
 	OwnerEnemy
 )
 
-// DropBatch groups grains of a specific color destined for an owner's pile.
-type DropBatch struct {
+// PulseBatch groups wave pulses of a specific color destined for an owner's channel.
+type PulseBatch struct {
 	Owner Owner
-	Color GrainColor
+	Color EventColor
 	Count int
 }
 
-// ClassifyLogEvent inspects a game.LogEvent and resolves all resulting sand particle batches.
-func ClassifyLogEvent(evt game.LogEvent) []DropBatch {
+// ClassifyLogEvent inspects a game.LogEvent and resolves all resulting wave pulse batches.
+func ClassifyLogEvent(evt game.LogEvent) []PulseBatch {
 	if evt.CombatEvent != nil {
 		return ClassifyCombatEvent(evt.CombatEvent)
 	}
 
 	// System logs (revives, autosaves, manual redemptions)
-	var batches []DropBatch
+	var batches []PulseBatch
 	lower := strings.ToLower(evt.SystemMsg)
 	switch {
 	case strings.Contains(lower, "healed") || strings.Contains(lower, "revive"):
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorHeal, Count: 2})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorHeal, Count: 2})
 	case strings.Contains(lower, "level"):
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorLevelUp, Count: 3})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorLevelUp, Count: 3})
 	case strings.Contains(lower, "ticket") || strings.Contains(lower, "gem") || strings.Contains(lower, "gold") || strings.Contains(lower, "loot"):
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorLoot, Count: 2})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorLoot, Count: 2})
 	}
 	return batches
 }
 
-// ClassifyCombatEvent inspects a combat.CombatEvent and maps it to owner, color, and grain count.
-func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
+// ClassifyCombatEvent inspects a combat.CombatEvent and maps it to owner, color, and pulse count.
+func ClassifyCombatEvent(ce *combat.CombatEvent) []PulseBatch {
 	if ce == nil {
 		return nil
 	}
 
-	var batches []DropBatch
+	var batches []PulseBatch
 
 	switch ce.Type {
 	case combat.EventHit:
@@ -63,7 +63,7 @@ func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
 			}
 		}
 
-		var color GrainColor
+		var color EventColor
 		count := 1
 		if ce.HitData != nil && ce.HitData.IsCrit {
 			color = ColorCrit
@@ -82,11 +82,11 @@ func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
 			}
 		}
 
-		batches = append(batches, DropBatch{Owner: owner, Color: color, Count: count})
+		batches = append(batches, PulseBatch{Owner: owner, Color: color, Count: count})
 
-		// Add lifesteal heal grain if health was absorbed
+		// Add lifesteal heal pulse if health was absorbed
 		if ce.HitData != nil && ce.HitData.Lifesteal > 0 {
-			batches = append(batches, DropBatch{Owner: owner, Color: ColorHeal, Count: 1})
+			batches = append(batches, PulseBatch{Owner: owner, Color: ColorHeal, Count: 1})
 		}
 
 	case combat.EventMiss:
@@ -98,7 +98,7 @@ func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
 				owner = OwnerPet
 			}
 		}
-		batches = append(batches, DropBatch{Owner: owner, Color: ColorMiss, Count: 1})
+		batches = append(batches, PulseBatch{Owner: owner, Color: ColorMiss, Count: 1})
 
 	case combat.EventSorcery:
 		owner := OwnerPlayer
@@ -120,11 +120,11 @@ func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
 			}
 		}
 
-		batches = append(batches, DropBatch{Owner: owner, Color: color, Count: 2})
+		batches = append(batches, PulseBatch{Owner: owner, Color: color, Count: 2})
 
 		// Water or Earth heals
 		if ce.SorceryData != nil && ce.SorceryData.Heal > 0 {
-			batches = append(batches, DropBatch{Owner: owner, Color: ColorHeal, Count: 1})
+			batches = append(batches, PulseBatch{Owner: owner, Color: ColorHeal, Count: 1})
 		}
 
 	case combat.EventStatusTick:
@@ -146,25 +146,25 @@ func ClassifyCombatEvent(ce *combat.CombatEvent) []DropBatch {
 				color = ColorSorceryWind
 			}
 		}
-		batches = append(batches, DropBatch{Owner: owner, Color: color, Count: 1})
+		batches = append(batches, PulseBatch{Owner: owner, Color: color, Count: 1})
 
 	case combat.EventResource:
 		// Victory currency and gems rewards
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorLoot, Count: 3})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorLoot, Count: 3})
 
 	case combat.EventVictory:
 		// Enemy falls
-		batches = append(batches, DropBatch{Owner: OwnerEnemy, Color: ColorDefeat, Count: 2})
+		batches = append(batches, PulseBatch{Owner: OwnerEnemy, Color: ColorDefeat, Count: 2})
 
 	case combat.EventDefeat:
 		// Player down
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorDefeat, Count: 2})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorDefeat, Count: 2})
 
 	case combat.EventPetLevelUp:
-		batches = append(batches, DropBatch{Owner: OwnerPet, Color: ColorLevelUp, Count: 3})
+		batches = append(batches, PulseBatch{Owner: OwnerPet, Color: ColorLevelUp, Count: 3})
 
 	case combat.EventZoneLevelUp:
-		batches = append(batches, DropBatch{Owner: OwnerPlayer, Color: ColorLevelUp, Count: 3})
+		batches = append(batches, PulseBatch{Owner: OwnerPlayer, Color: ColorLevelUp, Count: 3})
 	}
 
 	return batches

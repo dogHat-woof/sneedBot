@@ -170,17 +170,17 @@ Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage an
   - 🐺 **Loyal Wolf** (100% Bestiary): The ultimate battle companion granting **+10 Attack Power, +5.0% Hit Chance, +5.0% Crit Chance, +15.0% Crit Damage, and +5.0% Double Hit Chance**.
 - **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
 
-### 🏖️ Sand Mode & Live Particle Simulation (`[D]`)
-Press `[D]` from the battle logs or covert top monitor to open **Sand Mode**, an old-school falling sand cellular automata simulation:
-- **Event-Driven Cellular Automata**: Every combat event maps to a designated ANSI-colored sand grain dropped from the owner's emitter column into falling sand piles.
-- **Three Separate Sand Piles**:
-  - 🗡️ **Hero Pile (Left)**: Player basic attacks (Cyan), elemental sorcery spells (Earth Forest, Fire Flame, Water Azure, Wind Gold), currency & gem drops (Bright Gold), and player level-ups (Neon Pink).
-  - 🐾 **Pet Pile (Mid-Left)**: Companion attacks (Amber) and companion critical strikes/levels.
-  - 👹 **Enemy Pile (Right)**: Monster attacks (Red), enemy critical strikes, and monster spellcasts.
-- **Dynamic Physics Simulation**: Sand grains fall under gravity, roll diagonally down slopes, settle naturally into sand dunes, and dynamically adjust to terminal width resizing.
-- **Color Legend & Magic Schools**: Dedicated full-screen view for larger terminals displaying a color key across all 12 combat event types and elemental magic schools.
-- **Instant Sand Pile Reset (`[R]`)**: Clear all active sand piles on the fly with a single keystroke while remaining in the view.
-- **Modular Visualizer Card**: Can also be toggled and positioned anywhere in the Live Combat Log Viewer (`[C]` Tab 3) as a compact 5-row live particle stream.
+### 🎛️ Clash Visualizer & Live Combat Spectrum (`[V]`)
+Press `[V]` from the battle logs or covert top monitor to open the **Clash Visualizer**, a full-screen combat wave and audio-spectrum visualizer:
+- **Competing Combat Waves**: Hero (`🗡️ Left ──►`), Companion Pet (`🐾 Mid-Left ──►`), and Enemy (`◄── 👹 Right`) attacks, critical strikes, and elemental spells launch traveling wave pulses that collide in the center Clash Zone.
+- **Customizable Visual Modes (`[M]`)**:
+  - 📊 **Full Bars**: Classic competing spectrum bars filling from the floor up to the wave crest.
+  - 📈 **Top Line**: Oscilloscope-style floating wave crest line without solid bar fill underneath.
+  - 🎚️ **Peak-Hold EQ**: Hi-fi equalizer bars with floating peak-hold caps that hang at the crest and slowly drift down.
+  - 🔊 **Mirrored Wave**: Symmetric synthwave audio waveform expanding both upward and downward from the center axis.
+- **Glyph Styles (`[G]`) & Wave Speeds (`[S]`)**: Cycle between `█ Spectrum Bars`, `─ Thin Synth`, `• Matrix Dots`, and `░ Neon Shaded` glyph palettes, plus `⚡ Normal`, `🌊 Chill`, and `🔥 Hyper` wave sensitivity presets.
+- **Color Legend & Magic Schools**: Displays a theme-synced color key across all 12 combat event types and elemental magic schools, with `[R]` to reset active waves and counters.
+- **Modular Visualizer Card**: Also renders live inside the Combat Log Viewer (`[C]` Tab 3) using your selected Visual Mode, Glyph Style, and Wave Speed.
 
 ### ⚙️ Game Configuration & Customization (`[C]`)
 Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 3 tabs:

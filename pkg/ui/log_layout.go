@@ -15,8 +15,8 @@ import (
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
-	"sneeder/pkg/sand"
 	"sneeder/pkg/sorcery"
+	"sneeder/pkg/visualizer"
 	"sneeder/pkg/zone"
 	"sneeder/resources"
 )
@@ -1327,7 +1327,7 @@ func blockTitle(id string) string {
 		return "⚔️ Combat Stats"
 	case player.BlockSorcery:
 		return "📖 Elemental Sorcery"
-	case player.BlockSand:
+	case player.BlockVisualizer:
 		return "💥 Clash Visualizer"
 	case player.BlockAchievements:
 		return "🏆 Closest Achievements"
@@ -1550,8 +1550,8 @@ func (t *Theme) RenderAbyssalBlock(innerWidth int, pSnap player.Snapshot) []stri
 }
 
 var (
-	modularLogKeys   = []string{"U", "Z", "S", "P", "C", "D", "H", "qa"}
-	modularLogLabels = []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Sand", "Help", "Quit"}
+	modularLogKeys   = []string{"U", "Z", "S", "P", "C", "V", "H", "qa"}
+	modularLogLabels = []string{"Upgrades", "Zones", "Stats", "Pets", "Config", "Visualizer", "Help", "Quit"}
 )
 
 // FormatModularLogViewer renders the complete log viewer with stacked, modular, adaptive data blocks.
@@ -1562,14 +1562,14 @@ func (t *Theme) FormatModularLogViewer(
 	pSnap player.Snapshot,
 	activeEnemy *enemy.Snapshot,
 	sess player.SessionStats,
-	optSim ...*sand.Simulation,
+	optVis ...*visualizer.Visualizer,
 ) string {
 	var sb LineBuilder
 	sb.Grow(4096)
 
-	sim := t.SandSim
-	if len(optSim) > 0 && optSim[0] != nil {
-		sim = optSim[0]
+	vis := t.Visualizer
+	if len(optVis) > 0 && optVis[0] != nil {
+		vis = optVis[0]
 	}
 
 	// Header
@@ -1696,8 +1696,8 @@ func (t *Theme) FormatModularLogViewer(
 			return blockTitle(id), t.RenderCombatStatsBlock(innerW, pSnap)
 		case player.BlockSorcery:
 			return blockTitle(id), t.RenderSorceryBlock(innerW, pSnap)
-		case player.BlockSand:
-			return blockTitle(id), t.RenderSandBlock(innerW, sim)
+		case player.BlockVisualizer:
+			return blockTitle(id), t.RenderVisualizerBlock(innerW, vis)
 		case player.BlockAchievements:
 			return blockTitle(id), t.RenderAchievementsBlock(innerW, pSnap)
 		case player.BlockSession:

@@ -1,12 +1,13 @@
-// Package sand implements a falling-sand cellular automata physics simulation
-// for sneedBot combat events, visualizing player, pet, and enemy actions as colorful sand piles.
-package sand
+// Package visualizer implements a real-time combat audio/spectrum wave visualizer
+// for sneedBot combat events, rendering Hero, Pet, and Enemy actions across multiple
+// interactive visual modes, glyph styles, and speed presets.
+package visualizer
 
-// GrainColor identifies the semantic event color of a sand particle.
-type GrainColor uint8
+// EventColor identifies the semantic event color of a combat wave pulse.
+type EventColor uint8
 
 const (
-	ColorNone GrainColor = iota
+	ColorNone EventColor = iota
 
 	// Combat events
 	ColorPlayerHit // Steel Cyan: Player basic attacks
@@ -29,8 +30,8 @@ const (
 	ColorDefeat  // Ghostly Purple: Slain monsters or fallen combatants
 )
 
-// ANSI prefix escapes for each sand particle color (foreground)
-var ansiColors = map[GrainColor]string{
+// ANSI prefix escapes for each visualizer event color (foreground)
+var ansiColors = map[EventColor]string{
 	ColorNone:         "",
 	ColorPlayerHit:    "\033[96m",       // Bright Cyan
 	ColorPetHit:       "\033[38;5;214m", // Amber / Warm Orange
@@ -49,9 +50,9 @@ var ansiColors = map[GrainColor]string{
 }
 
 // ansiSolidColors provides combined foreground and background ANSI escapes
-// so solid particles fill the entire terminal character cell edge-to-edge,
+// so solid bars fill the entire terminal character cell edge-to-edge,
 // completely eliminating font leading / line-spacing black bars between rows.
-var ansiSolidColors = map[GrainColor]string{
+var ansiSolidColors = map[EventColor]string{
 	ColorNone:         "",
 	ColorPlayerHit:    "\033[96;106m",
 	ColorPetHit:       "\033[38;5;214;48;5;214m",
@@ -71,28 +72,28 @@ var ansiSolidColors = map[GrainColor]string{
 
 const ansiReset = "\033[0m"
 
-// AnsiEscape returns the ANSI escape string for the given grain color.
-func AnsiEscape(c GrainColor) string {
+// AnsiEscape returns the ANSI escape string for the given event color.
+func AnsiEscape(c EventColor) string {
 	return ansiColors[c]
 }
 
 // AnsiSolidEscape returns combined foreground and background ANSI escape string
-// so that solid particles fill the entire cell with zero vertical or horizontal line gaps.
-func AnsiSolidEscape(c GrainColor) string {
+// so that solid blocks fill the entire cell with zero vertical or horizontal line gaps.
+func AnsiSolidEscape(c EventColor) string {
 	return ansiSolidColors[c]
 }
 
-// EventColorInfo provides metadata for the sand mode legend.
+// EventColorInfo provides metadata for the visualizer color legend.
 type EventColorInfo struct {
 	Name     string
 	Owner    string
 	Icon     string
-	Color    GrainColor
+	Color    EventColor
 	ColorHex string
 	Desc     string
 }
 
-// AllEventColors returns the canonical list of event color metadata for display in the Sand Mode menu.
+// AllEventColors returns the canonical list of event color metadata for display in the Visualizer menu.
 func AllEventColors() []EventColorInfo {
 	return []EventColorInfo{
 		{Name: "Hero Hit", Owner: "Player (Left)", Icon: "🗡️", Color: ColorPlayerHit, ColorHex: "Cyan", Desc: "Player basic hits"},

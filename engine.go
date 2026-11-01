@@ -16,9 +16,9 @@ import (
 	"sneeder/pkg/game"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
-	"sneeder/pkg/sand"
 	"sneeder/pkg/save"
 	"sneeder/pkg/ui"
+	"sneeder/pkg/visualizer"
 )
 
 // place holder
@@ -29,11 +29,11 @@ type Sneed struct {
 	Player *player.Player
 
 	// System / IO
-	Renderer *renderer.TerminalRenderer
-	Theme    *ui.Theme
-	Manager  *game.Manager
-	Save     *save.Manager
-	Sand     *sand.Simulation
+	Renderer   *renderer.TerminalRenderer
+	Theme      *ui.Theme
+	Manager    *game.Manager
+	Save       *save.Manager
+	Visualizer *visualizer.Visualizer
 
 	InputChan chan string
 
@@ -60,9 +60,9 @@ func (nf *Sneed) setInputBuffer(buf string) {
 
 func (nf *Sneed) setTheme(themeName string) {
 	nf.Theme = ui.NewTheme(themeName)
-	if nf.Sand != nil {
-		nf.Theme.SandSim = nf.Sand
-		nf.Theme.ApplySandTheme(nf.Sand)
+	if nf.Visualizer != nil {
+		nf.Theme.Visualizer = nf.Visualizer
+		nf.Theme.ApplyVisualizerTheme(nf.Visualizer)
 	}
 	if nf.Cache != nil && nf.Cache.Enemies != nil {
 		nf.Theme.EnemyCache = nf.Cache.Enemies
@@ -132,8 +132,8 @@ func startGame(themeName string, cliSaveDir ...string) *Sneed {
 	} else {
 		renderer.SetEmojiWidth(renderer.DetectDefaultEmojiWidth())
 	}
-	// Init Sand Simulation
-	nf.Sand = sand.NewSimulation(72, 16)
+	// Init Clash Visualizer
+	nf.Visualizer = visualizer.NewVisualizer(72, 16)
 	// Init Save Manager
 	nf.Save = save.NewManager(saveDir)
 	// Init Theme
