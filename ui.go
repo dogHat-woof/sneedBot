@@ -1661,36 +1661,6 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 		}
 
 		switch {
-		case choice == "1":
-			if currentTab != 1 {
-				currentTab = 1
-				page = 0
-				status.Clear()
-			}
-		case choice == "2":
-			if currentTab != 2 {
-				currentTab = 2
-				page = 0
-				status.Clear()
-			}
-		case choice == "3":
-			if currentTab != 3 {
-				currentTab = 3
-				page = 0
-				status.Clear()
-			}
-		case choice == "4":
-			if currentTab != 4 {
-				currentTab = 4
-				page = 0
-				status.Clear()
-			}
-		case choice == "5" && snap.HasPrestigeUnlocked():
-			if currentTab != 5 {
-				currentTab = 5
-				page = 0
-				status.Clear()
-			}
 		case strings.EqualFold(choice, "n") || choice == ">" || rawInput == "\x1b[C" || rawInput == "\x1b[B":
 			if totalPages <= 1 {
 				status.Set(nf.Theme.Hint.Sprint("Only 1 page available."))
@@ -1710,14 +1680,10 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Hint.Sprint("Already on the first page."))
 			}
 		default:
-			maxTabsStr := "1-4"
-			if snap.HasPrestigeUnlocked() {
-				maxTabsStr = "1-5"
-			}
 			if totalPages > 1 {
-				status.Set(nf.Theme.Hint.Sprintf("Press [%s] tabs, [N/P] paginate, or [Esc] Back to Logs.", maxTabsStr))
+				status.Set(nf.Theme.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to paginate, or [Esc] Back to Logs."))
 			} else {
-				status.Set(nf.Theme.Hint.Sprintf("Press [%s] tabs, or [Esc] Back to Logs.", maxTabsStr))
+				status.Set(nf.Theme.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs."))
 			}
 		}
 		return false

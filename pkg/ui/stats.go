@@ -6,6 +6,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,12 +22,29 @@ import (
 )
 
 var (
-	statsTabKeys1Page   = []string{"1-4", "Esc", "qa"}
+	statsTabKeys1Page   = []string{"Tab", "Esc", "qa"}
 	statsTabLabels1Page = []string{"Tabs", "Back", "Quit"}
 
-	statsTabKeysMultiPage   = []string{"1-4", "N/P", "Esc", "qa"}
+	statsTabKeysMultiPage   = []string{"Tab", "N/P", "Esc", "qa"}
 	statsTabLabelsMultiPage = []string{"Tabs", "Page", "Back", "Quit"}
 )
+
+func bestiaryRarityRank(r enemy.Rarity) int {
+	switch r {
+	case enemy.RarityCommon:
+		return 0
+	case enemy.RarityUncommon:
+		return 1
+	case enemy.RarityRare:
+		return 2
+	case enemy.RarityEpic:
+		return 3
+	case enemy.RarityMythic:
+		return 4
+	default:
+		return 5
+	}
+}
 
 // BestiaryEntry represents a single enemy listing under an unlocked zone.
 type BestiaryEntry struct {
@@ -67,7 +85,27 @@ func BuildBestiaryEntries(pSnap player.Snapshot, enemyCache *enemy.Cache) (entri
 
 	unlockedZones := zone.GetAvailableZones(pSnap.Meta.EnemyDefeats, pSnap.HasPrestigeUnlocked())
 	for _, z := range unlockedZones {
-		zoneEnemies := enemyCache.GetByZone(z.ID)
+		rawZoneEnemies := enemyCache.GetByZone(z.ID)
+		zoneEnemies := append(rawZoneEnemies[:0:0], rawZoneEnemies...)
+		sort.SliceStable(zoneEnemies, func(i, j int) bool {
+			rA := bestiaryRarityRank(zoneEnemies[i].Rarity())
+			rB := bestiaryRarityRank(zoneEnemies[j].Rarity())
+			if rA != rB {
+				return rA < rB
+			}
+			wA := zoneEnemies[i].Weight
+			if wA <= 0 {
+				wA = 100
+			}
+			wB := zoneEnemies[j].Weight
+			if wB <= 0 {
+				wB = 100
+			}
+			if wA != wB {
+				return wA > wB
+			}
+			return zoneEnemies[i].Level < zoneEnemies[j].Level
+		})
 		for _, e := range zoneEnemies {
 			defeats := int64(0)
 			if pSnap.Meta.EnemyDefeats != nil {
@@ -122,16 +160,23 @@ func (t *Theme) formatLifetimeStatsTabBar(activeTab int, termWidth int, hasPrest
 	var parts []string
 	for _, tab := range tabs {
 		if tab.num == activeTab {
-			parts = append(parts, t.LavenderBold.Sprintf("[%d] %s (Active)", tab.num, tab.name))
+			parts = append(parts, t.LavenderBold.Sprintf("[ %s (Active) ]", tab.name))
 		} else {
-			parts = append(parts, t.Lavender.Sprintf("[%d] %s", tab.num, tab.name))
+			parts = append(parts, t.Lavender.Sprintf("[ %s ]", tab.name))
 		}
 	}
 
 	if termWidth >= 108 {
-		return t.formatTextCenter(strings.Join(parts, "    "), termWidth)
-	} else if termWidth >= 80 {
-		return t.formatTextCenter(strings.Join(parts, "  "), termWidth)
+		line := strings.Join(parts, "    ")
+		if renderer.VisibleLen(line) <= termWidth {
+			return t.formatTextCenter(line, termWidth)
+		}
+	}
+	if termWidth >= 76 {
+		line := strings.Join(parts, "  ")
+		if renderer.VisibleLen(line) <= termWidth {
+			return t.formatTextCenter(line, termWidth)
+		}
 	}
 	// For compact terminals: multi-line
 	half := (len(tabs) + 1) / 2
@@ -328,9 +373,9 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
@@ -777,8 +822,8 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 						pageRowsB = append(pageRowsB, r)
 					}
 				}
-				cardATitle = "📜 Character & Combat [1/2]"
-				cardBTitle = "🏆 Progression & Records [1/2]"
+				cardATitle = "📜 Character & Combat"
+				cardBTitle = "🏆 Progression & Records"
 			} else {
 				for _, r := range rowsA {
 					if r.Category == "Sorcery" {
@@ -790,8 +835,8 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 						pageRowsB = append(pageRowsB, r)
 					}
 				}
-				cardATitle = "✨ Sorcery Mastery [2/2]"
-				cardBTitle = "💰 Resource Economy [2/2]"
+				cardATitle = "✨ Sorcery Mastery"
+				cardBTitle = "💰 Resource Economy"
 			}
 		}
 
@@ -1041,9 +1086,9 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
@@ -1259,9 +1304,9 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
@@ -1570,9 +1615,9 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
@@ -1699,7 +1744,7 @@ func (t *Theme) FormatPrestigeStatsMenu(version string, termWidth, termHeight, p
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-5] switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
 	}
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')

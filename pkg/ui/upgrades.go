@@ -503,10 +503,10 @@ func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige .
 			}
 			var label string
 			if isActive {
-				label = fmt.Sprintf("[%d] %s (Active)", idx+1, title)
+				label = fmt.Sprintf("[ %s (Active) ]", title)
 				p = append(p, t.GoldBold.Sprint(label))
 			} else {
-				label = fmt.Sprintf("[%d] %s", idx+1, title)
+				label = fmt.Sprintf("[ %s ]", title)
 				p = append(p, t.Hint.Sprint(label))
 			}
 		}

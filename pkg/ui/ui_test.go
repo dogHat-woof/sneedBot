@@ -691,8 +691,8 @@ func TestFormatBestiaryMenu(t *testing.T) {
 
 	// 1. Standard Height (24 lines): Paginated (9 Prospering Grounds + 8 Grasslands = 17 enemies -> 4 pages at 5/page)
 	frame24Page0, totalPages24 := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 0, "", snap, eCache)
-	if !strings.Contains(frame24Page0, "Suncrest Warbler") {
-		t.Errorf("Expected discovered Suncrest Warbler on Page 0")
+	if !strings.Contains(frame24Page0, "Truffle Rooter") || !strings.Contains(frame24Page0, "Suncrest Warbler") {
+		t.Errorf("Expected discovered Common foes Truffle Rooter and Suncrest Warbler on Page 0")
 	}
 	if !strings.Contains(frame24Page0, "??? (Undiscovered)") {
 		t.Errorf("Expected undiscovered enemies on Page 0")
@@ -702,13 +702,8 @@ func TestFormatBestiaryMenu(t *testing.T) {
 	}
 
 	frame24Page1, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 1, "", snap, eCache)
-	if !strings.Contains(frame24Page1, "Truffle Rooter") {
-		t.Errorf("Expected discovered Truffle Rooter on Page 1")
-	}
-
-	frame24Page2, _ := thm.FormatBestiaryMenu("v1.0.0", 80, 24, 2, "", snap, eCache)
-	if !strings.Contains(frame24Page2, "Meadow Slime") {
-		t.Errorf("Expected discovered Meadow Slime on Page 2")
+	if !strings.Contains(frame24Page1, "Meadow Behemoth") || !strings.Contains(frame24Page1, "Meadow Slime") {
+		t.Errorf("Expected discovered Meadow Behemoth (Prospering Grounds Mythic) and Meadow Slime (Grasslands Common) on Page 1")
 	}
 
 	if !strings.Contains(frame24Page0, "[N/P]") {
@@ -2679,7 +2674,7 @@ func TestStatsTabBarActiveBold(t *testing.T) {
 	tabBar := thm.formatLifetimeStatsTabBar(3, 80)
 
 	// Tab 3 Achievements must have bold SGR code
-	if !strings.Contains(tabBar, "[3] Achievements (Active)") {
+	if !strings.Contains(tabBar, "[ Achievements (Active) ]") {
 		t.Errorf("Expected active tab 3 in tab bar")
 	}
 
@@ -2834,7 +2829,7 @@ func TestBestiaryPaginationStandardHeight(t *testing.T) {
 		if strings.Contains(clean, "└─") && strings.Contains(clean, "─┘") {
 			hasBottomBorder = true
 		}
-		if strings.Contains(clean, "Tabs [1-4]") && strings.Contains(clean, "Quit [qa]") {
+		if strings.Contains(clean, "Tabs [Tab]") && strings.Contains(clean, "Quit [qa]") {
 			hasFooterControls = true
 		}
 	}
@@ -2854,17 +2849,20 @@ func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
 		if !strings.Contains(bar, "(Active)") {
 			t.Errorf("Expected active badge in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[1] Attributes") {
-			t.Errorf("Expected [1] Attributes in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "Attributes") {
+			t.Errorf("Expected Attributes in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[2] Player Records") {
-			t.Errorf("Expected [2] Player Records in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "Player Records") {
+			t.Errorf("Expected Player Records in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[3] Achievements") {
-			t.Errorf("Expected [3] Achievements in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "Achievements") {
+			t.Errorf("Expected Achievements in tab bar for tab %d", tab)
 		}
-		if !strings.Contains(bar, "[4] Bestiary") {
-			t.Errorf("Expected [4] Bestiary in tab bar for tab %d", tab)
+		if !strings.Contains(bar, "Bestiary") {
+			t.Errorf("Expected Bestiary in tab bar for tab %d", tab)
+		}
+		if strings.Contains(bar, "[1]") || strings.Contains(bar, "[2]") || strings.Contains(bar, "[3]") || strings.Contains(bar, "[4]") {
+			t.Errorf("Expected no numeric prefixes in tab bar for tab %d, got: %s", tab, bar)
 		}
 	}
 
@@ -2872,6 +2870,39 @@ func TestLifetimeStatsTabBarWidthsAndHighlight(t *testing.T) {
 	narrowBar := thm.formatLifetimeStatsTabBar(1, 50)
 	if !strings.Contains(narrowBar, "\n") {
 		t.Errorf("Expected compact tab bar to wrap onto multiple lines")
+	}
+}
+
+func TestBuildBestiaryEntriesZoneAndRarityOrder(t *testing.T) {
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+
+	// Unlock all zones and prestige
+	p := player.CreateMaxedTestHero("BestiaryOrderHero")
+	snap := p.Snapshot()
+
+	entries, _, _ := BuildBestiaryEntries(snap, eCache)
+	if len(entries) == 0 {
+		t.Fatalf("Expected non-empty bestiary entries")
+	}
+
+	// Verify zones appear in progression order and within each zone entries are ordered by rarity ascending (Common -> Mythic)
+	var prevZone zone.ID
+	var prevRarityRank int
+	for i, entry := range entries {
+		rank := bestiaryRarityRank(entry.Rarity)
+		if i > 0 {
+			if entry.ZoneID < prevZone {
+				t.Errorf("Entry %d (%s in %s) has ZoneID %d < previous ZoneID %d", i, entry.EnemyName, entry.ZoneName, entry.ZoneID, prevZone)
+			}
+			if entry.ZoneID == prevZone && rank < prevRarityRank {
+				t.Errorf("Entry %d (%s, %v) in zone %s appeared after higher rarity rank %d", i, entry.EnemyName, entry.Rarity, entry.ZoneName, prevRarityRank)
+			}
+		}
+		prevZone = entry.ZoneID
+		prevRarityRank = rank
 	}
 }
 
@@ -4542,40 +4573,40 @@ func TestFormatUpgradesTabBar(t *testing.T) {
 
 	// Without prestige: 4 tabs (Upgrades > Sorcery > Casino > Smelter)
 	bar0 := thm.formatUpgradesTabBar(0, 100)
-	if !strings.Contains(bar0, "[1] Permanent Upgrades (Active)") || !strings.Contains(bar0, "[2] Sorcery Spellbook") || !strings.Contains(bar0, "[3] The Casino") || !strings.Contains(bar0, "[4] Smelter Exchange") {
+	if !strings.Contains(bar0, "[ Permanent Upgrades (Active) ]") || !strings.Contains(bar0, "[ Sorcery Spellbook ]") || !strings.Contains(bar0, "[ The Casino ]") || !strings.Contains(bar0, "[ Smelter Exchange ]") {
 		t.Errorf("TabBar tab 0 mismatch: %s", bar0)
 	}
 
 	bar1 := thm.formatUpgradesTabBar(1, 100)
-	if !strings.Contains(bar1, "[1] Permanent Upgrades") || !strings.Contains(bar1, "[2] Sorcery Spellbook (Active)") || !strings.Contains(bar1, "[3] The Casino") || !strings.Contains(bar1, "[4] Smelter Exchange") {
+	if !strings.Contains(bar1, "[ Permanent Upgrades ]") || !strings.Contains(bar1, "[ Sorcery Spellbook (Active) ]") || !strings.Contains(bar1, "[ The Casino ]") || !strings.Contains(bar1, "[ Smelter Exchange ]") {
 		t.Errorf("TabBar tab 1 mismatch: %s", bar1)
 	}
 
 	bar2 := thm.formatUpgradesTabBar(2, 100)
-	if !strings.Contains(bar2, "[1] Permanent Upgrades") || !strings.Contains(bar2, "[2] Sorcery Spellbook") || !strings.Contains(bar2, "[3] The Casino (Active)") || !strings.Contains(bar2, "[4] Smelter Exchange") {
+	if !strings.Contains(bar2, "[ Permanent Upgrades ]") || !strings.Contains(bar2, "[ Sorcery Spellbook ]") || !strings.Contains(bar2, "[ The Casino (Active) ]") || !strings.Contains(bar2, "[ Smelter Exchange ]") {
 		t.Errorf("TabBar tab 2 mismatch: %s", bar2)
 	}
 
 	bar3 := thm.formatUpgradesTabBar(3, 100)
-	if !strings.Contains(bar3, "[1] Permanent Upgrades") || !strings.Contains(bar3, "[2] Sorcery Spellbook") || !strings.Contains(bar3, "[3] The Casino") || !strings.Contains(bar3, "[4] Smelter Exchange (Active)") {
+	if !strings.Contains(bar3, "[ Permanent Upgrades ]") || !strings.Contains(bar3, "[ Sorcery Spellbook ]") || !strings.Contains(bar3, "[ The Casino ]") || !strings.Contains(bar3, "[ Smelter Exchange (Active) ]") {
 		t.Errorf("TabBar tab 3 mismatch: %s", bar3)
 	}
 
 	// Narrow width < 85: short names (Upgrades, Sorcery, Casino, Smelter)
 	barNarrow := thm.formatUpgradesTabBar(3, 75)
-	if !strings.Contains(barNarrow, "[1] Upgrades") || !strings.Contains(barNarrow, "[2] Sorcery") || !strings.Contains(barNarrow, "[3] Casino") || !strings.Contains(barNarrow, "[4] Smelter (Active)") {
+	if !strings.Contains(barNarrow, "[ Upgrades ]") || !strings.Contains(barNarrow, "[ Sorcery ]") || !strings.Contains(barNarrow, "[ Casino ]") || !strings.Contains(barNarrow, "[ Smelter (Active) ]") {
 		t.Errorf("TabBar narrow mismatch: %s", barNarrow)
 	}
 
 	// Prestige tab bar on width 100 (5 tabs: Upgrades > Prestige > Sorcery > Casino > Smelter, single line with short names)
 	barPres100 := thm.formatUpgradesTabBar(1, 100, true)
-	if !strings.Contains(barPres100, "[1] Upgrades") || !strings.Contains(barPres100, "[2] Prestige (Active)") || !strings.Contains(barPres100, "[3] Sorcery") || !strings.Contains(barPres100, "[4] Casino") || !strings.Contains(barPres100, "[5] Smelter") || strings.Contains(barPres100, "\n") {
+	if !strings.Contains(barPres100, "[ Upgrades ]") || !strings.Contains(barPres100, "[ Prestige (Active) ]") || !strings.Contains(barPres100, "[ Sorcery ]") || !strings.Contains(barPres100, "[ Casino ]") || !strings.Contains(barPres100, "[ Smelter ]") || strings.Contains(barPres100, "\n") {
 		t.Errorf("TabBar prestige on 100 col should be single line with short names in order Upgrades > Prestige > Sorcery > Casino > Smelter: %s", barPres100)
 	}
 
 	// Prestige tab bar on width 125 (full names)
 	barPres125 := thm.formatUpgradesTabBar(1, 125, true)
-	if !strings.Contains(barPres125, "[2] Abyssal Prestige (Active)") || !strings.Contains(barPres125, "[4] Abyssal Casino") {
+	if !strings.Contains(barPres125, "[ Abyssal Prestige (Active) ]") || !strings.Contains(barPres125, "[ Abyssal Casino ]") {
 		t.Errorf("TabBar prestige on 125 col should use full names: %s", barPres125)
 	}
 }
