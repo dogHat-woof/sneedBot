@@ -763,6 +763,8 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 		{"Auto-Healer", pSnap.Upgrades.AutoHealer, player.MaxUpgradeLevel},
 		{"Lifesteal", pSnap.Upgrades.Lifesteal, player.MaxUpgradeLevel},
 		{"Double Hit", pSnap.Upgrades.DoubleHit, player.MaxUpgradeLevel},
+		{"XP Scaling", pSnap.Upgrades.XPBonus, player.MaxUpgradeLevel},
+		{"Spell Damage", pSnap.Upgrades.SpellDamage, player.MaxUpgradeLevel},
 	}
 
 	var best ClosestUpgradeCandidate
@@ -856,6 +858,8 @@ func FindClosestUpgrade(pSnap player.Snapshot) (ClosestUpgradeCandidate, bool) {
 			{"Lifesteal", pSnap.Prestige.Lifesteal},
 			{"Double Hit", pSnap.Prestige.DoubleHit},
 			{"Attack Speed", pSnap.Prestige.Speed},
+			{"XP Scaling", pSnap.Prestige.XPBonus},
+			{"Spell Damage", pSnap.Prestige.SpellDamage},
 		}
 
 		for _, ug := range abyssalDefs {
@@ -1368,6 +1372,8 @@ func findClosestAbyssalMastery(pSnap player.Snapshot) (ClosestAbyssalCandidate, 
 		{"Lifesteal", pSnap.Prestige.Lifesteal},
 		{"Double Hit", pSnap.Prestige.DoubleHit},
 		{"Attack Speed", pSnap.Prestige.Speed},
+		{"XP Scaling", pSnap.Prestige.XPBonus},
+		{"Spell Damage", pSnap.Prestige.SpellDamage},
 	}
 
 	var best ClosestAbyssalCandidate

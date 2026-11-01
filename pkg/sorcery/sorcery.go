@@ -4,6 +4,7 @@ package sorcery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -196,6 +197,12 @@ func (s *Spell) EffectiveBuffCritDamage(level int64) float64 {
 
 // EffectSummary produces a readable breakdown of the spell's combat benefits.
 func (s *Spell) EffectSummary(level int64) string {
+	return s.EffectSummaryWithBonus(level, 0)
+}
+
+// EffectSummaryWithBonus produces a readable breakdown of the spell's combat benefits
+// including an optional percentage spell damage bonus (e.g. 1.00 = +100% damage).
+func (s *Spell) EffectSummaryWithBonus(level int64, dmgBonus float64) string {
 	level = max(1, level)
 	var parts []string
 
@@ -209,10 +216,16 @@ func (s *Spell) EffectSummary(level int64) string {
 	}
 	if s.DamageBase > 0 {
 		dmg := s.EffectiveDamage(level)
+		if dmgBonus > 0 {
+			dmg = int64(math.Round(float64(dmg) * (1.0 + dmgBonus)))
+		}
 		parts = append(parts, fmt.Sprintf("%d Strike Dmg", dmg))
 	}
 	if s.DoTBase > 0 {
 		dot := s.EffectiveDoT(level)
+		if dmgBonus > 0 {
+			dot = int64(math.Round(float64(dot) * (1.0 + dmgBonus)))
+		}
 		ticks := max(1, s.DoTTicks)
 		var dotName string
 		switch s.School {
@@ -270,7 +283,23 @@ type Snapshot struct {
 
 // Snapshot creates an immutable point-in-time copy of the spell template and progress.
 func (s *Spell) Snapshot(prog Progress) Snapshot {
+	return s.SnapshotWithBonus(prog, 0)
+}
+
+// SnapshotWithBonus creates an immutable point-in-time copy of the spell template and progress,
+// applying an optional percentage spell damage bonus (e.g. 1.00 = +100% damage).
+func (s *Spell) SnapshotWithBonus(prog Progress, dmgBonus float64) Snapshot {
 	lvl := min(MaxSpellLevel, max(1, prog.Level))
+	dmg := s.EffectiveDamage(lvl)
+	dot := s.EffectiveDoT(lvl)
+	if dmgBonus > 0 {
+		if dmg > 0 {
+			dmg = int64(math.Round(float64(dmg) * (1.0 + dmgBonus)))
+		}
+		if dot > 0 {
+			dot = int64(math.Round(float64(dot) * (1.0 + dmgBonus)))
+		}
+	}
 	return Snapshot{
 		ID:                s.ID,
 		Name:              s.Name,
@@ -282,14 +311,14 @@ func (s *Spell) Snapshot(prog Progress) Snapshot {
 		Heal:              s.EffectiveHeal(lvl),
 		IsHoT:             s.IsHoT,
 		HealTicks:         s.HealTicks,
-		Damage:            s.EffectiveDamage(lvl),
-		DoT:               s.EffectiveDoT(lvl),
+		Damage:            dmg,
+		DoT:               dot,
 		DoTTicks:          s.DoTTicks,
 		PassiveProcChance: 0,
 		BuffSpeed:         s.EffectiveBuffSpeed(lvl),
 		BuffCritChance:    s.EffectiveBuffCritChance(lvl),
 		BuffCritDamage:    s.EffectiveBuffCritDamage(lvl),
 		BuffDuration:      s.BuffDuration,
-		EffectDesc:        s.EffectSummary(lvl),
+		EffectDesc:        s.EffectSummaryWithBonus(lvl, dmgBonus),
 	}
 }

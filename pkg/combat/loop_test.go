@@ -1440,15 +1440,17 @@ func TestCombatEnigmaticAbysmScalingAndDrops(t *testing.T) {
 	sd.Stats.Hit = 1000
 	sd.Stats.Chance = 1.0
 	sd.Upgrades = player.UpgradeLevels{
-		MaxHP:      99,
-		Hit:        99,
-		HitChance:  99,
-		Speed:      99,
-		CritChance: 99,
-		CritDamage: 99,
-		AutoHealer: 99,
-		Lifesteal:  99,
-		DoubleHit:  99,
+		MaxHP:       99,
+		Hit:         99,
+		HitChance:   99,
+		Speed:       99,
+		CritChance:  99,
+		CritDamage:  99,
+		AutoHealer:  99,
+		Lifesteal:   99,
+		DoubleHit:   99,
+		XPBonus:     99,
+		SpellDamage: 99,
 	}
 	fastPlayer := player.NewPlayerFromSave(sd)
 	ok, msg := fastPlayer.SetZone(zone.EnigmaticAbysm)

@@ -583,7 +583,7 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 
 	curZone := s.Player.CurrentZone()
 	zoneBonus := s.Player.ZoneBonus(curZone)
-	xpMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.XPBonusPct
+	xpMultiplier := 1.0 + pSnap.XPBonus + zoneBonus + pSnap.AchievementBonuses.XPBonusPct
 
 	ironMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.IronBonusPct
 	silverMultiplier := 1.0 + zoneBonus + pSnap.AchievementBonuses.SilverBonusPct

@@ -1457,6 +1457,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
 		renderRowTo(&lines, "⚡", "Double Strike", doubleVal, doubleBd, cWidth)
 
+		spellVal := fmt.Sprintf("+%.1f%%", eff.SpellDamage*100.0)
+		spellBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeSpellDamage*100.0)
+		renderRowTo(&lines, "✨", "Spell Damage", spellVal, spellBd, cWidth)
+
 		lines = append(lines, "")
 		lines = append(lines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
 
@@ -1514,8 +1518,8 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		renderRowTo(&lines, "💰", "Resource Drops", dropVal, dropBd, cWidth)
 
 		xpVal := fmt.Sprintf("%.2fx multiplier (+%.1f%%)", eff.TotalXPMultiplier, (eff.TotalXPMultiplier-1.0)*100.0)
-		xpBd := fmt.Sprintf("Zone Mastery (+%.1f%%) + Bestiary Scholar (+%.2f%%)",
-			eff.ZoneBonusPct*100.0, eff.XPAchievementPct*100.0)
+		xpBd := fmt.Sprintf("Upgrades (+%.1f%%) + Zone Mastery (+%.1f%%) + Bestiary Scholar (+%.2f%%)",
+			eff.UpgradeXPPct*100.0, eff.ZoneBonusPct*100.0, eff.XPAchievementPct*100.0)
 		renderRowTo(&lines, "✨", "Experience Gain", xpVal, xpBd, cWidth)
 
 		return lines

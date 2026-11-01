@@ -753,6 +753,22 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.DoubleHit*100),
 			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.DoubleHit),
 		},
+		{
+			Key:         "10",
+			Name:        "XP Scaling",
+			Level:       pSnap.Upgrades.XPBonus,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("+%.1f%%", pSnap.XPBonus*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.XPBonus),
+		},
+		{
+			Key:         "11",
+			Name:        "Spell Damage",
+			Level:       pSnap.Upgrades.SpellDamage,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("+%.1f%%", pSnap.SpellDamage*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.SpellDamage),
+		},
 	}
 
 	// Dynamically compute the maximum stat column width
@@ -769,7 +785,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		targetInner := min(colWidthA-4, colWidthB-4)
 		layout := t.ComputeCostLayout(items, targetInner, maxStatLen)
 
-		half := 5 // Items 1-5 on Left, 6-9 on Right
+		half := (len(items) + 1) / 2 // Items 1-6 on Left, 7-11 on Right
 		var rowsA, rowsB []string
 		for i := 0; i < half; i++ {
 			rowsA = append(rowsA, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthA-4, maxStatLen, layout))
@@ -1030,7 +1046,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			}
 		}
 
-		snapItem := sp.Snapshot(prog)
+		snapItem := sp.SnapshotWithBonus(prog, pSnap.SpellDamage)
 		effectDesc := snapItem.EffectDesc
 
 		// Line 1: Cursor + Name + School + Level + Status + Cost + Action
@@ -1658,6 +1674,22 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 			Level:       pSnap.Prestige.DoubleHit,
 			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.DoubleHit)*0.5),
 			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.DoubleHit),
+		},
+		{
+			Key:         "8",
+			Type:        player.PrestigeXPBonus,
+			Name:        "XP Scaling",
+			Level:       pSnap.Prestige.XPBonus,
+			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.XPBonus)*1.0),
+			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.XPBonus),
+		},
+		{
+			Key:         "9",
+			Type:        player.PrestigeSpellDamage,
+			Name:        "Spell Damage",
+			Level:       pSnap.Prestige.SpellDamage,
+			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.SpellDamage)*1.0),
+			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.SpellDamage),
 		},
 	}
 

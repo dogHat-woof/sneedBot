@@ -1053,17 +1053,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		activeTab           = tabUpgrades
 	)
 
-	upgradeTypes := []player.UpgradeType{
-		player.UpgradeMaxHP,
-		player.UpgradeHit,
-		player.UpgradeHitChance,
-		player.UpgradeSpeed,
-		player.UpgradeCritChance,
-		player.UpgradeCritDamage,
-		player.UpgradeAutoHealer,
-		player.UpgradeLifesteal,
-		player.UpgradeDoubleHit,
-	}
+	upgradeTypes := player.AllUpgradeTypes
 
 	prestigeTypes := player.AllPrestigeUpgradeTypes
 

@@ -4397,8 +4397,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 891 Total Ranks (0.0%)") {
 		t.Errorf("Expected Achievement Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
 	}
-	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 891 Upgrades (0.0%)") {
-		t.Errorf("Expected Upgrade Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])
+	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 1089 Upgrades (0.0%)") {
+		t.Errorf("Expected Upgrade Completion Rate 0 / 1089 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])
 	}
 
 	// 2. Progression & Equal Weighting:
@@ -4420,8 +4420,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rows1 := BuildPlayerStats(snap1, eCache, petCache)
 	for _, r := range rows1 {
 		if r.Label == "Upgrade Completion Rate" {
-			if !strings.Contains(r.Value, "1 / 891 Upgrades (0.1%)") {
-				t.Errorf("Expected 1 / 891 Upgrades (0.1%%), got: %s", r.Value)
+			if !strings.Contains(r.Value, "1 / 1089 Upgrades (0.1%)") {
+				t.Errorf("Expected 1 / 1089 Upgrades (0.1%%), got: %s", r.Value)
 			}
 		}
 	}
@@ -4440,9 +4440,9 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rows99 := BuildPlayerStats(snap99, eCache, petCache)
 	for _, r := range rows99 {
 		if r.Label == "Upgrade Completion Rate" {
-			// 99 / 891 = 11.1%
-			if !strings.Contains(r.Value, "99 / 891 Upgrades (11.1%)") {
-				t.Errorf("Expected 99 / 891 Upgrades (11.1%%), got: %s", r.Value)
+			// 99 / 1089 = 9.1%
+			if !strings.Contains(r.Value, "99 / 1089 Upgrades (9.1%)") {
+				t.Errorf("Expected 99 / 1089 Upgrades (9.1%%), got: %s", r.Value)
 			}
 		}
 	}

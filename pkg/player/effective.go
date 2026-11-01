@@ -43,6 +43,9 @@ type EffectiveStats struct {
 	PetBuffDoubleHit         float64       `json:"pet_buff_double_hit"`
 	AchDoubleHit             float64       `json:"ach_double_hit"`
 
+	SpellDamage              float64       `json:"spell_damage"`
+	UpgradeSpellDamage       float64       `json:"upgrade_spell_damage"`
+
 	// Combat Defense & Recovery
 	MaxHP                    int64         `json:"max_hp"`
 	BaseMaxHP                int64         `json:"base_max_hp"`
@@ -76,6 +79,7 @@ type EffectiveStats struct {
 	TotalSilverMultiplier    float64       `json:"total_silver_multiplier"`
 	TotalGoldMultiplier      float64       `json:"total_gold_multiplier"`
 
+	UpgradeXPPct             float64       `json:"upgrade_xp_pct"`
 	XPAchievementPct         float64       `json:"xp_achievement_pct"`
 	TotalXPMultiplier        float64       `json:"total_xp_multiplier"`
 }
@@ -91,6 +95,7 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 		CritChance:    snap.CritChance,
 		CritDamage:    snap.CritDamage,
 		DoubleHit:     snap.DoubleHit,
+		SpellDamage:   snap.SpellDamage,
 		Lifesteal:     snap.Lifesteal,
 		ReviveDelay:   snap.ReviveDelay,
 		RegenInterval: snap.RegenInterval,
@@ -107,6 +112,8 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.UpgradeCritDamage = float64(snap.Upgrades.CritDamage) * 0.05
 	es.UpgradeDoubleHit = float64(snap.Upgrades.DoubleHit) * 0.15 / float64(MaxUpgradeLevel)
 	es.UpgradeLifesteal = float64(snap.Upgrades.Lifesteal) * 0.01
+	es.UpgradeSpellDamage = snap.SpellDamage
+	es.UpgradeXPPct = snap.XPBonus
 
 	// Pet contributions
 	if snap.Pet != nil {
@@ -160,7 +167,7 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.TotalSilverMultiplier = 1.0 + es.ZoneBonusPct + es.SilverAchievementPct
 	es.TotalGoldMultiplier = 1.0 + es.ZoneBonusPct + es.GoldAchievementPct
 	es.TotalDropMultiplier = 1.0 + es.ZoneBonusPct + es.DropAchievementPct
-	es.TotalXPMultiplier = 1.0 + es.ZoneBonusPct + es.XPAchievementPct
+	es.TotalXPMultiplier = 1.0 + es.UpgradeXPPct + es.ZoneBonusPct + es.XPAchievementPct
 
 	return es
 }
