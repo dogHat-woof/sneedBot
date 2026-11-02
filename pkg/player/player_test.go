@@ -1746,16 +1746,22 @@ func TestPrestigeSorceryTranscendence(t *testing.T) {
 		t.Errorf("Expected level 100, got %d", p.spells[spellID].Level)
 	}
 
-	// Wind spell cannot be buffed in prestige
-	windSpellID := "wind_zephyr_veil"
+	// Wind spells can also be transcended in prestige
+	windSpellID := "wind_zephyr_flurry"
 	p.spells[windSpellID] = sorcery.Progress{
 		Unlocked: true,
 		Level:    99,
 	}
 	p.resources.Gems.Wind = 1000
 	okWind, msgWind := p.UpgradePrestigeSorcery(windSpellID)
-	if okWind {
-		t.Errorf("Wind spells must not be allowed to transcend in prestige: %s", msgWind)
+	if !okWind {
+		t.Fatalf("Expected wind spell transcendence: %s", msgWind)
+	}
+	if p.spells[windSpellID].Level != 100 {
+		t.Errorf("Expected level 100 for wind spell, got %d", p.spells[windSpellID].Level)
+	}
+	if p.resources.Gems.Wind != 500 {
+		t.Errorf("Expected 500 Wind gems remaining, got %d", p.resources.Gems.Wind)
 	}
 }
 

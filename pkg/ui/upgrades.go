@@ -1709,13 +1709,8 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		},
 	}
 
-	// Filter spells for transcendence (damage/heal/dot spells)
-	var transSpells []*sorcery.Spell
-	for _, sp := range allSpells {
-		if sp.School != sorcery.Wind || sp.DamagePerLevel > 0 {
-			transSpells = append(transSpells, sp)
-		}
-	}
+	// All sorceries are eligible for prestige transcendence past 99
+	transSpells := allSpells
 
 	// Compute dynamic column widths for Abyssal Masteries so pipes and costs align and never clip
 	maxMasteryNameLen := 12

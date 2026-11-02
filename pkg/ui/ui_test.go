@@ -6089,6 +6089,24 @@ func TestIssueFixesHeightAndGroupingAndAchievementsCutoff(t *testing.T) {
 			t.Errorf("Spell at index %d: expected %s (%s), got %s (%s)", i, exp.id, exp.school, allSpells[i].ID, allSpells[i].School)
 		}
 	}
+
+	// 5. Verify Prestige menu displays ALL 12 spells including all 3 Wind spells without cutoff
+	prestigeFrame := thm.FormatPrestigeMenu("v1.0.0", 105, "", snap, allSpells, 0, 60)
+	for _, exp := range expectedOrder {
+		sp, _ := sCache.Get(exp.id)
+		if !strings.Contains(prestigeFrame, sp.Name) {
+			t.Errorf("Prestige menu missing spell %q", sp.Name)
+		}
+	}
+	prestigeLines := strings.Split(prestigeFrame, "\n")
+	if len(prestigeLines) > 60 {
+		t.Errorf("Prestige menu exceeds 60 lines (%d > 60) on 105x60 terminal", len(prestigeLines))
+	}
+	for _, windName := range []string{"Zephyr Flurry", "Tailwind Surge", "Feral Tempest"} {
+		if !strings.Contains(prestigeFrame, windName) {
+			t.Errorf("Prestige menu missing wind spell %q", windName)
+		}
+	}
 }
 
 

@@ -1066,12 +1066,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		allSpells = sorcery.DefaultSpells()
 	}
 
-	var transSpells []*sorcery.Spell
-	for _, sp := range allSpells {
-		if sp.School != sorcery.Wind || sp.DamagePerLevel > 0 {
-			transSpells = append(transSpells, sp)
-		}
-	}
+	transSpells := allSpells
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		snap := nf.Player.Snapshot()

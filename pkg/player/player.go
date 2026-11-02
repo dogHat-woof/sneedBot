@@ -3556,8 +3556,8 @@ func (p *Player) RollAllPrestigeTickets() TicketRollResult {
 	}
 }
 
-// UpgradePrestigeSorcery advances a non-wind spell past Level 99 using elemental gems.
-// Damage and healing scale upward, but intervals remain fixed and wind spells cannot be buffed.
+// UpgradePrestigeSorcery advances a spell past Level 99 using elemental gems.
+// Damage, healing, and buff potencies scale upward while intervals remain fixed.
 func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -3572,10 +3572,6 @@ func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 	spell, ok := p.sorceryCache.Get(spellID)
 	if !ok {
 		return false, "Unknown spell."
-	}
-
-	if spell.School == sorcery.Wind && spell.DamagePerLevel == 0 && spell.HealPerLevel == 0 && spell.DoTPerLevel == 0 {
-		return false, "Wind buff spells cannot be transcended in the prestige system."
 	}
 
 	if p.spells == nil {
@@ -3605,6 +3601,9 @@ func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 	case sorcery.Water:
 		p.resources.Gems.Water -= cost
 		p.meta.GemsSpent.Water += cost
+	case sorcery.Wind:
+		p.resources.Gems.Wind -= cost
+		p.meta.GemsSpent.Wind += cost
 	}
 
 	prog.Level++
@@ -3625,6 +3624,39 @@ func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 			gainDesc += ", "
 		}
 		gainDesc += fmt.Sprintf("+%d DoT", spell.DoTPerLevel)
+	}
+	if spell.BuffSpeed > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += "+0.2% Speed"
+	}
+	if spell.BuffPetSpeed > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += "+0.2% Pet Speed"
+	}
+	if spell.BuffCritChance > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += "+0.2% Crit"
+	}
+	if spell.BuffCritDamage > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += "+0.5% Crit Dmg"
+	}
+	if spell.SlowEnemy > 0 {
+		if gainDesc != "" {
+			gainDesc += ", "
+		}
+		gainDesc += "+0.2% Slow"
+	}
+	if gainDesc == "" {
+		gainDesc = "+Power"
 	}
 
 	return true, fmt.Sprintf("Transcended %s to Lv %d! (%s)", spell.Name, prog.Level, gainDesc)
