@@ -37,8 +37,8 @@
     "interval": 14000000000,
     "interval_min": 6000000000,
     "unlock_cost": 40,
-    "damage_base": 28,
-    "damage_per_level": 5
+    "damage_base": 40,
+    "damage_per_level": 11
   },
   {
     "id": "fire_flame_dart",
@@ -76,11 +76,11 @@
     "school": "fire",
     "icon": "🔥",
     "description": "Ignites the foe in pure blazing fire, dealing heavy lingering burn damage over time.",
-    "interval": 10000000000,
-    "interval_min": 5000000000,
+    "interval": 12000000000,
+    "interval_min": 6000000000,
     "unlock_cost": 45,
-    "dot_base": 12,
-    "dot_per_level": 3,
+    "dot_base": 8,
+    "dot_per_level": 2,
     "dot_ticks": 6
   },
   {
@@ -118,8 +118,8 @@
     "interval": 15000000000,
     "interval_min": 7000000000,
     "unlock_cost": 55,
-    "damage_base": 15,
-    "damage_per_level": 3,
+    "damage_base": 20,
+    "damage_per_level": 5,
     "slow_enemy": 0.3,
     "slow_duration": 6000000000
   },
@@ -154,11 +154,11 @@
     "school": "wind",
     "icon": "⚡",
     "description": "Summons roaring gale winds around your companion pet, dealing wind strike damage and granting extreme attack speed.",
-    "interval": 20000000000,
-    "interval_min": 9000000000,
+    "interval": 18000000000,
+    "interval_min": 8000000000,
     "unlock_cost": 60,
-    "damage_base": 12,
-    "damage_per_level": 3,
+    "damage_base": 18,
+    "damage_per_level": 5,
     "buff_pet_speed": 0.5,
     "buff_duration": 6000000000
   }
