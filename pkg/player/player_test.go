@@ -1218,19 +1218,19 @@ func TestUpgradeLevelsTotalPurchasedAndCompletion(t *testing.T) {
 	if u.TotalPurchased() != 0 {
 		t.Errorf("Expected 0 total upgrades, got %d", u.TotalPurchased())
 	}
-	if u.MaxPurchasable() != 1089 {
-		t.Errorf("Expected 1089 max purchasable upgrades, got %d", u.MaxPurchasable())
+	if u.MaxPurchasable() != 1188 {
+		t.Errorf("Expected 1188 max purchasable upgrades, got %d", u.MaxPurchasable())
 	}
 	if u.CompletionPct() != 0.0 {
 		t.Errorf("Expected 0.0%% completion, got %f", u.CompletionPct())
 	}
 
-	// 1st upgrade bought (MaxHP = 1): should contribute exactly 1 / 1089
+	// 1st upgrade bought (MaxHP = 1): should contribute exactly 1 / 1188
 	u.MaxHP = 1
 	if u.TotalPurchased() != 1 {
 		t.Errorf("Expected 1 total upgrade, got %d", u.TotalPurchased())
 	}
-	expectedPct1 := 1.0 / 1089.0 * 100.0
+	expectedPct1 := 1.0 / 1188.0 * 100.0
 	if math.Abs(u.CompletionPct()-expectedPct1) > 1e-6 {
 		t.Errorf("Expected %f%%, got %f%%", expectedPct1, u.CompletionPct())
 	}
@@ -1241,19 +1241,19 @@ func TestUpgradeLevelsTotalPurchasedAndCompletion(t *testing.T) {
 	if u.TotalPurchased() != 99 {
 		t.Errorf("Expected 99 total upgrades, got %d", u.TotalPurchased())
 	}
-	expectedPct99 := 99.0 / 1089.0 * 100.0
+	expectedPct99 := 99.0 / 1188.0 * 100.0
 	if math.Abs(u.CompletionPct()-expectedPct99) > 1e-6 {
 		t.Errorf("Expected %f%%, got %f%%", expectedPct99, u.CompletionPct())
 	}
 
-	// Increment other upgrades: each level is weighted equally (1 / 1089)
+	// Increment other upgrades: each level is weighted equally (1 / 1188)
 	u.Hit = 10
 	u.Speed = 5
 	if u.TotalPurchased() != 99+10+5 {
 		t.Errorf("Expected %d total upgrades, got %d", 99+10+5, u.TotalPurchased())
 	}
 
-	// Max out all 11 stats to 99
+	// Max out all 12 stats to 99
 	u = UpgradeLevels{
 		MaxHP:       99,
 		Hit:         99,
@@ -1265,10 +1265,12 @@ func TestUpgradeLevelsTotalPurchasedAndCompletion(t *testing.T) {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
-	if u.TotalPurchased() != 1089 {
-		t.Errorf("Expected 1089 total upgrades, got %d", u.TotalPurchased())
+	if u.TotalPurchased() != 1188 {
+		t.Errorf("Expected 1188 total upgrades, got %d", u.TotalPurchased())
 	}
 	if u.CompletionPct() != 100.0 {
 		t.Errorf("Expected 100.0%% completion, got %f%%", u.CompletionPct())
@@ -1279,13 +1281,13 @@ func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
 	p := NewPlayer("CompletionHero")
 	snap := p.Snapshot()
 
-	// 1. Initial Achievement Completion: 9 achievements at lvl 0 -> 0 / 891 (0.0%)
+	// 1. Initial Achievement Completion: 10 achievements at lvl 0 -> 0 / 990 (0.0%)
 	totalRanks, maxRanks, achPct := snap.AchievementCompletion()
 	if totalRanks != 0 {
 		t.Errorf("Expected 0 total ranks initially, got %d", totalRanks)
 	}
-	if maxRanks != 891 {
-		t.Errorf("Expected 891 max ranks (9 * 99), got %d", maxRanks)
+	if maxRanks != 990 {
+		t.Errorf("Expected 990 max ranks (10 * 99), got %d", maxRanks)
 	}
 	if achPct != 0.0 {
 		t.Errorf("Expected 0.0%% achievement completion, got %f", achPct)
@@ -1358,8 +1360,8 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 	snap := p.Snapshot()
 	allSpells := sc.All()
 	totLvl, maxLvl, pct := snap.SorceryCompletion(allSpells)
-	if totLvl != 0 || maxLvl != 8*99 || pct != 0.0 {
-		t.Errorf("Expected 0/%d (0.0%%), got %d/%d (%.2f%%)", 8*99, totLvl, maxLvl, pct)
+	if totLvl != 0 || maxLvl != 12*99 || pct != 0.0 {
+		t.Errorf("Expected 0/%d (0.0%%), got %d/%d (%.2f%%)", 12*99, totLvl, maxLvl, pct)
 	}
 
 	// Try to equip locked spell
@@ -1402,10 +1404,10 @@ func TestSorceryProgressionAndCompletion(t *testing.T) {
 	if totLvl != 2 {
 		t.Errorf("Expected 2 total spell levels, got %d", totLvl)
 	}
-	if maxLvl != 8*99 {
-		t.Errorf("Expected maxLvl %d, got %d", 8*99, maxLvl)
+	if maxLvl != 12*99 {
+		t.Errorf("Expected maxLvl %d, got %d", 12*99, maxLvl)
 	}
-	expectedPct := float64(2) / float64(8*99) * 100.0
+	expectedPct := float64(2) / float64(12*99) * 100.0
 	if math.Abs(pct-expectedPct) > 0.001 {
 		t.Errorf("Expected %.4f%% completion, got %.4f%%", expectedPct, pct)
 	}
@@ -1596,15 +1598,17 @@ func TestPrestigeUnlockAndUpgrades(t *testing.T) {
 		DoubleHit:  99,
 	}
 	if p.HasPrestigeUnlocked() {
-		t.Fatalf("Prestige should remain locked when XPBonus and SpellDamage are not at 99")
+		t.Fatalf("Prestige should remain locked when XPBonus, SpellPower and SpellVamp are not at 99")
 	}
 
-	// Max all 11 base upgrades to 99
+	// Max all 12 base upgrades to 99
 	p.upgrades.XPBonus = 99
+	p.upgrades.SpellPower = 99
 	p.upgrades.SpellDamage = 99
+	p.upgrades.SpellVamp = 99
 
 	if !p.HasPrestigeUnlocked() {
-		t.Fatalf("Prestige should be unlocked when all 11 base upgrades reach 99")
+		t.Fatalf("Prestige should be unlocked when all 12 base upgrades reach 99")
 	}
 
 	// Night crystals
@@ -1679,7 +1683,9 @@ func TestPrestigeSmelterExchange(t *testing.T) {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
 	if !p.HasPrestigeUnlocked() {
 		t.Fatalf("Prestige should be unlocked")
@@ -1719,7 +1725,9 @@ func TestPrestigeSorceryTranscendence(t *testing.T) {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
 
 	// Unlock fire flame dart and set level to 99
@@ -1764,7 +1772,9 @@ func TestPrestigeTicketRoll(t *testing.T) {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
 
 	// 0 tickets
@@ -1813,8 +1823,8 @@ func TestCreateMaxedTestHero(t *testing.T) {
 	if !snap.HasPrestigeUnlocked() {
 		t.Errorf("Test Hero must have prestige unlocked")
 	}
-	if snap.Upgrades.TotalPurchased() != 11*99 {
-		t.Errorf("Expected 1089 base upgrades, got %d", snap.Upgrades.TotalPurchased())
+	if snap.Upgrades.TotalPurchased() != 12*99 {
+		t.Errorf("Expected 1188 base upgrades, got %d", snap.Upgrades.TotalPurchased())
 	}
 	if snap.NightCrystal != 500 {
 		t.Errorf("Expected 500 night crystals, got %d", snap.NightCrystal)
@@ -1925,8 +1935,22 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 	if snapMax.SpellDamage != 1.0 {
 		t.Errorf("Expected SpellDamage to be 1.0 (100%%) at Level 99, got %.4f", snapMax.SpellDamage)
 	}
+	if p.HasPrestigeUnlocked() {
+		t.Fatalf("Prestige must not unlock when SpellVamp is still < 99")
+	}
+
+	// Buy UpgradeSpellVamp to 99 -> should reach 20% (0.20) and unlock Prestige
+	for i := 1; i <= MaxUpgradeLevel; i++ {
+		if ok, msg := p.BuyUpgrade(UpgradeSpellVamp); !ok {
+			t.Fatalf("Failed to buy UpgradeSpellVamp at lvl %d: %s", i, msg)
+		}
+	}
+	snapMax = p.Snapshot()
+	if math.Abs(snapMax.SpellVamp-0.20) > 1e-4 {
+		t.Errorf("Expected SpellVamp to be 0.20 (20%%) at Level 99, got %.4f", snapMax.SpellVamp)
+	}
 	if !snapMax.HasPrestigeUnlocked() {
-		t.Fatalf("Expected Prestige to unlock once all 11 upgrades (including XP Scaling & Spell Damage) reach 99")
+		t.Fatalf("Expected Prestige to unlock once all 12 upgrades (including XP Scaling, Spell Power & Spell Vamp) reach 99")
 	}
 
 	// Verify spell damage doubled at +100% SpellDamage
@@ -1937,7 +1961,7 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 		t.Errorf("Expected Spell Damage at +100%% to double DoT damage from %d to %d, got %d", baseDoT, baseDoT*2, snapMax.Sorcery.DoT)
 	}
 
-	// Buy Abyssal Prestige "forever" upgrades for XP Scaling and Spell Damage
+	// Buy Abyssal Prestige "forever" upgrades for XP Scaling, Spell Power and Spell Vamp
 	p.AddNightCrystals(500)
 	for range 5 {
 		if ok, msg := p.BuyPrestigeUpgrade(PrestigeXPBonus); !ok {
@@ -1945,6 +1969,9 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 		}
 		if ok, msg := p.BuyPrestigeUpgrade(PrestigeSpellDamage); !ok {
 			t.Fatalf("Failed to buy PrestigeSpellDamage: %s", msg)
+		}
+		if ok, msg := p.BuyPrestigeUpgrade(PrestigeSpellVamp); !ok {
+			t.Fatalf("Failed to buy PrestigeSpellVamp: %s", msg)
 		}
 	}
 
@@ -1954,6 +1981,9 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 	}
 	if snapPrestige.Prestige.Get(PrestigeSpellDamage) != 5 {
 		t.Errorf("Expected PrestigeSpellDamage level 5, got %d", snapPrestige.Prestige.Get(PrestigeSpellDamage))
+	}
+	if snapPrestige.Prestige.Get(PrestigeSpellVamp) != 5 {
+		t.Errorf("Expected PrestigeSpellVamp level 5, got %d", snapPrestige.Prestige.Get(PrestigeSpellVamp))
 	}
 	if math.Abs(snapPrestige.XPBonus-1.05) > 1e-6 {
 		t.Errorf("Expected XPBonus 1.05 (+105%%) after 5 prestige levels, got %.4f", snapPrestige.XPBonus)
@@ -1968,6 +1998,154 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 	}
 	if math.Abs(eff.SpellDamage-1.05) > 1e-6 {
 		t.Errorf("EffectiveStats SpellDamage mismatch: got %.4f", eff.SpellDamage)
+	}
+}
+
+func TestSpellPowerHealingAndArchmageAchievement(t *testing.T) {
+	p := NewPlayer("ArchmageHero")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+
+	// Equip burst healing spell: Ocean Embrace (base heal 16)
+	p.AddGemsByElement(sorcery.Water, 500)
+	p.UnlockSorcery("water_ocean_embrace")
+	p.EquipSorcery("water_ocean_embrace")
+
+	snap0 := p.Snapshot()
+	if snap0.Sorcery == nil {
+		t.Fatalf("Expected Sorcery to be non-nil after equipping Ocean Embrace")
+	}
+	baseHeal := snap0.Sorcery.Heal
+	if baseHeal != 16 {
+		t.Fatalf("Expected base heal 16, got %d", baseHeal)
+	}
+
+	// Upgrade Spell Power to 50 (+50% Spell Power)
+	p.upgrades.SpellPower = 50
+	p.stats.SpellPower = 0.50
+	snap50 := p.Snapshot()
+	if snap50.SpellPower != 0.50 {
+		t.Errorf("Expected SpellPower to be 0.50 (+50%%), got %.2f", snap50.SpellPower)
+	}
+
+	// Spell Power should scale burst healing: 16 * 1.5 = 24
+	expectedHeal50 := int64(math.Round(float64(baseHeal) * 1.5))
+	if snap50.Sorcery.Heal != expectedHeal50 {
+		t.Errorf("Expected burst heal to scale with Spell Power to %d, got %d", expectedHeal50, snap50.Sorcery.Heal)
+	}
+
+	// Equip HoT healing spell: Verdant Growth (base heal 2 per tick)
+	p.AddGemsByElement(sorcery.Earth, 500)
+	p.UnlockSorcery("earth_verdant_growth")
+	p.EquipSorcery("earth_verdant_growth")
+	snapHoT := p.Snapshot()
+	if snapHoT.Sorcery == nil {
+		t.Fatalf("Expected Sorcery to be non-nil after equipping Verdant Growth")
+	}
+	// Base heal 2 * 1.5 = 3
+	if snapHoT.Sorcery.Heal != 3 {
+		t.Errorf("Expected HoT heal to scale with Spell Power to 3, got %d", snapHoT.Sorcery.Heal)
+	}
+
+	// Test Archmage Achievement: Grand Archmage tracks TotalSpellDamageDealt + TotalSpellHealingDone
+	p.RecordSpellDamage("test", 10_000)
+	p.RecordSpellHealing("test", 15_000)
+	snapAch := p.Snapshot()
+	if snapAch.Meta.TotalSpellDamageDealt != 10_000 {
+		t.Errorf("Expected 10,000 spell damage dealt, got %d", snapAch.Meta.TotalSpellDamageDealt)
+	}
+	if snapAch.Meta.TotalSpellHealingDone != 15_000 {
+		t.Errorf("Expected 15,000 spell healing done, got %d", snapAch.Meta.TotalSpellHealingDone)
+	}
+
+	// Grand Archmage should be leveled up and provide SpellPowerPct
+	statuses, bonuses := EvaluateAchievements(snapAch.Meta, snapAch)
+	var archmageStatus *AchievementStatus
+	for i := range statuses {
+		if statuses[i].ID == AchievementArchmage {
+			archmageStatus = &statuses[i]
+			break
+		}
+	}
+	if archmageStatus == nil {
+		t.Fatalf("Expected AchievementArchmage in achievement statuses")
+	}
+	if archmageStatus.CurrentLevel <= 0 {
+		t.Errorf("Expected Archmage achievement to have leveled up with 25,000 combined damage+heal, got level %d", archmageStatus.CurrentLevel)
+	}
+	if bonuses.SpellPowerPct <= 0 {
+		t.Errorf("Expected Archmage achievement to grant SpellPowerPct > 0, got %f", bonuses.SpellPowerPct)
+	}
+}
+
+func TestSpellVampScalingAndPrestige(t *testing.T) {
+	p := NewPlayer("VampHero")
+
+	// Baseline Spell Vamp = 0
+	if p.Snapshot().SpellVamp != 0.0 {
+		t.Errorf("Expected initial SpellVamp to be 0.0, got %f", p.Snapshot().SpellVamp)
+	}
+
+	// Upgrade Spell Vamp by 10 levels (+2%)
+	p.resources.Iron = 10_000_000
+	p.resources.Silver = 10_000_000
+	p.resources.Gold = 10_000_000
+	p.resources.Ticket = 1_000
+	for i := 1; i <= 10; i++ {
+		ok, msg := p.BuyUpgrade(UpgradeSpellVamp)
+		if !ok {
+			t.Fatalf("Failed to buy UpgradeSpellVamp at lvl %d: %s", i, msg)
+		}
+	}
+	snap10 := p.Snapshot()
+	if math.Abs(snap10.SpellVamp-0.0202) > 1e-4 {
+		t.Errorf("Expected SpellVamp to be ~0.02 (2%%) at level 10, got %f", snap10.SpellVamp)
+	}
+
+	// Upgrade to 99: capped at 20% (0.20)
+	for i := 11; i <= MaxUpgradeLevel; i++ {
+		ok, msg := p.BuyUpgrade(UpgradeSpellVamp)
+		if !ok {
+			t.Fatalf("Failed to buy UpgradeSpellVamp at lvl %d: %s", i, msg)
+		}
+	}
+	snap99 := p.Snapshot()
+	if math.Abs(snap99.SpellVamp-0.20) > 1e-4 {
+		t.Errorf("Expected SpellVamp to be 0.20 (20%%) at level 99, got %f", snap99.SpellVamp)
+	}
+
+	// Max out all other 11 base upgrades to 99 to unlock prestige
+	p.upgrades.MaxHP = 99
+	p.upgrades.Hit = 99
+	p.upgrades.HitChance = 99
+	p.upgrades.Speed = 99
+	p.upgrades.CritChance = 99
+	p.upgrades.CritDamage = 99
+	p.upgrades.AutoHealer = 99
+	p.upgrades.Lifesteal = 99
+	p.upgrades.DoubleHit = 99
+	p.upgrades.XPBonus = 99
+	p.upgrades.SpellPower = 99
+
+	if !p.HasPrestigeUnlocked() {
+		t.Fatalf("Expected Prestige to be unlocked with all 12 upgrades at 99")
+	}
+
+	// Buy Prestige Spell Vamp: 10 levels (+1% -> total 21%)
+	p.AddNightCrystals(1000)
+	for i := 1; i <= 10; i++ {
+		ok, msg := p.BuyPrestigeUpgrade(PrestigeSpellVamp)
+		if !ok {
+			t.Fatalf("Failed to buy PrestigeSpellVamp at lvl %d: %s", i, msg)
+		}
+	}
+	snapPres := p.Snapshot()
+	if snapPres.Prestige.Get(PrestigeSpellVamp) != 10 {
+		t.Errorf("Expected PrestigeSpellVamp level 10, got %d", snapPres.Prestige.Get(PrestigeSpellVamp))
+	}
+	expectedVamp := 0.20 + 10*0.001 // 0.21
+	if math.Abs(snapPres.SpellVamp-expectedVamp) > 1e-4 {
+		t.Errorf("Expected SpellVamp to be %.4f with prestige, got %.4f", expectedVamp, snapPres.SpellVamp)
 	}
 }
 

@@ -2585,7 +2585,7 @@ func TestFormatAchievementsMenu(t *testing.T) {
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
-	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Arcane Spellweaver"} {
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Arcane Spellweaver", "Grand Archmage"} {
 		if !strings.Contains(frame60, expected) {
 			t.Errorf("Tall achievements frame missing %q", expected)
 		}
@@ -4410,14 +4410,14 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	if !strings.Contains(rowMap["Pet Discovery Rate"], "1 / 6 Pets (16.7%)") {
 		t.Errorf("Expected Pet Discovery Rate 1 / 6 (16.7%%), got: %s", rowMap["Pet Discovery Rate"])
 	}
-	if !strings.Contains(rowMap["Sorcery Completion Rate"], "0 / 792 Spell Levels (0.0%)") {
-		t.Errorf("Expected Sorcery Completion Rate 0 / 792 (0.0%%), got: %s", rowMap["Sorcery Completion Rate"])
+	if !strings.Contains(rowMap["Sorcery Completion Rate"], "0 / 1188 Spell Levels (0.0%)") {
+		t.Errorf("Expected Sorcery Completion Rate 0 / 1188 (0.0%%), got: %s", rowMap["Sorcery Completion Rate"])
 	}
-	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 891 Total Ranks (0.0%)") {
-		t.Errorf("Expected Achievement Completion Rate 0 / 891 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
+	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 990 Total Ranks (0.0%)") {
+		t.Errorf("Expected Achievement Completion Rate 0 / 990 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
 	}
-	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 1089 Upgrades (0.0%)") {
-		t.Errorf("Expected Upgrade Completion Rate 0 / 1089 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])
+	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 1188 Upgrades (0.0%)") {
+		t.Errorf("Expected Upgrade Completion Rate 0 / 1188 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])
 	}
 
 	// 2. Progression & Equal Weighting:
@@ -4439,8 +4439,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rows1 := BuildPlayerStats(snap1, eCache, petCache)
 	for _, r := range rows1 {
 		if r.Label == "Upgrade Completion Rate" {
-			if !strings.Contains(r.Value, "1 / 1089 Upgrades (0.1%)") {
-				t.Errorf("Expected 1 / 1089 Upgrades (0.1%%), got: %s", r.Value)
+			if !strings.Contains(r.Value, "1 / 1188 Upgrades (0.1%)") {
+				t.Errorf("Expected 1 / 1188 Upgrades (0.1%%), got: %s", r.Value)
 			}
 		}
 	}
@@ -4459,9 +4459,9 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	rows99 := BuildPlayerStats(snap99, eCache, petCache)
 	for _, r := range rows99 {
 		if r.Label == "Upgrade Completion Rate" {
-			// 99 / 1089 = 9.1%
-			if !strings.Contains(r.Value, "99 / 1089 Upgrades (9.1%)") {
-				t.Errorf("Expected 99 / 1089 Upgrades (9.1%%), got: %s", r.Value)
+			// 99 / 1188 = 8.3%
+			if !strings.Contains(r.Value, "99 / 1188 Upgrades (8.3%)") {
+				t.Errorf("Expected 99 / 1188 Upgrades (8.3%%), got: %s", r.Value)
 			}
 		}
 	}
@@ -4513,14 +4513,14 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 		t.Errorf("Active Zone Mastery wrapped to two lines on 80-width terminal")
 	}
 
-	// 24-line terminal: Page 1 contains Sorcery rows, Page 2 contains Records rows
+	// 24-line terminal: Page 1 contains Sorcery rows, Page 3 contains Records rows
 	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 1, "", snapEnemies, eCache, petCache)
 	if !strings.Contains(frameP1, "Verdant Growth") {
 		t.Errorf("Page 1 of 24-line menu missing Sorcery rows: %s", frameP1)
 	}
-	frameP2, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 2, "", snapEnemies, eCache, petCache)
-	if !strings.Contains(frameP2, "Total Game Completion") || !strings.Contains(frameP2, "Bestiary Discovery Rate") {
-		t.Errorf("Page 2 of 24-line menu missing Records completion rows: %s", frameP2)
+	frameP3, _ := thm.FormatPlayerStatsMenu("v1.0.0", 80, 24, 3, "", snapEnemies, eCache, petCache)
+	if !strings.Contains(frameP3, "Total Game Completion") || !strings.Contains(frameP3, "Bestiary Discovery Rate") {
+		t.Errorf("Page 3 of 24-line menu missing Records completion rows: %s", frameP3)
 	}
 
 	// 50-col narrow terminal: no line exceeds 50 columns
@@ -4546,10 +4546,10 @@ func TestFormatPlayerStatsMenuWidescreen(t *testing.T) {
 	p := player.NewPlayer("WideRecordsHero")
 	snap := p.Snapshot()
 
-	// 1. Maximized/Tall display (140x50): single page with side-by-side cards
-	frameTall, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 140, 50, 0, "", snap, eCache, petCache)
+	// 1. Maximized/Tall display (140x75): single page with side-by-side cards
+	frameTall, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 140, 75, 0, "", snap, eCache, petCache)
 	if totalPages != 1 {
-		t.Errorf("Expected totalPages == 1 on wide display (140x50), got %d", totalPages)
+		t.Errorf("Expected totalPages == 1 on wide display (140x75), got %d", totalPages)
 	}
 	cleanTall := ansiPattern.ReplaceAllString(frameTall, "")
 	if !strings.Contains(cleanTall, "Character, Combat & Sorcery") {
@@ -5373,9 +5373,9 @@ func TestFormatPlayerStatsMenuPaginationAndNoOverflow(t *testing.T) {
 	// 1. Verify 60-height terminal (user's window size 103x60)
 	frameP0, totalPages := thm.FormatPlayerStatsMenu("v1.0.0", 103, 60, 0, "", snap, nil)
 	if totalPages != 2 {
-		t.Fatalf("Expected exactly 2 pages on 60-line terminal for 40 stats, got %d", totalPages)
+		t.Fatalf("Expected exactly 2 pages on 60-line terminal for 44 stats, got %d", totalPages)
 	}
-	if !strings.Contains(frameP0, "Page 1 of 2 (Stats 1-20 of 40)") {
+	if !strings.Contains(frameP0, "Page 1 of 2 (Stats 1-22 of 44)") {
 		t.Errorf("Page 0 header mismatch: %s", frameP0)
 	}
 	if !strings.Contains(frameP0, "[N/P]") {
@@ -5387,7 +5387,7 @@ func TestFormatPlayerStatsMenuPaginationAndNoOverflow(t *testing.T) {
 	}
 
 	frameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 103, 60, 1, "", snap, nil)
-	if !strings.Contains(frameP1, "Page 2 of 2 (Stats 21-40 of 40)") {
+	if !strings.Contains(frameP1, "Page 2 of 2 (Stats 23-44 of 44)") {
 		t.Errorf("Page 1 header mismatch: %s", frameP1)
 	}
 	if !strings.Contains(frameP1, "Total Iron Gained") {
@@ -5970,4 +5970,125 @@ func TestFormatPrestigeMenuAndCasinoTheming(t *testing.T) {
 		t.Errorf("Expected 10%% Success / 90%% Fizzle in Abyssal Casino, got:\n%s", abyssalCasino)
 	}
 }
+
+func TestIssueFixesHeightAndGroupingAndAchievementsCutoff(t *testing.T) {
+	thm := NewTheme("pastel")
+	eCache, err := enemy.LoadFromFS(resources.Seeds, "seeds/enemy.json")
+	if err != nil {
+		t.Fatalf("Failed to load enemy seeds: %v", err)
+	}
+	petCache, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		t.Fatalf("Failed to load pet seeds: %v", err)
+	}
+
+	p := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "Hero105x60", CurrentZone: zone.ProsperingGrounds},
+		Stats: player.CombatStats{Level: 99, MaxHP: 19850, HP: 19850},
+		Upgrades: player.UpgradeLevels{
+			MaxHP: 99, Hit: 99, HitChance: 99, Speed: 99,
+			CritChance: 99, CritDamage: 99, AutoHealer: 99, Lifesteal: 99,
+			DoubleHit: 99, XPBonus: 99, SpellPower: 99, SpellVamp: 99,
+		},
+		Meta: player.MetaStats{
+			TotalDamageDealt:      184004,
+			TotalSpellHealingDone: 79185,
+			TotalSpellsCast:       50026,
+			TotalSpellDamageDealt: 10387215,
+			TotalXPGained:         50334755,
+			TotalEnemiesDefeated:  500007,
+			EnemyDefeats: map[string]int64{
+				"boss_meadow_colossus":             1,
+				"boss_grasslands_zephyr_chieftain": 1,
+				"boss_forest_ancient":              1,
+				"boss_cavern_golem":                1,
+				"boss_crypt_lich":                  1,
+				"boss_inferno_lord":                1,
+				"boss_celestial_dragon":            1,
+				"boss_abysm_harbinger":             1,
+			},
+		},
+	})
+	snap := p.Snapshot()
+
+	// 1. Verify Achievement requirement does not cut off in 105x60
+	achFrame, _ := thm.FormatAchievementsMenu("v1.0.0", 105, 60, 0, "", snap)
+	for i, l := range strings.Split(achFrame, "\n") {
+		vis := renderer.VisibleLen(l)
+		if vis > 105 {
+			t.Errorf("Achievement line %d exceeds terminal width (%d > 105): %s", i, vis, l)
+		}
+		clean := ansiPattern.ReplaceAllString(l, "")
+		if strings.Contains(clean, "Progress:") && strings.Contains(clean, "DMG") {
+			if !strings.Contains(clean, "req)") && !strings.Contains(clean, "req for") && !strings.Contains(clean, "needed") {
+				t.Errorf("Expected requirement not to be cut off: %s", clean)
+			}
+		}
+	}
+
+	// 2. Verify Bestiary at 105x60 does not exceed 60 lines
+	bestiaryFrame, totalBestiaryPages := thm.FormatBestiaryMenu("v1.0.0", 105, 60, 0, "", snap, eCache)
+	bestiaryLines := strings.Split(bestiaryFrame, "\n")
+	if len(bestiaryLines) > 60 {
+		t.Errorf("Bestiary menu exceeds 60 lines (%d > 60) on 105x60 terminal", len(bestiaryLines))
+	}
+	if totalBestiaryPages < 2 {
+		t.Errorf("Expected Bestiary to paginate on 105x60 terminal, got %d", totalBestiaryPages)
+	}
+	// Verify bottom bar and controls are intact in Bestiary
+	if !strings.Contains(bestiaryFrame, "Tabs [Tab]") || !strings.Contains(bestiaryFrame, "Page [N/P]") {
+		t.Errorf("Bestiary missing footer controls: %s", bestiaryFrame)
+	}
+
+	// 3. Verify Player Records at 105x60 does not exceed 60 lines and paginates into 2 pages
+	recordsFrameP0, totalRecordsPages := thm.FormatPlayerStatsMenu("v1.0.0", 105, 60, 0, "", snap, eCache, petCache)
+	recordsLinesP0 := strings.Split(recordsFrameP0, "\n")
+	if len(recordsLinesP0) > 60 {
+		t.Errorf("Player Records Page 0 exceeds 60 lines (%d > 60) on 105x60 terminal", len(recordsLinesP0))
+	}
+	if totalRecordsPages != 2 {
+		t.Errorf("Expected Player Records to paginate into 2 pages at 105x60, got %d", totalRecordsPages)
+	}
+	recordsFrameP1, _ := thm.FormatPlayerStatsMenu("v1.0.0", 105, 60, 1, "", snap, eCache, petCache)
+	recordsLinesP1 := strings.Split(recordsFrameP1, "\n")
+	if len(recordsLinesP1) > 60 {
+		t.Errorf("Player Records Page 1 exceeds 60 lines (%d > 60) on 105x60 terminal", len(recordsLinesP1))
+	}
+	if !strings.Contains(recordsFrameP1, "Sorcery Mastery") || !strings.Contains(recordsFrameP1, "Resource Economy") {
+		t.Errorf("Page 1 missing expected headers: %s", recordsFrameP1)
+	}
+
+	// 4. Verify Spell order: All spells of the same school must be together (Earth, Fire, Water, Wind)
+	sCache, err := sorcery.LoadFromFS(resources.Seeds, "seeds/sorcery.json")
+	if err != nil {
+		t.Fatalf("Failed to load sorcery seeds: %v", err)
+	}
+	allSpells := sCache.All()
+	if len(allSpells) != 12 {
+		t.Fatalf("Expected 12 spells, got %d", len(allSpells))
+	}
+	expectedOrder := []struct {
+		id     string
+		school sorcery.Element
+	}{
+		{"earth_verdant_growth", sorcery.Earth},
+		{"earth_toxic_spores", sorcery.Earth},
+		{"earth_seismic_slam", sorcery.Earth},
+		{"fire_flame_dart", sorcery.Fire},
+		{"fire_pyroclasm", sorcery.Fire},
+		{"fire_combustion", sorcery.Fire},
+		{"water_tidal_surge", sorcery.Water},
+		{"water_ocean_embrace", sorcery.Water},
+		{"water_glacial_grasp", sorcery.Water},
+		{"wind_zephyr_flurry", sorcery.Wind},
+		{"wind_tailwind_surge", sorcery.Wind},
+		{"wind_feral_tempest", sorcery.Wind},
+	}
+	for i, exp := range expectedOrder {
+		if allSpells[i].ID != exp.id || allSpells[i].School != exp.school {
+			t.Errorf("Spell at index %d: expected %s (%s), got %s (%s)", i, exp.id, exp.school, allSpells[i].ID, allSpells[i].School)
+		}
+	}
+}
+
 

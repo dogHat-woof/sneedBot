@@ -45,6 +45,9 @@ type EffectiveStats struct {
 
 	SpellDamage              float64       `json:"spell_damage"`
 	UpgradeSpellDamage       float64       `json:"upgrade_spell_damage"`
+	SpellPower               float64       `json:"spell_power,omitempty"`
+	UpgradeSpellPower        float64       `json:"upgrade_spell_power,omitempty"`
+	AchSpellPowerPct         float64       `json:"ach_spell_power_pct,omitempty"`
 
 	// Combat Defense & Recovery
 	MaxHP                    int64         `json:"max_hp"`
@@ -55,6 +58,8 @@ type EffectiveStats struct {
 
 	Lifesteal                float64       `json:"lifesteal"`
 	UpgradeLifesteal         float64       `json:"upgrade_lifesteal"`
+	SpellVamp                float64       `json:"spell_vamp,omitempty"`
+	UpgradeSpellVamp         float64       `json:"upgrade_spell_vamp,omitempty"`
 
 	ReviveDelay              time.Duration `json:"revive_delay"`
 	RegenInterval            time.Duration `json:"regen_interval"`
@@ -96,7 +101,9 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 		CritDamage:    snap.CritDamage,
 		DoubleHit:     snap.DoubleHit,
 		SpellDamage:   snap.SpellDamage,
+		SpellPower:    snap.SpellPower,
 		Lifesteal:     snap.Lifesteal,
+		SpellVamp:     snap.SpellVamp,
 		ReviveDelay:   snap.ReviveDelay,
 		RegenInterval: snap.RegenInterval,
 		RegenRate:     snap.RegenRate,
@@ -112,7 +119,9 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.UpgradeCritDamage = float64(snap.Upgrades.CritDamage) * 0.05
 	es.UpgradeDoubleHit = float64(snap.Upgrades.DoubleHit) * 0.15 / float64(MaxUpgradeLevel)
 	es.UpgradeLifesteal = float64(snap.Upgrades.Lifesteal) * 0.01
+	es.UpgradeSpellVamp = snap.SpellVamp
 	es.UpgradeSpellDamage = snap.SpellDamage
+	es.UpgradeSpellPower = snap.SpellPower
 	es.UpgradeXPPct = snap.XPBonus
 
 	// Pet contributions
@@ -139,6 +148,7 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 	es.SilverAchievementPct = snap.AchievementBonuses.SilverBonusPct
 	es.GoldAchievementPct = snap.AchievementBonuses.GoldBonusPct
 	es.XPAchievementPct = snap.AchievementBonuses.XPBonusPct
+	es.AchSpellPowerPct = snap.AchievementBonuses.SpellPowerPct
 
 	// Base MaxHP and Hit back-calculated
 	if 1.0+es.HPAchievementPct > 0 {

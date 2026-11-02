@@ -29,6 +29,18 @@
     "dot_ticks": 4
   },
   {
+    "id": "earth_seismic_slam",
+    "name": "Seismic Slam",
+    "school": "earth",
+    "icon": "💥",
+    "description": "Slams the ground with tectonic force, sundering the foe with pure earth strike damage.",
+    "interval": 14000000000,
+    "interval_min": 6000000000,
+    "unlock_cost": 40,
+    "damage_base": 28,
+    "damage_per_level": 5
+  },
+  {
     "id": "fire_flame_dart",
     "name": "Flame Dart",
     "school": "fire",
@@ -59,6 +71,19 @@
     "dot_ticks": 5
   },
   {
+    "id": "fire_combustion",
+    "name": "Combustion",
+    "school": "fire",
+    "icon": "🔥",
+    "description": "Ignites the foe in pure blazing fire, dealing heavy lingering burn damage over time.",
+    "interval": 10000000000,
+    "interval_min": 5000000000,
+    "unlock_cost": 45,
+    "dot_base": 12,
+    "dot_per_level": 3,
+    "dot_ticks": 6
+  },
+  {
     "id": "water_tidal_surge",
     "name": "Tidal Surge",
     "school": "water",
@@ -85,6 +110,20 @@
     "is_hot": false
   },
   {
+    "id": "water_glacial_grasp",
+    "name": "Glacial Grasp",
+    "school": "water",
+    "icon": "❄️",
+    "description": "Freezes the foe in bitter cold ice, dealing water strike damage and crippling their attack speed.",
+    "interval": 15000000000,
+    "interval_min": 7000000000,
+    "unlock_cost": 55,
+    "damage_base": 15,
+    "damage_per_level": 3,
+    "slow_enemy": 0.3,
+    "slow_duration": 6000000000
+  },
+  {
     "id": "wind_zephyr_flurry",
     "name": "Zephyr Flurry",
     "school": "wind",
@@ -107,6 +146,20 @@
     "unlock_cost": 70,
     "buff_crit_chance": 0.15,
     "buff_crit_damage": 0.35,
+    "buff_duration": 6000000000
+  },
+  {
+    "id": "wind_feral_tempest",
+    "name": "Feral Tempest",
+    "school": "wind",
+    "icon": "⚡",
+    "description": "Summons roaring gale winds around your companion pet, dealing wind strike damage and granting extreme attack speed.",
+    "interval": 20000000000,
+    "interval_min": 9000000000,
+    "unlock_cost": 60,
+    "damage_base": 12,
+    "damage_per_level": 3,
+    "buff_pet_speed": 0.5,
     "buff_duration": 6000000000
   }
 ]

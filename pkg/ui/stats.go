@@ -245,23 +245,28 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	compactHeader := termHeight > 0 && termHeight < 32
 
 	// Overhead: Header (title/tabs/progress/delim), Box borders (2 lines), Footer (4-5 lines)
-	overheadLines := 21
+	overheadLines := 20
 	if compactHeader {
 		overheadLines = 11
 		if termWidth < 76 {
 			overheadLines = 12
 		}
 	}
+	useSideBySide := termWidth >= 104 && len(entries) > 0
 	linesPerItem := 3
-	if termWidth < 70 {
+	if useSideBySide {
+		linesPerItem = 4
+	} else if termWidth < 70 {
 		linesPerItem = 4
 	}
 	avail := termHeight - overheadLines
 
-	useSideBySide := termWidth >= 104 && len(entries) > 0
 	itemsPerCol := 5
 	if termHeight > 32 && avail >= linesPerItem*2 {
-		itemsPerCol = max(4, avail/linesPerItem)
+		itemsPerCol = max(3, avail/linesPerItem)
+		if useSideBySide && termHeight <= 64 && itemsPerCol > 9 {
+			itemsPerCol = 9
+		}
 	} else if termHeight > 0 && termHeight < 24 {
 		itemsPerCol = max(2, avail/linesPerItem)
 	}
@@ -738,7 +743,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		}
 
 		totalPages := 1
-		if termHeight > 0 && termHeight < 40 {
+		if termHeight > 0 && termHeight < 68 {
 			totalPages = 2
 		}
 		page = max(0, min(page, totalPages-1))
@@ -830,13 +835,21 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 						pageRowsA = append(pageRowsA, r)
 					}
 				}
+				hasAbysm := false
 				for _, r := range rowsB {
-					if r.Category == "Economy" {
+					if r.Category == "Economy" || r.Category == "Abysm" {
 						pageRowsB = append(pageRowsB, r)
+						if r.Category == "Abysm" {
+							hasAbysm = true
+						}
 					}
 				}
 				cardATitle = "✨ Sorcery Mastery"
-				cardBTitle = "💰 Resource Economy"
+				if hasAbysm {
+					cardBTitle = "💰 Resource Economy & Abysm"
+				} else {
+					cardBTitle = "💰 Resource Economy"
+				}
 			}
 		}
 
@@ -1142,11 +1155,17 @@ func (t *Theme) renderAchievementEntry(st player.AchievementStatus, contentWidth
 		}
 	}
 
-	barWidth := min(20, max(6, contentWidth-45))
+	barWidth := min(20, max(4, contentWidth-45))
 	barStr := renderProgressBar(st.ProgressPct, barWidth)
 	var progText string
 	if st.IsMaxed {
 		progText = fmt.Sprintf("Progress: [%s] %.0f %s (Max Level Reached)", t.XP.Sprint(barStr), st.CurrentValue, st.Unit)
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: [%s] %.0f %s (MAX)", t.XP.Sprint(barStr), st.CurrentValue, st.Unit)
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: %.0f %s (MAX)", st.CurrentValue, st.Unit)
+		}
 	} else {
 		needed := math.Max(0, st.NextLevelReq-st.CurrentValue)
 		progText = fmt.Sprintf("Progress: [%s] %.0f / %.0f %s (%.1f%%, %.0f needed for Lvl %d)",
@@ -1161,10 +1180,23 @@ func (t *Theme) renderAchievementEntry(st player.AchievementStatus, contentWidth
 		}
 		if renderer.VisibleLen("    "+progText) > contentWidth {
 			overflow := renderer.VisibleLen("    "+progText) - contentWidth
-			shrunkWidth := max(4, barWidth-overflow)
-			shrunkBar := renderProgressBar(st.ProgressPct, shrunkWidth)
-			progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
-				t.XP.Sprint(shrunkBar), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+			shrunkWidth := barWidth - overflow
+			if shrunkWidth >= 2 {
+				shrunkBar := renderProgressBar(st.ProgressPct, shrunkWidth)
+				progText = fmt.Sprintf("Progress: [%s] %.0f/%.0f %s (%.0f req)",
+					t.XP.Sprint(shrunkBar), st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+			}
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: %.0f/%.0f %s (%.0f req)",
+				st.CurrentValue, st.NextLevelReq, st.Unit, needed)
+		}
+		if renderer.VisibleLen("    "+progText) > contentWidth {
+			progText = fmt.Sprintf("Progress: %s/%s %s (%s req)",
+				formatCompactNumber(int64(st.CurrentValue)),
+				formatCompactNumber(int64(st.NextLevelReq)),
+				st.Unit,
+				formatCompactNumber(int64(needed)))
 		}
 	}
 	lines = append(lines, "    "+progText)
@@ -1184,7 +1216,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	compactHeader := termHeight > 0 && termHeight < 32
 
 	// Overhead: Header (title/tabs/progress/delim), Box borders (2 lines), Footer (4-5 lines)
-	overheadLines := 21
+	overheadLines := 19
 	if compactHeader {
 		overheadLines = 11
 		if termWidth < 76 {
@@ -1457,9 +1489,13 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 			eff.UpgradeDoubleHit*100.0, eff.PetBuffDoubleHit*100.0, eff.AchDoubleHit*100.0)
 		renderRowTo(&lines, "⚡", "Double Strike", doubleVal, doubleBd, cWidth)
 
-		spellVal := fmt.Sprintf("+%.1f%%", eff.SpellDamage*100.0)
-		spellBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeSpellDamage*100.0)
-		renderRowTo(&lines, "✨", "Spell Damage", spellVal, spellBd, cWidth)
+		spellVal := fmt.Sprintf("+%.1f%%", eff.SpellPower*100.0)
+		var spellParts []string
+		spellParts = append(spellParts, fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeSpellPower*100.0))
+		if eff.AchSpellPowerPct > 0 {
+			spellParts = append(spellParts, fmt.Sprintf("Archmage (+%.1f%%)", eff.AchSpellPowerPct*100.0))
+		}
+		renderRowTo(&lines, "✨", "Spell Power", spellVal, strings.Join(spellParts, " + "), cWidth)
 
 		lines = append(lines, "")
 		lines = append(lines, t.AltTextBold.Sprint("  🛡️ DEFENSE & SUSTAIN ATTRIBUTES"))
@@ -1477,6 +1513,10 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 		lsVal := fmt.Sprintf("%.1f%% on hit", eff.Lifesteal*100.0)
 		lsBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeLifesteal*100.0)
 		renderRowTo(&lines, "🩸", "Life Steal", lsVal, lsBd, cWidth)
+
+		svVal := fmt.Sprintf("%.1f%% on spell hit", eff.SpellVamp*100.0)
+		svBd := fmt.Sprintf("Upgrades (+%.1f%%)", eff.UpgradeSpellVamp*100.0)
+		renderRowTo(&lines, "🦇", "Spell Vamp", svVal, svBd, cWidth)
 
 		healerVal := fmt.Sprintf("%.1f%% HP / %v (Revive: %v)", eff.RegenRate*100.0, eff.RegenInterval, eff.ReviveDelay)
 		healerBd := "Scales with Auto-Healer level"

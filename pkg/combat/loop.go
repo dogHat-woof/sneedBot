@@ -56,6 +56,7 @@ type SorceryContext struct {
 	IsEnemy    bool
 	IsDoT      bool
 	IsHoT      bool
+	IsCrit     bool
 	BuffDesc   string
 }
 
@@ -136,9 +137,28 @@ func (s *Session) RunBackground(ctx context.Context) {
 		pSnap := s.Player.Snapshot()
 		eSnap := s.Enemy.Snapshot()
 
+		var enemySlowUntil time.Time
+		var enemySlowPct float64
+
+		effectiveEnemyInterval := func(baseInterval time.Duration) time.Duration {
+			if !enemySlowUntil.IsZero() && time.Now().Before(enemySlowUntil) && enemySlowPct > 0 {
+				return time.Duration(float64(baseInterval) * (1.0 + enemySlowPct))
+			}
+			return baseInterval
+		}
+
+		effectivePetInterval := func(baseInterval time.Duration, snap player.Snapshot) time.Duration {
+			if snap.ActiveSpellBuff != nil && snap.ActiveSpellBuff.BonusPetSpeed > 0 {
+				speedMult := 1.0 - min(0.90, snap.ActiveSpellBuff.BonusPetSpeed)
+				return max(50*time.Millisecond, time.Duration(float64(baseInterval)*speedMult))
+			}
+			return baseInterval
+		}
+
 		curPlayerInterval := effectivePlayerInterval(pSnap)
 		playerTicker := time.NewTicker(curPlayerInterval)
-		enemyTicker := time.NewTicker(eSnap.Interval)
+		curEnemyInterval := effectiveEnemyInterval(eSnap.Interval)
+		enemyTicker := time.NewTicker(curEnemyInterval)
 		defer playerTicker.Stop()
 		defer enemyTicker.Stop()
 
@@ -146,7 +166,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 		var petTickerChan <-chan time.Time
 		var curPetInterval time.Duration
 		if pSnap.Pet != nil && pSnap.Pet.Interval > 0 {
-			curPetInterval = pSnap.Pet.Interval
+			curPetInterval = effectivePetInterval(pSnap.Pet.Interval, pSnap)
 			petTicker = time.NewTicker(curPetInterval)
 			petTickerChan = petTicker.C
 			defer petTicker.Stop()
@@ -250,17 +270,37 @@ func (s *Session) RunBackground(ctx context.Context) {
 						curPlayerInterval = targetPlayerInterval
 						playerTicker.Reset(curPlayerInterval)
 					}
+					if petTicker != nil && pSnap.Pet != nil {
+						targetPetInterval := effectivePetInterval(pSnap.Pet.Interval, pSnap)
+						if targetPetInterval != curPetInterval {
+							curPetInterval = targetPetInterval
+							petTicker.Reset(curPetInterval)
+						}
+					}
+				}
+				if !enemySlowUntil.IsZero() && now.After(enemySlowUntil) {
+					enemySlowUntil = time.Time{}
+					enemySlowPct = 0
+					if targetEnemyInterval := effectiveEnemyInterval(eSnap.Interval); targetEnemyInterval != curEnemyInterval {
+						curEnemyInterval = targetEnemyInterval
+						enemyTicker.Reset(curEnemyInterval)
+					}
 				}
 				if hoTTick != nil {
 					pSnap = s.Player.Snapshot()
 					if pSnap.HP > 0 {
+						msg := fmt.Sprintf("%s [%s] healed +%d HP from %s (%d HP)",
+							hoTTick.Icon, pSnap.Name, hoTTick.HealPerTick, hoTTick.SpellName, pSnap.HP)
+						if hoTTick.IsCrit {
+							msg = fmt.Sprintf("%s ⚡ CRIT! [%s] healed +%d HP from %s (%d HP)",
+								hoTTick.Icon, pSnap.Name, hoTTick.HealPerTick, hoTTick.SpellName, pSnap.HP)
+						}
 						select {
 						case <-ctx.Done():
 							return
 						case s.Events <- CombatEvent{
 							Type: EventStatusTick,
-							Message: fmt.Sprintf("%s [%s] healed +%d HP from %s (%d HP)",
-								hoTTick.Icon, pSnap.Name, hoTTick.HealPerTick, hoTTick.SpellName, pSnap.HP),
+							Message: msg,
 							SorceryData: &SorceryContext{
 								CasterName: pSnap.Name,
 								TargetName: pSnap.Name,
@@ -269,6 +309,7 @@ func (s *Session) RunBackground(ctx context.Context) {
 								Heal:       hoTTick.HealPerTick,
 								TargetHP:   pSnap.HP,
 								IsHoT:      true,
+								IsCrit:     hoTTick.IsCrit,
 							},
 						}:
 						}
@@ -291,26 +332,34 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// 1. Direct Burst Heal (Water, non-HoT)
 				if sorc.Heal > 0 && !sorc.IsHoT {
-					s.Player.ModifyHP(sorc.Heal)
+					critChance, critDamage := playerEffectiveCrit(pSnap)
+					heal, isCrit := rollSpellCrit(sorc.Heal, critChance, critDamage)
+					s.Player.ModifyHP(heal)
 					if s.Player != nil {
-						s.Player.RecordSpellHealing(sorc.ID, sorc.Heal)
+						s.Player.RecordSpellHealing(sorc.ID, heal)
 					}
 					curHP := s.Player.Snapshot().HP
+					msg := fmt.Sprintf("%s [%s] cast %s! Restored +%d HP! (%d HP)",
+						sorc.Icon, pSnap.Name, sorc.Name, heal, curHP)
+					if isCrit {
+						msg = fmt.Sprintf("%s ⚡ CRIT! [%s] cast %s! Restored +%d HP! (%d HP)",
+							sorc.Icon, pSnap.Name, sorc.Name, heal, curHP)
+					}
 					select {
 					case <-ctx.Done():
 						return
 					case s.Events <- CombatEvent{
 						Type: EventSorcery,
-						Message: fmt.Sprintf("%s [%s] cast %s! Restored +%d HP! (%d HP)",
-							sorc.Icon, pSnap.Name, sorc.Name, sorc.Heal, curHP),
+						Message: msg,
 						SorceryData: &SorceryContext{
 							CasterName: pSnap.Name,
 							TargetName: pSnap.Name,
 							SpellName:  sorc.Name,
 							School:     sorc.School,
 							Icon:       sorc.Icon,
-							Heal:       sorc.Heal,
+							Heal:       heal,
 							TargetHP:   curHP,
+							IsCrit:     isCrit,
 						},
 					}:
 					}
@@ -318,26 +367,40 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// 2. Direct Damage
 				if sorc.Damage > 0 {
-					newEnemyHP := s.Enemy.ModifyHP(-sorc.Damage)
+					critChance, critDamage := playerEffectiveCrit(pSnap)
+					dmg, isCrit := rollSpellCrit(sorc.Damage, critChance, critDamage)
+					newEnemyHP := s.Enemy.ModifyHP(-dmg)
 					if s.Player != nil {
-						s.Player.RecordDamageDealt(sorc.Damage)
-						s.Player.RecordSpellDamage(sorc.ID, sorc.Damage)
+						s.Player.RecordDamageDealt(dmg)
+						s.Player.RecordSpellDamage(sorc.ID, dmg)
+						if pSnap.SpellVamp > 0 && dmg > 0 {
+							vampHeal := int64(math.Round(float64(dmg) * pSnap.SpellVamp))
+							if vampHeal > 0 {
+								s.Player.ModifyHP(vampHeal)
+							}
+						}
+					}
+					msg := fmt.Sprintf("%s [%s] cast %s! %d dmg (%d HP left)",
+						sorc.Icon, pSnap.Name, sorc.Name, dmg, max(0, newEnemyHP))
+					if isCrit {
+						msg = fmt.Sprintf("%s ⚡ CRIT! [%s] cast %s! %d dmg (%d HP left)",
+							sorc.Icon, pSnap.Name, sorc.Name, dmg, max(0, newEnemyHP))
 					}
 					select {
 					case <-ctx.Done():
 						return
 					case s.Events <- CombatEvent{
 						Type: EventSorcery,
-						Message: fmt.Sprintf("%s [%s] cast %s! %d dmg (%d HP left)",
-							sorc.Icon, pSnap.Name, sorc.Name, sorc.Damage, max(0, newEnemyHP)),
+						Message: msg,
 						SorceryData: &SorceryContext{
 							CasterName: pSnap.Name,
 							TargetName: eSnap.Name,
 							SpellName:  sorc.Name,
 							School:     sorc.School,
 							Icon:       sorc.Icon,
-							Damage:     sorc.Damage,
+							Damage:     dmg,
 							TargetHP:   newEnemyHP,
+							IsCrit:     isCrit,
 						},
 					}:
 					}
@@ -458,6 +521,61 @@ func (s *Session) RunBackground(ctx context.Context) {
 					}
 				}
 
+				// 7. Slow Enemy Attack Speed (Water Glacial Grasp)
+				if sorc.SlowEnemy > 0 && sorc.SlowDuration > 0 {
+					enemySlowPct = sorc.SlowEnemy
+					enemySlowUntil = time.Now().Add(sorc.SlowDuration)
+					if targetEnemyInterval := effectiveEnemyInterval(eSnap.Interval); targetEnemyInterval != curEnemyInterval {
+						curEnemyInterval = targetEnemyInterval
+						enemyTicker.Reset(curEnemyInterval)
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! Slowed %s attack speed by %.0f%% for %v!",
+							sorc.Icon, pSnap.Name, sorc.Name, eSnap.Name, sorc.SlowEnemy*100, sorc.SlowDuration),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: eSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							BuffDesc:   fmt.Sprintf("-%.0f%% Enemy Speed", sorc.SlowEnemy*100),
+						},
+					}:
+					}
+				}
+
+				// 8. Buff Companion Pet Speed (Wind Feral Tempest)
+				if sorc.BuffDuration > 0 && sorc.BuffPetSpeed > 0 {
+					if petTicker != nil && pSnap.Pet != nil {
+						targetInterval := effectivePetInterval(pSnap.Pet.Interval, pSnap)
+						if targetInterval != curPetInterval {
+							curPetInterval = targetInterval
+							petTicker.Reset(curPetInterval)
+						}
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case s.Events <- CombatEvent{
+						Type: EventSorcery,
+						Message: fmt.Sprintf("%s [%s] cast %s! +%.0f%% Pet Speed for %v!",
+							sorc.Icon, pSnap.Name, sorc.Name, sorc.BuffPetSpeed*100, sorc.BuffDuration),
+						SorceryData: &SorceryContext{
+							CasterName: pSnap.Name,
+							TargetName: pSnap.Name,
+							SpellName:  sorc.Name,
+							School:     sorc.School,
+							Icon:       sorc.Icon,
+							BuffDesc:   fmt.Sprintf("+%.0f%% Pet Speed", sorc.BuffPetSpeed*100),
+						},
+					}:
+					}
+				}
+
 			case <-enemySpellTickerChan:
 				pSnap = s.Player.Snapshot()
 				eSnap = s.Enemy.Snapshot()
@@ -518,27 +636,41 @@ func (s *Session) RunBackground(ctx context.Context) {
 
 				// Tick DoT on enemy
 				if enemyDoT != nil && enemyDoT.ticksLeft > 0 && s.Enemy.HP() > 0 {
-					newEnemyHP := s.Enemy.ModifyHP(-enemyDoT.dmg)
+					critChance, critDamage := playerEffectiveCrit(pSnap)
+					dmg, isCrit := rollSpellCrit(enemyDoT.dmg, critChance, critDamage)
+					newEnemyHP := s.Enemy.ModifyHP(-dmg)
 					if s.Player != nil {
-						s.Player.RecordDamageDealt(enemyDoT.dmg)
-						s.Player.RecordSpellDamage(enemyDoT.spellID, enemyDoT.dmg)
+						s.Player.RecordDamageDealt(dmg)
+						s.Player.RecordSpellDamage(enemyDoT.spellID, dmg)
+						if pSnap.SpellVamp > 0 && dmg > 0 {
+							vampHeal := int64(math.Round(float64(dmg) * pSnap.SpellVamp))
+							if vampHeal > 0 {
+								s.Player.ModifyHP(vampHeal)
+							}
+						}
+					}
+					msg := fmt.Sprintf("%s [%s] took %d %s dmg from %s (%d HP left)",
+						enemyDoT.icon, eSnap.Name, dmg, enemyDoT.school, enemyDoT.spellName, max(0, newEnemyHP))
+					if isCrit {
+						msg = fmt.Sprintf("%s ⚡ CRIT! [%s] took %d %s dmg from %s (%d HP left)",
+							enemyDoT.icon, eSnap.Name, dmg, enemyDoT.school, enemyDoT.spellName, max(0, newEnemyHP))
 					}
 					select {
 					case <-ctx.Done():
 						return
 					case s.Events <- CombatEvent{
 						Type: EventStatusTick,
-						Message: fmt.Sprintf("%s [%s] took %d %s dmg from %s (%d HP left)",
-							enemyDoT.icon, eSnap.Name, enemyDoT.dmg, enemyDoT.school, enemyDoT.spellName, max(0, newEnemyHP)),
+						Message: msg,
 						SorceryData: &SorceryContext{
 							CasterName: pSnap.Name,
 							TargetName: eSnap.Name,
 							SpellName:  enemyDoT.spellName,
 							School:     enemyDoT.school,
 							Icon:       enemyDoT.icon,
-							Damage:     enemyDoT.dmg,
+							Damage:     dmg,
 							TargetHP:   newEnemyHP,
 							IsDoT:      true,
+							IsCrit:     isCrit,
 						},
 					}:
 					}
@@ -812,6 +944,34 @@ func awardGem(g *player.Gems, el sorcery.Element, count int64) {
 	case sorcery.Wind:
 		g.Wind += count
 	}
+}
+
+func playerEffectiveCrit(pSnap player.Snapshot) (float64, float64) {
+	chance := pSnap.CritChance
+	dmg := pSnap.CritDamage
+	if pSnap.ActiveSpellBuff != nil {
+		if pSnap.ActiveSpellBuff.BonusCrit > 0 {
+			chance = min(1.0, chance+pSnap.ActiveSpellBuff.BonusCrit)
+		}
+		if pSnap.ActiveSpellBuff.BonusCritDmg > 0 {
+			dmg += pSnap.ActiveSpellBuff.BonusCritDmg
+		}
+	}
+	return chance, dmg
+}
+
+func rollSpellCrit(baseVal int64, critChance, critDamage float64) (int64, bool) {
+	if baseVal <= 0 {
+		return 0, false
+	}
+	if critChance > 0 && rand.Float64() < critChance {
+		bonus := int64(math.Round(float64(baseVal) * critDamage))
+		if bonus < 1 && critDamage > 0 {
+			bonus = 1
+		}
+		return baseVal + bonus, true
+	}
+	return baseVal, false
 }
 
 func (s *Session) executePlayerAttack(ctx context.Context, pSnap player.Snapshot, eSnap enemy.Snapshot, isDouble bool, extraCrit ...float64) bool {

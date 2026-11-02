@@ -82,8 +82,13 @@ type Spell struct {
 	DoTTicks           int     `json:"dot_ticks,omitempty"`
 	PassiveProcChance  float64 `json:"passive_proc_chance,omitempty"`
 
+	// Status debuffs
+	SlowEnemy    float64       `json:"slow_enemy,omitempty"`
+	SlowDuration time.Duration `json:"slow_duration,omitempty"`
+
 	// Buff values
 	BuffSpeed      float64       `json:"buff_speed,omitempty"`
+	BuffPetSpeed   float64       `json:"buff_pet_speed,omitempty"`
 	BuffCritChance float64       `json:"buff_crit_chance,omitempty"`
 	BuffCritDamage float64       `json:"buff_crit_damage,omitempty"`
 	BuffDuration   time.Duration `json:"buff_duration,omitempty"`
@@ -173,6 +178,32 @@ func (s *Spell) EffectiveBuffSpeed(level int64) float64 {
 	return bonus
 }
 
+// EffectiveBuffPetSpeed computes companion attack interval reduction percentage.
+func (s *Spell) EffectiveBuffPetSpeed(level int64) float64 {
+	if s.BuffPetSpeed <= 0 {
+		return 0
+	}
+	level = max(1, level)
+	bonus := s.BuffPetSpeed + float64(level-1)*0.002
+	if bonus > 0.85 {
+		return 0.85 // Cap at 85% pet interval reduction
+	}
+	return bonus
+}
+
+// EffectiveSlowEnemy computes the enemy attack interval increase percentage.
+func (s *Spell) EffectiveSlowEnemy(level int64) float64 {
+	if s.SlowEnemy <= 0 {
+		return 0
+	}
+	level = max(1, level)
+	bonus := s.SlowEnemy + float64(level-1)*0.002
+	if bonus > 0.60 {
+		return 0.60 // Cap at 60% slow
+	}
+	return bonus
+}
+
 // EffectiveBuffCritChance computes temporary bonus critical strike chance.
 func (s *Spell) EffectiveBuffCritChance(level int64) float64 {
 	if s.BuffCritChance <= 0 {
@@ -201,13 +232,16 @@ func (s *Spell) EffectSummary(level int64) string {
 }
 
 // EffectSummaryWithBonus produces a readable breakdown of the spell's combat benefits
-// including an optional percentage spell damage bonus (e.g. 1.00 = +100% damage).
-func (s *Spell) EffectSummaryWithBonus(level int64, dmgBonus float64) string {
+// including an optional percentage spell power bonus (e.g. 1.00 = +100% damage & healing).
+func (s *Spell) EffectSummaryWithBonus(level int64, powerBonus float64) string {
 	level = max(1, level)
 	var parts []string
 
 	if s.HealBase > 0 {
 		heal := s.EffectiveHeal(level)
+		if powerBonus > 0 {
+			heal = int64(math.Round(float64(heal) * (1.0 + powerBonus)))
+		}
 		if s.IsHoT {
 			parts = append(parts, fmt.Sprintf("Heal %d HP over %d ticks", heal*int64(max(1, s.HealTicks)), max(1, s.HealTicks)))
 		} else {
@@ -216,15 +250,15 @@ func (s *Spell) EffectSummaryWithBonus(level int64, dmgBonus float64) string {
 	}
 	if s.DamageBase > 0 {
 		dmg := s.EffectiveDamage(level)
-		if dmgBonus > 0 {
-			dmg = int64(math.Round(float64(dmg) * (1.0 + dmgBonus)))
+		if powerBonus > 0 {
+			dmg = int64(math.Round(float64(dmg) * (1.0 + powerBonus)))
 		}
 		parts = append(parts, fmt.Sprintf("%d Strike Dmg", dmg))
 	}
 	if s.DoTBase > 0 {
 		dot := s.EffectiveDoT(level)
-		if dmgBonus > 0 {
-			dot = int64(math.Round(float64(dot) * (1.0 + dmgBonus)))
+		if powerBonus > 0 {
+			dot = int64(math.Round(float64(dot) * (1.0 + powerBonus)))
 		}
 		ticks := max(1, s.DoTTicks)
 		var dotName string
@@ -240,6 +274,12 @@ func (s *Spell) EffectSummaryWithBonus(level int64, dmgBonus float64) string {
 	}
 	if s.BuffSpeed > 0 {
 		parts = append(parts, fmt.Sprintf("+%.1f%% Speed (%vs)", s.EffectiveBuffSpeed(level)*100, s.BuffDuration.Seconds()))
+	}
+	if s.BuffPetSpeed > 0 {
+		parts = append(parts, fmt.Sprintf("+%.0f%% Pet Speed (%vs)", s.EffectiveBuffPetSpeed(level)*100, s.BuffDuration.Seconds()))
+	}
+	if s.SlowEnemy > 0 {
+		parts = append(parts, fmt.Sprintf("Slow Foe %.0f%% (%vs)", s.EffectiveSlowEnemy(level)*100, s.SlowDuration.Seconds()))
 	}
 	if s.BuffCritChance > 0 || s.BuffCritDamage > 0 {
 		parts = append(parts, fmt.Sprintf("+%.1f%% Crit / +%.1f%% Dmg (%vs)",
@@ -273,8 +313,11 @@ type Snapshot struct {
 	Damage            int64         `json:"damage"`
 	DoT               int64         `json:"dot"`
 	DoTTicks          int           `json:"dot_ticks"`
+	SlowEnemy         float64       `json:"slow_enemy"`
+	SlowDuration      time.Duration `json:"slow_duration"`
 	PassiveProcChance float64       `json:"passive_proc_chance"`
 	BuffSpeed         float64       `json:"buff_speed"`
+	BuffPetSpeed      float64       `json:"buff_pet_speed"`
 	BuffCritChance    float64       `json:"buff_crit_chance"`
 	BuffCritDamage    float64       `json:"buff_crit_damage"`
 	BuffDuration      time.Duration `json:"buff_duration"`
@@ -287,17 +330,21 @@ func (s *Spell) Snapshot(prog Progress) Snapshot {
 }
 
 // SnapshotWithBonus creates an immutable point-in-time copy of the spell template and progress,
-// applying an optional percentage spell damage bonus (e.g. 1.00 = +100% damage).
-func (s *Spell) SnapshotWithBonus(prog Progress, dmgBonus float64) Snapshot {
+// applying an optional percentage spell power bonus (e.g. 1.00 = +100% damage & healing).
+func (s *Spell) SnapshotWithBonus(prog Progress, powerBonus float64) Snapshot {
 	lvl := min(MaxSpellLevel, max(1, prog.Level))
 	dmg := s.EffectiveDamage(lvl)
 	dot := s.EffectiveDoT(lvl)
-	if dmgBonus > 0 {
+	heal := s.EffectiveHeal(lvl)
+	if powerBonus > 0 {
 		if dmg > 0 {
-			dmg = int64(math.Round(float64(dmg) * (1.0 + dmgBonus)))
+			dmg = int64(math.Round(float64(dmg) * (1.0 + powerBonus)))
 		}
 		if dot > 0 {
-			dot = int64(math.Round(float64(dot) * (1.0 + dmgBonus)))
+			dot = int64(math.Round(float64(dot) * (1.0 + powerBonus)))
+		}
+		if heal > 0 {
+			heal = int64(math.Round(float64(heal) * (1.0 + powerBonus)))
 		}
 	}
 	return Snapshot{
@@ -308,17 +355,20 @@ func (s *Spell) SnapshotWithBonus(prog Progress, dmgBonus float64) Snapshot {
 		Description:       s.Description,
 		Interval:          s.EffectiveInterval(lvl),
 		Level:             lvl,
-		Heal:              s.EffectiveHeal(lvl),
+		Heal:              heal,
 		IsHoT:             s.IsHoT,
 		HealTicks:         s.HealTicks,
 		Damage:            dmg,
 		DoT:               dot,
 		DoTTicks:          s.DoTTicks,
+		SlowEnemy:         s.EffectiveSlowEnemy(lvl),
+		SlowDuration:      s.SlowDuration,
 		PassiveProcChance: 0,
 		BuffSpeed:         s.EffectiveBuffSpeed(lvl),
+		BuffPetSpeed:      s.EffectiveBuffPetSpeed(lvl),
 		BuffCritChance:    s.EffectiveBuffCritChance(lvl),
 		BuffCritDamage:    s.EffectiveBuffCritDamage(lvl),
 		BuffDuration:      s.BuffDuration,
-		EffectDesc:        s.EffectSummaryWithBonus(lvl, dmgBonus),
+		EffectDesc:        s.EffectSummaryWithBonus(lvl, powerBonus),
 	}
 }

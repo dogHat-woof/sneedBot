@@ -17,7 +17,7 @@ func TestInitGameData(t *testing.T) {
 	}
 
 	spells := data.Sorceries.All()
-	if len(spells) != 8 {
-		t.Errorf("Expected 8 spells to be loaded, got %d", len(spells))
+	if len(spells) != 12 {
+		t.Errorf("Expected 12 spells to be loaded, got %d", len(spells))
 	}
 }

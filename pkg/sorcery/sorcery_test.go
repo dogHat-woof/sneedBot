@@ -13,15 +13,15 @@ func TestSorceryCacheAndDefaults(t *testing.T) {
 	}
 
 	all := cache.All()
-	if len(all) != 8 {
-		t.Fatalf("Expected 8 spells across 4 schools, got %d", len(all))
+	if len(all) != 12 {
+		t.Fatalf("Expected 12 spells across 4 schools, got %d", len(all))
 	}
 
-	// 2 spells per school
+	// 3 spells per school
 	for _, el := range AllElements {
 		schoolSpells := cache.GetBySchool(el)
-		if len(schoolSpells) != 2 {
-			t.Errorf("Expected 2 spells for school %s, got %d", el, len(schoolSpells))
+		if len(schoolSpells) != 3 {
+			t.Errorf("Expected 3 spells for school %s, got %d", el, len(schoolSpells))
 		}
 	}
 
@@ -147,8 +147,8 @@ func TestSorceryEffectsScaling(t *testing.T) {
 func TestAllDefaultSpellsEffectsAndPrintouts(t *testing.T) {
 	cache := DefaultCache()
 	spells := cache.All()
-	if len(spells) != 8 {
-		t.Fatalf("Expected 8 default spells, got %d", len(spells))
+	if len(spells) != 12 {
+		t.Fatalf("Expected 12 default spells, got %d", len(spells))
 	}
 
 	for _, s := range spells {
@@ -231,6 +231,32 @@ func TestAllDefaultSpellsEffectsAndPrintouts(t *testing.T) {
 				}
 				if !strings.Contains(snap.EffectDesc, "Crit") || strings.Contains(snap.EffectDesc, "Speed") {
 					t.Errorf("wind_tailwind_surge: effect desc should mention Crit and NOT Speed, got %q", snap.EffectDesc)
+				}
+
+			case "earth_seismic_slam":
+				if snap.Damage <= 0 || snap.DoT != 0 || snap.Heal != 0 {
+					t.Errorf("earth_seismic_slam: expected pure damage strike > 0 at lvl %d, got dmg=%d dot=%d heal=%d", lvl, snap.Damage, snap.DoT, snap.Heal)
+				}
+				if !strings.Contains(snap.EffectDesc, "Strike") {
+					t.Errorf("earth_seismic_slam: effect desc should mention Strike, got %q", snap.EffectDesc)
+				}
+
+			case "fire_combustion":
+				if snap.Damage != 0 || snap.DoT <= 0 || snap.DoTTicks <= 0 {
+					t.Errorf("fire_combustion: expected pure DoT burn at lvl %d, got dmg=%d dot=%d ticks=%d", lvl, snap.Damage, snap.DoT, snap.DoTTicks)
+				}
+				if !strings.Contains(snap.EffectDesc, "Burn") {
+					t.Errorf("fire_combustion: effect desc should mention Burn, got %q", snap.EffectDesc)
+				}
+
+			case "water_glacial_grasp":
+				if snap.Damage <= 0 || snap.SlowEnemy <= 0 || snap.SlowDuration <= 0 {
+					t.Errorf("water_glacial_grasp: expected damage strike + slow at lvl %d, got dmg=%d slow=%f", lvl, snap.Damage, snap.SlowEnemy)
+				}
+
+			case "wind_feral_tempest":
+				if snap.Damage <= 0 || snap.BuffPetSpeed <= 0 || snap.BuffDuration <= 0 {
+					t.Errorf("wind_feral_tempest: expected damage strike + companion speed buff at lvl %d, got dmg=%d petSpeed=%f", lvl, snap.Damage, snap.BuffPetSpeed)
 				}
 			}
 		}

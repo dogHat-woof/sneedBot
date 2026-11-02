@@ -48,7 +48,7 @@ func NewCache(spells []*Spell) *Cache {
 	return c
 }
 
-// DefaultSpells returns the canonical 8 baseline sorceries (2 per school).
+// DefaultSpells returns the canonical 12 baseline sorceries (3 per school).
 func DefaultSpells() []*Spell {
 	return []*Spell{
 		// 1. Earth School
@@ -80,6 +80,18 @@ func DefaultSpells() []*Spell {
 			DoTBase:        3,
 			DoTPerLevel:    1,
 			DoTTicks:       4,
+		},
+		{
+			ID:             "earth_seismic_slam",
+			Name:           "Seismic Slam",
+			School:         Earth,
+			Icon:           "💥",
+			Description:    "Slams the ground with tectonic force, sundering the foe with pure earth strike damage.",
+			Interval:       14 * time.Second,
+			IntervalMin:    6 * time.Second,
+			UnlockCost:     40,
+			DamageBase:     28,
+			DamagePerLevel: 5,
 		},
 
 		// 2. Fire School
@@ -113,6 +125,19 @@ func DefaultSpells() []*Spell {
 			DoTPerLevel:    2,
 			DoTTicks:       5,
 		},
+		{
+			ID:          "fire_combustion",
+			Name:        "Combustion",
+			School:      Fire,
+			Icon:        "🔥",
+			Description: "Ignites the foe in pure blazing fire, dealing heavy lingering burn damage over time.",
+			Interval:    10 * time.Second,
+			IntervalMin: 5 * time.Second,
+			UnlockCost:  45,
+			DoTBase:     12,
+			DoTPerLevel: 3,
+			DoTTicks:    6,
+		},
 
 		// 3. Water School
 		{
@@ -141,6 +166,20 @@ func DefaultSpells() []*Spell {
 			HealPerLevel: 6,
 			IsHoT:        false,
 		},
+		{
+			ID:             "water_glacial_grasp",
+			Name:           "Glacial Grasp",
+			School:         Water,
+			Icon:           "❄️",
+			Description:    "Freezes the foe in bitter cold ice, dealing water strike damage and crippling their attack speed.",
+			Interval:       15 * time.Second,
+			IntervalMin:    7 * time.Second,
+			UnlockCost:     55,
+			DamageBase:     15,
+			DamagePerLevel: 3,
+			SlowEnemy:      0.30,
+			SlowDuration:   6 * time.Second,
+		},
 
 		// 4. Wind School
 		{
@@ -166,6 +205,20 @@ func DefaultSpells() []*Spell {
 			UnlockCost:     70,
 			BuffCritChance: 0.15,
 			BuffCritDamage: 0.35,
+			BuffDuration:   6 * time.Second,
+		},
+		{
+			ID:             "wind_feral_tempest",
+			Name:           "Feral Tempest",
+			School:         Wind,
+			Icon:           "⚡",
+			Description:    "Summons roaring gale winds around your companion pet, dealing wind strike damage and granting extreme attack speed.",
+			Interval:       20 * time.Second,
+			IntervalMin:    9 * time.Second,
+			UnlockCost:     60,
+			DamageBase:     12,
+			DamagePerLevel: 3,
+			BuffPetSpeed:   0.50,
 			BuffDuration:   6 * time.Second,
 		},
 	}

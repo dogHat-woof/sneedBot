@@ -763,11 +763,19 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		},
 		{
 			Key:         "11",
-			Name:        "Spell Damage",
-			Level:       pSnap.Upgrades.SpellDamage,
+			Name:        "Spell Power",
+			Level:       pSnap.Upgrades.SpellPower,
 			MaxLevel:    player.MaxUpgradeLevel,
-			CurrentStat: fmt.Sprintf("+%.1f%%", pSnap.SpellDamage*100),
-			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.SpellDamage),
+			CurrentStat: fmt.Sprintf("+%.1f%%", pSnap.SpellPower*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.SpellPower),
+		},
+		{
+			Key:         "12",
+			Name:        "Spell Vamp",
+			Level:       pSnap.Upgrades.SpellVamp,
+			MaxLevel:    player.MaxUpgradeLevel,
+			CurrentStat: fmt.Sprintf("%.1f%%", pSnap.SpellVamp*100),
+			Cost:        player.CalculateUpgradeCost(pSnap.Upgrades.SpellVamp),
 		},
 	}
 
@@ -1685,18 +1693,26 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		},
 		{
 			Key:         "9",
-			Type:        player.PrestigeSpellDamage,
-			Name:        "Spell Damage",
-			Level:       pSnap.Prestige.SpellDamage,
-			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.SpellDamage)*1.0),
-			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.SpellDamage),
+			Type:        player.PrestigeSpellPower,
+			Name:        "Spell Power",
+			Level:       pSnap.Prestige.SpellPower,
+			CurrentStat: fmt.Sprintf("+%.1f%%", float64(pSnap.Prestige.SpellPower)*1.0),
+			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.SpellPower),
+		},
+		{
+			Key:         "10",
+			Type:        player.PrestigeSpellVamp,
+			Name:        "Spell Vamp",
+			Level:       pSnap.Prestige.SpellVamp,
+			CurrentStat: fmt.Sprintf("+%.2f%%", float64(pSnap.Prestige.SpellVamp)*0.1),
+			Cost:        player.CalculatePrestigeUpgradeCost(pSnap.Prestige.SpellVamp),
 		},
 	}
 
-	// Filter spells for transcendence (non-wind spells)
+	// Filter spells for transcendence (damage/heal/dot spells)
 	var transSpells []*sorcery.Spell
 	for _, sp := range allSpells {
-		if sp.School != sorcery.Wind {
+		if sp.School != sorcery.Wind || sp.DamagePerLevel > 0 {
 			transSpells = append(transSpells, sp)
 		}
 	}

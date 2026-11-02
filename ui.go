@@ -1068,7 +1068,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 	var transSpells []*sorcery.Spell
 	for _, sp := range allSpells {
-		if sp.School != sorcery.Wind {
+		if sp.School != sorcery.Wind || sp.DamagePerLevel > 0 {
 			transSpells = append(transSpells, sp)
 		}
 	}

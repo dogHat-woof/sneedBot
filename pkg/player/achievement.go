@@ -32,6 +32,8 @@ const (
 	AchievementHighRoller AchievementID = "high_roller"
 	// AchievementScholar boosts XP Gain based on unique enemy discoveries in the Bestiary.
 	AchievementScholar AchievementID = "scholar"
+	// AchievementArchmage boosts Spell Power based on total spell damage dealt and healing done.
+	AchievementArchmage AchievementID = "archmage"
 )
 
 // Achievement defines the progression metrics, requirement curve, and stat rewards for an achievement.
@@ -262,6 +264,31 @@ var AllAchievements = []Achievement{
 			return float64(meta.TotalSpellsCast)
 		},
 	},
+	{
+		ID:          AchievementArchmage,
+		Name:        "Grand Archmage",
+		Icon:        "🔮",
+		Category:    "Sorcery",
+		Description: "Channel destructive spell damage and restorative healing in battle to empower your arcane potency.",
+		BuffDesc:    "+1.0% Spell Power per level (up to +100%)",
+		MetricName:  "Spell Potency",
+		Unit:        "potency",
+		MaxLevel:    MaxAchievementLevel,
+		ReqFunc: func(l int) float64 {
+			return intSum(l, func(i int) int {
+				return 40 + 25*i + 3*i*i
+			})
+		},
+		BonusFunc: func(l int) float64 {
+			if l >= MaxAchievementLevel {
+				return 1.0
+			}
+			return float64(l) * 0.01
+		},
+		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
+			return float64(meta.TotalSpellDamageDealt + meta.TotalSpellHealingDone)
+		},
+	},
 }
 
 // CalculateAchievementLevel determines the highest milestone achieved given the current metric value.
@@ -317,6 +344,8 @@ func (as AchievementStatus) FormatBonus() string {
 		return fmt.Sprintf("+%.2f%% Double Hit", as.CurrentBonus*100.0)
 	case AchievementScholar:
 		return fmt.Sprintf("+%.1f%% Experience Gain", as.CurrentBonus*100.0)
+	case AchievementArchmage:
+		return fmt.Sprintf("+%.1f%% Spell Power", as.CurrentBonus*100.0)
 	default:
 		return fmt.Sprintf("+%.1f%% Bonus", as.CurrentBonus*100.0)
 	}
@@ -334,6 +363,8 @@ type AchievementBonuses struct {
 	GoldBonusPct   float64 // Additive Gold drop bonus (e.g. 0.05 = +5.0% Gold)
 	DoubleHit      float64 // Additive Double Hit chance bonus (e.g. 0.01 = +1.0% Double)
 	XPBonusPct     float64 // Additive Experience gain bonus (e.g. 0.05 = +5.0% XP)
+	SpellPowerPct  float64 // Additive Spell Power bonus (e.g. 0.15 = +15% Spell Power)
+	SpellDamagePct float64 // Alias for SpellPowerPct
 }
 
 // EvaluateAchievements evaluates all achievements against the provided meta statistics and snapshot.
@@ -406,6 +437,9 @@ func EvaluateAchievements(meta MetaStats, snap Snapshot) ([]AchievementStatus, A
 			bonuses.DoubleHit += curBonus
 		case AchievementScholar:
 			bonuses.XPBonusPct += curBonus
+		case AchievementArchmage:
+			bonuses.SpellPowerPct += curBonus
+			bonuses.SpellDamagePct += curBonus
 		}
 	}
 

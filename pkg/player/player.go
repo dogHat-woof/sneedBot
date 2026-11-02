@@ -265,7 +265,9 @@ type CombatStats struct {
 	Lifesteal       float64       `json:"lifesteal"`
 	DoubleHit       float64       `json:"double_hit"`
 	XPBonus         float64       `json:"xp_bonus,omitempty"`
+	SpellPower      float64       `json:"spell_power,omitempty"`
 	SpellDamage     float64       `json:"spell_damage,omitempty"`
+	SpellVamp       float64       `json:"spell_vamp,omitempty"`
 	ReviveDelay     time.Duration `json:"revive_delay"`
 	RegenInterval   time.Duration `json:"regen_interval"`
 	RegenRate       float64       `json:"regen_rate"`
@@ -344,9 +346,14 @@ const (
 	UpgradeDoubleHit
 	// UpgradeXPBonus increases experience gained from defeating enemies (up to +100% at Level 99).
 	UpgradeXPBonus
-	// UpgradeSpellDamage increases sorcery strike and DoT damage (up to +100% at Level 99).
-	UpgradeSpellDamage
+	// UpgradeSpellPower increases sorcery strike and DoT damage as well as spell healing (up to +100% at Level 99).
+	UpgradeSpellPower
+	// UpgradeSpellVamp heals the player for a percentage of spell damage dealt.
+	UpgradeSpellVamp
 )
+
+// UpgradeSpellDamage is an alias for UpgradeSpellPower.
+const UpgradeSpellDamage = UpgradeSpellPower
 
 // MaxUpgradeLevel defines the highest level achievable for any upgrade.
 const MaxUpgradeLevel = 99
@@ -363,7 +370,8 @@ var AllUpgradeTypes = []UpgradeType{
 	UpgradeLifesteal,
 	UpgradeDoubleHit,
 	UpgradeXPBonus,
-	UpgradeSpellDamage,
+	UpgradeSpellPower,
+	UpgradeSpellVamp,
 }
 
 // Name returns the human-readable display name of the upgrade.
@@ -389,8 +397,10 @@ func (u UpgradeType) Name() string {
 		return "Double Hit"
 	case UpgradeXPBonus:
 		return "XP Scaling"
-	case UpgradeSpellDamage:
-		return "Spell Damage"
+	case UpgradeSpellPower:
+		return "Spell Power"
+	case UpgradeSpellVamp:
+		return "Spell Vamp"
 	default:
 		return "Unknown"
 	}
@@ -425,7 +435,9 @@ type UpgradeLevels struct {
 	Lifesteal   int `json:"lifesteal"`
 	DoubleHit   int `json:"double_hit"`
 	XPBonus     int `json:"xp_bonus,omitempty"`
+	SpellPower  int `json:"spell_power,omitempty"`
 	SpellDamage int `json:"spell_damage,omitempty"`
+	SpellVamp   int `json:"spell_vamp,omitempty"`
 }
 
 // Get returns the current level of a specified upgrade type.
@@ -451,19 +463,21 @@ func (u UpgradeLevels) Get(t UpgradeType) int {
 		return u.DoubleHit
 	case UpgradeXPBonus:
 		return u.XPBonus
-	case UpgradeSpellDamage:
-		return u.SpellDamage
+	case UpgradeSpellPower:
+		return max(u.SpellPower, u.SpellDamage)
+	case UpgradeSpellVamp:
+		return u.SpellVamp
 	default:
 		return 0
 	}
 }
 
-// TotalPurchased returns the total number of purchased upgrade levels across all 11 upgrade stats.
+// TotalPurchased returns the total number of purchased upgrade levels across all 12 upgrade stats.
 func (u UpgradeLevels) TotalPurchased() int {
-	return u.MaxHP + u.Hit + u.HitChance + u.Speed + u.CritChance + u.CritDamage + u.AutoHealer + u.Lifesteal + u.DoubleHit + u.XPBonus + u.SpellDamage
+	return u.MaxHP + u.Hit + u.HitChance + u.Speed + u.CritChance + u.CritDamage + u.AutoHealer + u.Lifesteal + u.DoubleHit + u.XPBonus + max(u.SpellPower, u.SpellDamage) + u.SpellVamp
 }
 
-// MaxPurchasable returns the maximum total upgrade levels possible (11 stats * 99 = 1089).
+// MaxPurchasable returns the maximum total upgrade levels possible (12 stats * 99 = 1188).
 func (u UpgradeLevels) MaxPurchasable() int {
 	return len(AllUpgradeTypes) * MaxUpgradeLevel
 }
@@ -546,8 +560,12 @@ const (
 	PrestigeLifesteal
 	PrestigeDoubleHit
 	PrestigeXPBonus
-	PrestigeSpellDamage
+	PrestigeSpellPower
+	PrestigeSpellVamp
 )
+
+// PrestigeSpellDamage is an alias for PrestigeSpellPower.
+const PrestigeSpellDamage = PrestigeSpellPower
 
 // AllPrestigeUpgradeTypes contains all allowed prestige stat upgrade types.
 var AllPrestigeUpgradeTypes = []PrestigeUpgradeType{
@@ -559,7 +577,8 @@ var AllPrestigeUpgradeTypes = []PrestigeUpgradeType{
 	PrestigeLifesteal,
 	PrestigeDoubleHit,
 	PrestigeXPBonus,
-	PrestigeSpellDamage,
+	PrestigeSpellPower,
+	PrestigeSpellVamp,
 }
 
 // Name returns the human-readable display name for the prestige upgrade.
@@ -581,8 +600,10 @@ func (u PrestigeUpgradeType) Name() string {
 		return "Double Hit"
 	case PrestigeXPBonus:
 		return "XP Scaling"
-	case PrestigeSpellDamage:
-		return "Spell Damage"
+	case PrestigeSpellPower:
+		return "Spell Power"
+	case PrestigeSpellVamp:
+		return "Spell Vamp"
 	default:
 		return "Unknown"
 	}
@@ -598,7 +619,9 @@ type PrestigeUpgrades struct {
 	Lifesteal   int `json:"lifesteal"`
 	DoubleHit   int `json:"double_hit"`
 	XPBonus     int `json:"xp_bonus,omitempty"`
+	SpellPower  int `json:"spell_power,omitempty"`
 	SpellDamage int `json:"spell_damage,omitempty"`
+	SpellVamp   int `json:"spell_vamp,omitempty"`
 }
 
 // Get returns the current prestige level for the specified stat.
@@ -620,8 +643,10 @@ func (p PrestigeUpgrades) Get(t PrestigeUpgradeType) int {
 		return p.DoubleHit
 	case PrestigeXPBonus:
 		return p.XPBonus
-	case PrestigeSpellDamage:
-		return p.SpellDamage
+	case PrestigeSpellPower:
+		return max(p.SpellPower, p.SpellDamage)
+	case PrestigeSpellVamp:
+		return p.SpellVamp
 	default:
 		return 0
 	}
@@ -629,7 +654,7 @@ func (p PrestigeUpgrades) Get(t PrestigeUpgradeType) int {
 
 // TotalPurchased returns the cumulative total of all prestige upgrades bought.
 func (p PrestigeUpgrades) TotalPurchased() int {
-	return p.MaxHP + p.Hit + p.Speed + p.CritDamage + p.AutoHealer + p.Lifesteal + p.DoubleHit + p.XPBonus + p.SpellDamage
+	return p.MaxHP + p.Hit + p.Speed + p.CritDamage + p.AutoHealer + p.Lifesteal + p.DoubleHit + p.XPBonus + max(p.SpellPower, p.SpellDamage) + p.SpellVamp
 }
 
 // CalculatePrestigeUpgradeCost returns the Night Crystal (🔮) cost for advancing a prestige stat from level to level+1.
@@ -800,7 +825,9 @@ type ActiveSpellBuff struct {
 	BonusCrit      float64       `json:"bonus_crit"`
 	BonusCritDmg   float64       `json:"bonus_crit_dmg"`
 	BonusSpeed     float64       `json:"bonus_speed"`
+	BonusPetSpeed  float64       `json:"bonus_pet_speed,omitempty"`
 	IsHoT          bool          `json:"is_hot,omitempty"`
+	IsCrit         bool          `json:"is_crit,omitempty"`
 	HealPerTick    int64         `json:"heal_per_tick,omitempty"`
 	TicksRemaining int           `json:"ticks_remaining,omitempty"`
 	NextTickAt     time.Time     `json:"next_tick_at,omitempty"`
@@ -930,12 +957,29 @@ func NewPlayerFromSave(data SaveData) *Player {
 		baseXP := min(1.0, math.Round((float64(data.Upgrades.XPBonus)*1.0/float64(MaxUpgradeLevel))*10000)/10000)
 		stats.XPBonus = math.Round((baseXP+float64(data.Prestige.XPBonus)*0.01)*10000) / 10000
 	}
-	if stats.SpellDamage < 0 {
+	if stats.SpellPower == 0 && stats.SpellDamage > 0 {
+		stats.SpellPower = stats.SpellDamage
+	}
+	if stats.SpellDamage == 0 && stats.SpellPower > 0 {
+		stats.SpellDamage = stats.SpellPower
+	}
+	if stats.SpellPower < 0 {
+		stats.SpellPower = 0.0
 		stats.SpellDamage = 0.0
 	}
-	if stats.SpellDamage == 0 && (data.Upgrades.SpellDamage > 0 || data.Prestige.SpellDamage > 0) {
-		baseSpell := min(1.0, math.Round((float64(data.Upgrades.SpellDamage)*1.0/float64(MaxUpgradeLevel))*10000)/10000)
-		stats.SpellDamage = math.Round((baseSpell+float64(data.Prestige.SpellDamage)*0.01)*10000) / 10000
+	spellLvl := max(data.Upgrades.SpellPower, data.Upgrades.SpellDamage)
+	prestigeSpellLvl := max(data.Prestige.SpellPower, data.Prestige.SpellDamage)
+	if stats.SpellPower == 0 && (spellLvl > 0 || prestigeSpellLvl > 0) {
+		baseSpell := min(1.0, math.Round((float64(spellLvl)*1.0/float64(MaxUpgradeLevel))*10000)/10000)
+		stats.SpellPower = math.Round((baseSpell+float64(prestigeSpellLvl)*0.01)*10000) / 10000
+		stats.SpellDamage = stats.SpellPower
+	}
+	if stats.SpellVamp < 0 {
+		stats.SpellVamp = 0.0
+	}
+	if stats.SpellVamp == 0 && (data.Upgrades.SpellVamp > 0 || data.Prestige.SpellVamp > 0) {
+		baseVamp := min(0.20, math.Round((float64(data.Upgrades.SpellVamp)*0.20/float64(MaxUpgradeLevel))*10000)/10000)
+		stats.SpellVamp = min(0.50, math.Round((baseVamp+float64(data.Prestige.SpellVamp)*0.001)*10000)/10000)
 	}
 	if stats.ReviveDelay <= 0 || (stats.ReviveDelay == 10*time.Second && data.Upgrades.AutoHealer == 0) {
 		stats.ReviveDelay = 60 * time.Second
@@ -1158,18 +1202,6 @@ func (p *Player) Snapshot() Snapshot {
 		}
 	}
 
-	var sorcerySnap *sorcery.Snapshot
-	if p.equippedSorcery != "" && p.sorceryCache != nil {
-		if spellTmpl, ok := p.sorceryCache.Get(p.equippedSorcery); ok {
-			prog := spellsCopy[p.equippedSorcery]
-			if prog.Level <= 0 && prog.Unlocked {
-				prog.Level = 1
-			}
-			snap := spellTmpl.SnapshotWithBonus(prog, stats.SpellDamage)
-			sorcerySnap = &snap
-		}
-	}
-
 	achStatuses, achBonuses := EvaluateAchievements(metaCopy, Snapshot{
 		BaseStats:   p.base,
 		CombatStats: stats,
@@ -1201,6 +1233,23 @@ func (p *Player) Snapshot() Snapshot {
 	}
 	if achBonuses.DoubleHit > 0 {
 		stats.DoubleHit = min(1.0, stats.DoubleHit+achBonuses.DoubleHit)
+	}
+	if achBonuses.SpellPowerPct > 0 {
+		stats.SpellPower += achBonuses.SpellPowerPct
+	}
+	stats.SpellDamage = stats.SpellPower
+	stats.SpellVamp = p.stats.SpellVamp
+
+	var sorcerySnap *sorcery.Snapshot
+	if p.equippedSorcery != "" && p.sorceryCache != nil {
+		if spellTmpl, ok := p.sorceryCache.Get(p.equippedSorcery); ok {
+			prog := spellsCopy[p.equippedSorcery]
+			if prog.Level <= 0 && prog.Unlocked {
+				prog.Level = 1
+			}
+			snap := spellTmpl.SnapshotWithBonus(prog, stats.SpellPower)
+			sorcerySnap = &snap
+		}
 	}
 
 	baseCopy := p.base
@@ -1636,6 +1685,39 @@ func (p *Player) effectiveMaxHPLocked() int64 {
 		return int64(math.Round(float64(baseMax) * (1.0 + bonus)))
 	}
 	return baseMax
+}
+
+// effectiveCritLocked computes effective crit chance and crit damage while holding p.mu.
+func (p *Player) effectiveCritLocked() (float64, float64) {
+	chance := p.stats.CritChance
+	dmg := p.stats.CritDamage
+
+	if p.equippedPet != "" && p.petCache != nil {
+		if petTmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			chance = min(1.0, chance+petTmpl.BuffCritChance)
+			dmg += petTmpl.BuffCritDamage
+		}
+	}
+
+	artisanLvl := CalculateAchievementLevel(float64(p.meta.TotalUpgradesPurchased), MaxAchievementLevel, AllAchievements[2].ReqFunc)
+	if artisanLvl > 0 {
+		chance = min(1.0, chance+AllAchievements[2].BonusFunc(artisanLvl))
+	}
+
+	devastatorLvl := CalculateAchievementLevel(float64(p.meta.TotalDamageDealt), MaxAchievementLevel, AllAchievements[3].ReqFunc)
+	if devastatorLvl > 0 {
+		dmg += AllAchievements[3].BonusFunc(devastatorLvl)
+		dmg = math.Round(dmg*10000) / 10000
+	}
+
+	if p.activeSpellBuff.BonusCrit > 0 {
+		chance = min(1.0, chance+p.activeSpellBuff.BonusCrit)
+	}
+	if p.activeSpellBuff.BonusCritDmg > 0 {
+		dmg += p.activeSpellBuff.BonusCritDmg
+	}
+
+	return chance, dmg
 }
 
 // ModifyHP safely adjusts health and returns the updated HP
@@ -2521,12 +2603,26 @@ func (p *Player) TickSpellState(now time.Time) (hoTTick *ActiveSpellBuff, buffEx
 			return nil, true
 		}
 		if !now.Before(p.activeSpellBuff.NextTickAt) {
+			critChance, critDamage := p.effectiveCritLocked()
+			healAmount := p.activeSpellBuff.HealPerTick
+			isCrit := false
+			if critChance > 0 && rand.Float64() < critChance {
+				isCrit = true
+				bonus := int64(math.Round(float64(healAmount) * critDamage))
+				if bonus < 1 && critDamage > 0 && healAmount > 0 {
+					bonus = 1
+				}
+				healAmount += bonus
+			}
+
 			if p.stats.HP > 0 && !p.stats.IsReviving {
 				effMax := p.effectiveMaxHPLocked()
-				p.stats.HP = max(0, min(effMax, p.stats.HP+p.activeSpellBuff.HealPerTick))
-				p.recordSpellHealingLocked(p.activeSpellBuff.SpellID, p.activeSpellBuff.HealPerTick)
+				p.stats.HP = max(0, min(effMax, p.stats.HP+healAmount))
+				p.recordSpellHealingLocked(p.activeSpellBuff.SpellID, healAmount)
 			}
 			tickCopy := p.activeSpellBuff
+			tickCopy.HealPerTick = healAmount
+			tickCopy.IsCrit = isCrit
 			hoTTick = &tickCopy
 
 			p.activeSpellBuff.TicksRemaining--
@@ -2567,6 +2663,12 @@ func (p *Player) TickSpellState(now time.Time) (hoTTick *ActiveSpellBuff, buffEx
 	return nil, false
 }
 
+func (p *Player) effectiveSpellPowerLocked() float64 {
+	bonus := max(p.stats.SpellPower, p.stats.SpellDamage)
+	_, achBonuses := EvaluateAchievements(p.meta, Snapshot{BaseStats: p.base, CombatStats: p.stats, Upgrades: p.upgrades, Meta: p.meta})
+	return bonus + achBonuses.SpellPowerPct
+}
+
 // TryTriggerSpell checks if the player's equipped spell cooldown has completed (and no buff is active).
 // If ready, it activates any associated player buff and schedules the next cooldown (starting after buff expiry for buff spells).
 func (p *Player) TryTriggerSpell(now time.Time) (*sorcery.Snapshot, bool) {
@@ -2590,7 +2692,7 @@ func (p *Player) TryTriggerSpell(now time.Time) (*sorcery.Snapshot, bool) {
 	if prog.Level <= 0 {
 		prog.Level = 1
 	}
-	sorc := spellTmpl.SnapshotWithBonus(prog, p.stats.SpellDamage)
+	sorc := spellTmpl.SnapshotWithBonus(prog, p.effectiveSpellPowerLocked())
 	if sorc.Interval <= 0 {
 		return nil, false
 	}
@@ -2640,6 +2742,18 @@ func (p *Player) TryTriggerSpell(now time.Time) (*sorcery.Snapshot, bool) {
 			Icon:          sorc.Icon,
 			Description:   fmt.Sprintf("+%.0f%% Speed", sorc.BuffSpeed*100),
 			BonusSpeed:    sorc.BuffSpeed,
+			CooldownAfter: sorc.Interval,
+			ExpiresAt:     expiresAt,
+		}
+		p.spellCooldownUntil = expiresAt.Add(sorc.Interval)
+	} else if sorc.BuffDuration > 0 && sorc.BuffPetSpeed > 0 {
+		expiresAt := now.Add(sorc.BuffDuration)
+		p.activeSpellBuff = ActiveSpellBuff{
+			SpellID:       sorc.ID,
+			SpellName:     sorc.Name,
+			Icon:          sorc.Icon,
+			Description:   fmt.Sprintf("+%.0f%% Pet Speed", sorc.BuffPetSpeed*100),
+			BonusPetSpeed: sorc.BuffPetSpeed,
 			CooldownAfter: sorc.Interval,
 			ExpiresAt:     expiresAt,
 		}
@@ -2871,11 +2985,20 @@ func (p *Player) applyUpgradeLocked(u UpgradeType) (bool, string) {
 		p.stats.XPBonus = math.Round((baseXP+float64(p.prestige.XPBonus)*0.01)*10000) / 10000
 		return true, fmt.Sprintf("XP Scaling upgraded to Level %d! (+%.1f%% XP)", p.upgrades.XPBonus, p.stats.XPBonus*100)
 
-	case UpgradeSpellDamage:
-		p.upgrades.SpellDamage++
-		baseSpell := min(1.0, math.Round((float64(p.upgrades.SpellDamage)*1.0/float64(MaxUpgradeLevel))*10000)/10000)
-		p.stats.SpellDamage = math.Round((baseSpell+float64(p.prestige.SpellDamage)*0.01)*10000) / 10000
-		return true, fmt.Sprintf("Spell Damage upgraded to Level %d! (+%.1f%% Dmg)", p.upgrades.SpellDamage, p.stats.SpellDamage*100)
+	case UpgradeSpellPower:
+		p.upgrades.SpellPower++
+		p.upgrades.SpellDamage = p.upgrades.SpellPower
+		baseSpell := min(1.0, math.Round((float64(p.upgrades.SpellPower)*1.0/float64(MaxUpgradeLevel))*10000)/10000)
+		prestigeSpell := max(p.prestige.SpellPower, p.prestige.SpellDamage)
+		p.stats.SpellPower = math.Round((baseSpell+float64(prestigeSpell)*0.01)*10000) / 10000
+		p.stats.SpellDamage = p.stats.SpellPower
+		return true, fmt.Sprintf("Spell Power upgraded to Level %d! (+%.1f%% Power)", p.upgrades.SpellPower, p.stats.SpellPower*100)
+
+	case UpgradeSpellVamp:
+		p.upgrades.SpellVamp++
+		baseVamp := min(0.20, math.Round((float64(p.upgrades.SpellVamp)*0.20/float64(MaxUpgradeLevel))*10000)/10000)
+		p.stats.SpellVamp = min(0.50, math.Round((baseVamp+float64(p.prestige.SpellVamp)*0.001)*10000)/10000)
+		return true, fmt.Sprintf("Spell Vamp upgraded to Level %d! (%.1f%%)", p.upgrades.SpellVamp, p.stats.SpellVamp*100)
 
 	default:
 		return false, "Unknown upgrade type"
@@ -3155,12 +3278,12 @@ func (p *Player) SmeltMaxSilverToGold() (bool, string) {
 	return true, fmt.Sprintf("Smelted %d Silver into %d Gold! (100:1)", silverCost, maxGold)
 }
 
-// HasPrestigeUnlocked checks whether all 11 base upgrades have reached MaxUpgradeLevel (99).
+// HasPrestigeUnlocked checks whether all 12 base upgrades have reached MaxUpgradeLevel (99).
 func (s Snapshot) HasPrestigeUnlocked() bool {
 	return s.Upgrades.TotalPurchased() >= s.Upgrades.MaxPurchasable()
 }
 
-// HasPrestigeUnlocked checks whether all 11 base upgrades have reached MaxUpgradeLevel (99).
+// HasPrestigeUnlocked checks whether all 12 base upgrades have reached MaxUpgradeLevel (99).
 func (p *Player) HasPrestigeUnlocked() bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -3236,7 +3359,7 @@ func (p *Player) BuyPrestigeUpgrade(u PrestigeUpgradeType) (bool, string) {
 	defer p.mu.Unlock()
 
 	if !p.hasPrestigeUnlockedLocked() {
-		return false, "Prestige requires all 11 base upgrades to reach Level 99!"
+		return false, "Prestige requires all 12 base upgrades to reach Level 99!"
 	}
 
 	curLvl := p.prestige.Get(u)
@@ -3304,10 +3427,17 @@ func (p *Player) applyPrestigeUpgradeLocked(u PrestigeUpgradeType) (bool, string
 		p.stats.XPBonus = math.Round((p.stats.XPBonus+0.01)*10000) / 10000
 		return true, fmt.Sprintf("Prestige XP Scaling upgraded to Level %d! (+%.1f%% XP)", p.prestige.XPBonus, float64(p.prestige.XPBonus)*1.0)
 
-	case PrestigeSpellDamage:
-		p.prestige.SpellDamage++
-		p.stats.SpellDamage = math.Round((p.stats.SpellDamage+0.01)*10000) / 10000
-		return true, fmt.Sprintf("Prestige Spell Damage upgraded to Level %d! (+%.1f%% Dmg)", p.prestige.SpellDamage, float64(p.prestige.SpellDamage)*1.0)
+	case PrestigeSpellPower:
+		p.prestige.SpellPower++
+		p.prestige.SpellDamage = p.prestige.SpellPower
+		p.stats.SpellPower = math.Round((p.stats.SpellPower+0.01)*10000) / 10000
+		p.stats.SpellDamage = p.stats.SpellPower
+		return true, fmt.Sprintf("Prestige Spell Power upgraded to Level %d! (+%.1f%% Power)", p.prestige.SpellPower, float64(p.prestige.SpellPower)*1.0)
+
+	case PrestigeSpellVamp:
+		p.prestige.SpellVamp++
+		p.stats.SpellVamp = min(0.50, math.Round((p.stats.SpellVamp+0.001)*10000)/10000)
+		return true, fmt.Sprintf("Prestige Spell Vamp upgraded to Level %d! (%.2f%%)", p.prestige.SpellVamp, p.stats.SpellVamp*100)
 
 	default:
 		return false, "Unknown prestige upgrade type"
@@ -3433,7 +3563,7 @@ func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 	defer p.mu.Unlock()
 
 	if !p.hasPrestigeUnlockedLocked() {
-		return false, "Sorcery Transcendence requires all 11 base upgrades at Level 99!"
+		return false, "Sorcery Transcendence requires all 12 base upgrades at Level 99!"
 	}
 
 	if p.sorceryCache == nil {
@@ -3444,8 +3574,8 @@ func (p *Player) UpgradePrestigeSorcery(spellID string) (bool, string) {
 		return false, "Unknown spell."
 	}
 
-	if spell.School == sorcery.Wind {
-		return false, "Wind spells cannot be transcended in the prestige system."
+	if spell.School == sorcery.Wind && spell.DamagePerLevel == 0 && spell.HealPerLevel == 0 && spell.DoTPerLevel == 0 {
+		return false, "Wind buff spells cannot be transcended in the prestige system."
 	}
 
 	if p.spells == nil {
@@ -3507,7 +3637,7 @@ func (p *Player) SmeltAllToNightCrystals() (int64, string) {
 	defer p.mu.Unlock()
 
 	if !p.hasPrestigeUnlockedLocked() {
-		return 0, "Abyssal Smelting requires all 11 base upgrades at Level 99!"
+		return 0, "Abyssal Smelting requires all 12 base upgrades at Level 99!"
 	}
 
 	crystalsFromIron := p.resources.Iron / 50000
@@ -3551,7 +3681,7 @@ func CreateMaxedTestHero(name string) *Player {
 	p.stats.Level = 99
 	p.stats.XP = 0
 
-	// Set all 11 base upgrades to 99
+	// Set all 12 base upgrades to 99
 	p.upgrades = UpgradeLevels{
 		MaxHP:       99,
 		Hit:         99,
@@ -3563,7 +3693,9 @@ func CreateMaxedTestHero(name string) *Player {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
 
 	// Calculate base stats with 99 upgrades (using muted 1-99 scaling and robust HP)
@@ -3580,7 +3712,9 @@ func CreateMaxedTestHero(name string) *Player {
 	p.stats.Lifesteal = 0.20
 	p.stats.DoubleHit = 0.15
 	p.stats.XPBonus = 1.0
+	p.stats.SpellPower = 1.0
 	p.stats.SpellDamage = 1.0
+	p.stats.SpellVamp = 0.20
 
 	// Populate meta stats so all lifetime achievements are properly maxed (Level 99)
 	defeatsMap := make(map[string]int64)
@@ -3598,6 +3732,8 @@ func CreateMaxedTestHero(name string) *Player {
 		TotalXPGained:          50000000.0,
 		TotalUpgradesPurchased: int64(len(AllUpgradeTypes) * MaxUpgradeLevel),
 		TotalDamageDealt:       25000000,
+		TotalSpellDamageDealt:  10000000,
+		TotalSpellHealingDone:  5000000,
 		IronGained:             5000000,
 		SilverGained:           2000000,
 		GoldGained:             50000,

@@ -1460,7 +1460,9 @@ func TestCombatEnigmaticAbysmScalingAndDrops(t *testing.T) {
 		Lifesteal:   99,
 		DoubleHit:   99,
 		XPBonus:     99,
+		SpellPower:  99,
 		SpellDamage: 99,
+		SpellVamp:   99,
 	}
 	fastPlayer := player.NewPlayerFromSave(sd)
 	ok, msg := fastPlayer.SetZone(zone.EnigmaticAbysm)
@@ -1541,6 +1543,309 @@ func TestCombatEnigmaticAbysmScalingAndDrops(t *testing.T) {
 	}
 	if fastPlayer.AbysmStreak() != 1 {
 		t.Errorf("Expected player AbysmStreak to be 1 after victory, got %d", fastPlayer.AbysmStreak())
+	}
+}
+
+func TestSpellCritsAndSpellVamp(t *testing.T) {
+	// Test player with 100% crit chance, 50% crit damage, 20% spell vamp
+	p := player.NewPlayer("ArchmageCrit")
+	p.AddXP(5000)
+	sd := p.SaveData()
+	sd.Stats.CritChance = 1.0
+	sd.Stats.CritDamage = 0.50
+	sd.Stats.SpellVamp = 0.20
+	sd.Stats.MaxHP = 500
+	sd.Stats.HP = 200 // Damaged player to observe healing from burst heal, HoT, and spell vamp
+	p = player.NewPlayerFromSave(sd)
+
+	// Create test spells
+	strikeSpell := &sorcery.Spell{
+		ID:          "test_strike",
+		Name:        "Arcane Strike",
+		School:      sorcery.Earth,
+		Icon:        "💥",
+		Interval:    10 * time.Millisecond,
+		DamageBase:  100,
+	}
+	dotSpell := &sorcery.Spell{
+		ID:          "test_dot",
+		Name:        "Arcane Burn",
+		School:      sorcery.Fire,
+		Icon:        "🔥",
+		Interval:    10 * time.Millisecond,
+		DoTBase:     50,
+		DoTTicks:    3,
+	}
+	healSpell := &sorcery.Spell{
+		ID:          "test_heal",
+		Name:        "Arcane Restoration",
+		School:      sorcery.Water,
+		Icon:        "💧",
+		Interval:    10 * time.Millisecond,
+		HealBase:    60,
+	}
+
+	sc := sorcery.NewCache([]*sorcery.Spell{strikeSpell, dotSpell, healSpell})
+	p.SetSorceryCache(sc)
+
+	// 1. Test direct damage spell crit & spell vamp
+	p.UnlockSorcery("test_strike")
+	p.EquipSorcery("test_strike")
+
+	dummyTmpl := &enemy.Enemy{
+		ID:   "dummy",
+		Name: "Training Dummy",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    1000,
+			Hit:      1,
+			Interval: 5 * time.Second,
+		},
+	}
+	e := dummyTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 100)
+	session := NewSession(p, e, events)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	hpBefore := p.Snapshot().HP
+	session.RunBackground(ctx)
+
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.Damage > 0 {
+			// Base was 100, with 50% crit should be 150
+			if !evt.SorceryData.IsCrit {
+				t.Errorf("Expected direct strike spell to crit with 100%% crit chance")
+			}
+			if evt.SorceryData.Damage != 150 {
+				t.Errorf("Expected 150 crit damage (100 base + 50%%), got %d", evt.SorceryData.Damage)
+			}
+			if !strings.Contains(evt.Message, "CRIT") {
+				t.Errorf("Expected event message to mention CRIT, got %q", evt.Message)
+			}
+			// Spell vamp: 20% of 150 = 30 healed
+			snapAfter := p.Snapshot()
+			if snapAfter.HP < hpBefore+30 {
+				t.Errorf("Expected player HP to increase by at least 30 from Spell Vamp, before=%d, after=%d", hpBefore, snapAfter.HP)
+			}
+			break
+		}
+	}
+	cancel()
+
+	// 2. Test direct burst heal crit
+	p2 := player.NewPlayer("HealCritHero")
+	sd2 := p2.SaveData()
+	sd2.Stats.CritChance = 1.0
+	sd2.Stats.CritDamage = 0.50
+	sd2.Stats.MaxHP = 500
+	sd2.Stats.HP = 100
+	p2 = player.NewPlayerFromSave(sd2)
+	p2.SetSorceryCache(sc)
+	p2.UnlockSorcery("test_heal")
+	p2.EquipSorcery("test_heal")
+
+	e2 := dummyTmpl.NewInstance()
+
+	events2 := make(chan CombatEvent, 100)
+	session2 := NewSession(p2, e2, events2)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel2()
+
+	session2.RunBackground(ctx2)
+	for evt := range events2 {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.Heal > 0 {
+			// Base heal 60 + 50% crit = 90
+			if !evt.SorceryData.IsCrit {
+				t.Errorf("Expected burst heal spell to crit with 100%% crit chance")
+			}
+			if evt.SorceryData.Heal != 90 {
+				t.Errorf("Expected 90 crit heal (60 base + 50%%), got %d", evt.SorceryData.Heal)
+			}
+			if !strings.Contains(evt.Message, "CRIT") {
+				t.Errorf("Expected event message to mention CRIT, got %q", evt.Message)
+			}
+			break
+		}
+	}
+	cancel2()
+}
+
+func TestNewElementalSpellsCombatMechanics(t *testing.T) {
+	// Verify the 4 new spells in combat:
+	// - Glacial Grasp (Water): attack slow on enemy
+	// - Feral Tempest (Wind): companion pet speed buff
+	// - Combustion (Fire): pure damage over time
+	// - Seismic Slam (Earth): pure damaging strike
+	glacialSpell := &sorcery.Spell{
+		ID:           "water_glacial_grasp",
+		Name:         "Glacial Grasp",
+		School:       sorcery.Water,
+		Icon:         "❄️",
+		Interval:     20 * time.Millisecond,
+		DamageBase:   15,
+		SlowEnemy:    0.30,
+		SlowDuration: 500 * time.Millisecond,
+	}
+	feralSpell := &sorcery.Spell{
+		ID:           "wind_feral_tempest",
+		Name:         "Feral Tempest",
+		School:       sorcery.Wind,
+		Icon:         "⚡",
+		Interval:     20 * time.Millisecond,
+		DamageBase:   12,
+		BuffPetSpeed: 0.50,
+		BuffDuration: 500 * time.Millisecond,
+	}
+	seismicSpell := &sorcery.Spell{
+		ID:         "earth_seismic_slam",
+		Name:       "Seismic Slam",
+		School:     sorcery.Earth,
+		Icon:       "💥",
+		Interval:   20 * time.Millisecond,
+		DamageBase: 28,
+	}
+	combustionSpell := &sorcery.Spell{
+		ID:       "fire_combustion",
+		Name:     "Combustion",
+		School:   sorcery.Fire,
+		Icon:     "🔥",
+		Interval: 20 * time.Millisecond,
+		DoTBase:  12,
+		DoTTicks: 3,
+	}
+	cache := sorcery.NewCache([]*sorcery.Spell{glacialSpell, feralSpell, seismicSpell, combustionSpell})
+
+	// 1. Water: Glacial Grasp
+	p := player.NewPlayer("GlacialHero")
+	p.SetSorceryCache(cache)
+	p.UnlockSorcery("water_glacial_grasp")
+	p.EquipSorcery("water_glacial_grasp")
+
+	slowTmpl := &enemy.Enemy{
+		ID:   "slow_target",
+		Name: "Swift Bandit",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    1000,
+			Hit:      1,
+			Interval: 500 * time.Millisecond,
+		},
+	}
+	e := slowTmpl.NewInstance()
+
+	events := make(chan CombatEvent, 100)
+	session := NewSession(p, e, events)
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+
+	session.RunBackground(ctx)
+	var sawSlow bool
+	for evt := range events {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Glacial Grasp" {
+			if strings.Contains(evt.Message, "Slowed") {
+				sawSlow = true
+				break
+			}
+		}
+	}
+	cancel()
+	if !sawSlow {
+		t.Errorf("Expected Glacial Grasp to slow enemy attack speed and log event")
+	}
+
+	// 2. Wind: Feral Tempest with equipped Pet
+	p2 := player.NewPlayer("TempestHero")
+	p2.SetSorceryCache(cache)
+	petTmpl := &pet.Pet{
+		ID:          "pup",
+		Name:        "Wolf Pup",
+		BaseHit:     10,
+		HitPerLevel: 1,
+		Interval:    200 * time.Millisecond,
+	}
+	petCache := pet.NewCache([]*pet.Pet{petTmpl})
+	p2.SetPetCache(petCache)
+	p2.EquipPet("pup", 100.0)
+
+	p2.UnlockSorcery("wind_feral_tempest")
+	p2.EquipSorcery("wind_feral_tempest")
+
+	dummyTmpl2 := &enemy.Enemy{
+		ID:   "dummy2",
+		Name: "Training Dummy 2",
+		BaseStats: enemy.BaseStats{
+			MaxHP:    1000,
+			Hit:      1,
+			Interval: 5 * time.Second,
+		},
+	}
+	e2 := dummyTmpl2.NewInstance()
+
+	events2 := make(chan CombatEvent, 100)
+	session2 := NewSession(p2, e2, events2)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel2()
+
+	session2.RunBackground(ctx2)
+	var sawPetSpeedBuff bool
+	for evt := range events2 {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Feral Tempest" {
+			if strings.Contains(evt.Message, "Pet Speed") {
+				sawPetSpeedBuff = true
+				break
+			}
+		}
+	}
+	cancel2()
+	if !sawPetSpeedBuff {
+		t.Errorf("Expected Feral Tempest to buff pet speed and log event")
+	}
+
+	// 3. Earth Seismic Slam pure strike & Fire Combustion pure DoT
+	p3 := player.NewPlayer("SeismicHero")
+	p3.SetSorceryCache(cache)
+	p3.UnlockSorcery("earth_seismic_slam")
+	p3.EquipSorcery("earth_seismic_slam")
+	e3 := dummyTmpl2.NewInstance()
+	events3 := make(chan CombatEvent, 100)
+	session3 := NewSession(p3, e3, events3)
+	ctx3, cancel3 := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel3()
+	session3.RunBackground(ctx3)
+	var sawSeismic bool
+	for evt := range events3 {
+		if evt.Type == EventSorcery && evt.SorceryData != nil && evt.SorceryData.SpellName == "Seismic Slam" {
+			if evt.SorceryData.Damage > 0 {
+				sawSeismic = true
+				break
+			}
+		}
+	}
+	cancel3()
+	if !sawSeismic {
+		t.Errorf("Expected Seismic Slam to deal damage and log event")
+	}
+
+	p4 := player.NewPlayer("CombustionHero")
+	p4.SetSorceryCache(cache)
+	p4.UnlockSorcery("fire_combustion")
+	p4.EquipSorcery("fire_combustion")
+	e4 := dummyTmpl2.NewInstance()
+	events4 := make(chan CombatEvent, 100)
+	session4 := NewSession(p4, e4, events4)
+	ctx4, cancel4 := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel4()
+	session4.RunBackground(ctx4)
+	var sawCombustion bool
+	for evt := range events4 {
+		if (evt.Type == EventSorcery || evt.Type == EventStatusTick) && evt.SorceryData != nil && evt.SorceryData.SpellName == "Combustion" {
+			sawCombustion = true
+			break
+		}
+	}
+	cancel4()
+	if !sawCombustion {
+		t.Errorf("Expected Combustion to cast and log event")
 	}
 }
 

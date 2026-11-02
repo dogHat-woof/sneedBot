@@ -9,8 +9,8 @@ import (
 )
 
 func TestAllAchievementsRegistered(t *testing.T) {
-	if len(player.AllAchievements) != 9 {
-		t.Fatalf("Expected 9 achievements, got %d", len(player.AllAchievements))
+	if len(player.AllAchievements) != 10 {
+		t.Fatalf("Expected 10 achievements, got %d", len(player.AllAchievements))
 	}
 
 	for _, ach := range player.AllAchievements {
