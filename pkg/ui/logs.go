@@ -16,10 +16,10 @@ import (
 )
 
 // padIcon returns the icon followed by a space, adding extra padding for 1-cell VS-16 symbols
-// in terminals that advance only 1 column for them so that text/brackets never touch the glyph.
+// and narrow symbols in terminals that advance only 1 column for them so that text/brackets never touch the glyph.
 func padIcon(icon string) string {
 	icon = strings.TrimRight(icon, " ")
-	if renderer.VS16EmojiWidth() == 1 && renderer.VisibleLen(icon) == 1 {
+	if renderer.EmojiWidth() > 1 && renderer.VisibleLen(icon) == 1 {
 		return icon + "  "
 	}
 	return icon + " "

@@ -68,7 +68,7 @@ func (t *Theme) formatWaveHeader(width int, vis *visualizer.Visualizer) string {
 	if clashing {
 		tagMid = t.YellowBold.Sprint("💥 CLASH 💥")
 	} else {
-		tagMid = t.Hint.Sprint("⚔️ Clash Zone")
+		tagMid = t.Hint.Sprint(padIcon("⚔️") + "Clash Zone")
 	}
 	tagE := t.RedBold.Sprint("◄── Enemy")
 

@@ -109,17 +109,17 @@ func (t *Theme) FormatVisualizerMenu(
 		arenaLines = []string{t.formatTextCenter(t.Hint.Sprint("Visualizer inactive"), innerWidth)}
 	}
 
-	arenaTitle := "🎛️ Clash Visualizer Arena"
+	arenaTitle := padIcon("🎛️") + "Clash Visualizer Arena"
 	if vis != nil {
 		if boxWidth >= 96 {
-			arenaTitle = fmt.Sprintf("🎛️ Clash Visualizer • Mode: [M] %s • Glyph: [G] %s • Speed: [S] %s",
-				vis.ModeName(), vis.GlyphStyleName(), vis.SpeedPresetName())
+			arenaTitle = fmt.Sprintf("%sClash Visualizer • Mode: [M] %s • Glyph: [G] %s • Speed: [S] %s",
+				padIcon("🎛️"), vis.ModeName(), vis.GlyphStyleName(), vis.SpeedPresetName())
 		} else if boxWidth >= 72 {
-			arenaTitle = fmt.Sprintf("🎛️ Visualizer • [M] %s • [G] %s • [S] %s",
-				vis.ModeName(), vis.GlyphStyleName(), vis.SpeedPresetName())
+			arenaTitle = fmt.Sprintf("%sVisualizer • [M] %s • [G] %s • [S] %s",
+				padIcon("🎛️"), vis.ModeName(), vis.GlyphStyleName(), vis.SpeedPresetName())
 		} else {
-			arenaTitle = fmt.Sprintf("🎛️ Visualizer • [M] %s • [G] %s",
-				vis.ModeName(), vis.GlyphStyleName())
+			arenaTitle = fmt.Sprintf("%sVisualizer • [M] %s • [G] %s",
+				padIcon("🎛️"), vis.ModeName(), vis.GlyphStyleName())
 		}
 	}
 	arenaCard := t.FrameBlock(arenaTitle, arenaLines, boxWidth, len(arenaLines)+2, t.YellowBold)
@@ -157,7 +157,7 @@ func (t *Theme) formatArenaWaveHeader(width int, vis *visualizer.Visualizer, her
 
 	var tagLeft string
 	if width >= 72 {
-		tagLeft = t.LightBlueBold.Sprintf("🗡️ %s ──►", heroLabel) + "  " + t.OrangeBold.Sprintf("🐾 %s ──►", petLabel)
+		tagLeft = t.LightBlueBold.Sprintf("%s%s ──►", padIcon("🗡️"), heroLabel) + "  " + t.OrangeBold.Sprintf("%s%s ──►", padIcon("🐾"), petLabel)
 	} else {
 		tagLeft = t.LightBlueBold.Sprint("Hero ──►")
 	}
@@ -166,12 +166,12 @@ func (t *Theme) formatArenaWaveHeader(width int, vis *visualizer.Visualizer, her
 	if clashing {
 		tagMid = t.YellowBold.Sprint("💥 CLASH SURGE! 💥")
 	} else {
-		tagMid = t.Hint.Sprint("⚔️ Clash Zone")
+		tagMid = t.Hint.Sprint(padIcon("⚔️") + "Clash Zone")
 	}
 
 	var tagRight string
 	if width >= 72 {
-		tagRight = t.RedBold.Sprintf("◄── 👹 %s", enemyLabel)
+		tagRight = t.RedBold.Sprintf("◄── %s%s", padIcon("👹"), enemyLabel)
 	} else {
 		tagRight = t.RedBold.Sprint("◄── Enemy")
 	}

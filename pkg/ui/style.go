@@ -48,7 +48,7 @@ func sneedBotLogo() string {
 // 3. Active Foe HP & Status
 // 4. Latest Combat Log Event
 func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, activeEnemy *enemy.Snapshot, recentEvent string) []string {
-	barWidth := max(4, min(10, (innerWidth-18)/2))
+	barWidth := max(4, min(14, (innerWidth-18)/2))
 
 	// 1. Player Level & HP
 	maxHP := max(int64(1), pSnap.MaxHP)
@@ -153,9 +153,9 @@ func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, ac
 		}
 	} else {
 		if innerWidth < 34 {
-			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting battle")
+			foeText = t.Hint.Sprint("Foe: " + padIcon("⚔️") + "Awaiting battle")
 		} else {
-			foeText = t.Hint.Sprint("Foe: ⚔️ Awaiting next encounter...")
+			foeText = t.Hint.Sprint("Foe: " + padIcon("⚔️") + "Awaiting next encounter...")
 		}
 	}
 
@@ -164,7 +164,7 @@ func (t *Theme) renderSubmenuBarsBlock(innerWidth int, pSnap player.Snapshot, ac
 	if strings.TrimSpace(recentEvent) != "" {
 		eventText = recentEvent
 	} else {
-		eventText = t.Hint.Sprint("⚔️ Auto-combat active...")
+		eventText = t.Hint.Sprint(padIcon("⚔️") + "Auto-combat active...")
 	}
 
 	return []string{hpText, xpText, foeText, eventText}
@@ -220,11 +220,12 @@ func (t *Theme) FormatSubmenuTopBar(version string, termWidth int, pSnap player.
 	const logoWidth = 43
 	const leftMargin = 1
 	const rightMargin = 1
+	const maxCardWidth = 84
 
 	logoLeft := termWidth - logoWidth - rightMargin
 	cardWidth := logoLeft - leftMargin - 2 // Leave at least 2 spaces gap
-	if cardWidth > 62 {
-		cardWidth = 62
+	if cardWidth > maxCardWidth {
+		cardWidth = maxCardWidth
 	}
 	if cardWidth < 28 {
 		cardWidth = 28

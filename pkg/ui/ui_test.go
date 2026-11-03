@@ -4995,8 +4995,8 @@ func TestRenderSorceryBlockAndClosestUpgrade(t *testing.T) {
 	}
 
 	// Since we gave 100 Earth gems, upgrade to Lvl 2 should be READY!
-	if !strings.Contains(equippedLines[2], "★READY") {
-		t.Errorf("Expected ★READY in line 3 for Verdant Growth upgrade, got %q", equippedLines[2])
+	if !strings.Contains(equippedLines[2], "READY") || !strings.Contains(equippedLines[2], "★") {
+		t.Errorf("Expected ★ and READY in line 3 for Verdant Growth upgrade, got %q", equippedLines[2])
 	}
 
 	// 3. Narrow width verification
@@ -6108,5 +6108,103 @@ func TestIssueFixesHeightAndGroupingAndAchievementsCutoff(t *testing.T) {
 		}
 	}
 }
+
+func TestTabbyEmojiSpacing(t *testing.T) {
+	origStd, origVS16, origExtA := renderer.DetectDefaultEmojiProfile()
+	defer renderer.SetEmojiProfile(origStd, origVS16, origExtA)
+
+	// Set Tabby profile: 2-cell standard, 1-cell VS-16, 1-cell Extended-A
+	renderer.SetEmojiProfile(2, 1, 1)
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("TabbyTester")
+	snap := p.Snapshot()
+
+	// 1. Total Resources block: Silver icon must be followed by 2 spaces under Tabby profile
+	resLines := thm.RenderResourcesBlock(40, snap)
+	if strings.Contains(resLines[0], "🪙0") {
+		t.Errorf("Silver coin touching '0' in Total Resources block line 0: %s", resLines[0])
+	}
+	if !strings.Contains(resLines[0], "🪙  0 Silver") && !strings.Contains(resLines[0], "🪙  0") {
+		t.Errorf("Expected '🪙  0' with 2 spaces in Total Resources line 0 under Tabby profile: %s", resLines[0])
+	}
+
+	// 2. Session Overview block: Silver loot must be followed by 2 spaces under Tabby profile
+	sessLines := thm.RenderSessionBlock(40, snap, snap.Session)
+	if strings.Contains(sessLines[1], "🪙0") {
+		t.Errorf("Silver coin touching '0' in Session Overview block line 1: %s", sessLines[1])
+	}
+	if !strings.Contains(sessLines[1], "🪙  0") {
+		t.Errorf("Expected '🪙  0' with 2 spaces in Session Overview line 1 under Tabby profile: %s", sessLines[1])
+	}
+
+	// 3. Clash Visualizer block: Clash Zone crossed swords must be followed by 2 spaces under Tabby profile
+	waveHdr := thm.formatWaveHeader(80, nil)
+	if strings.Contains(waveHdr, "⚔️Clash Zone") {
+		t.Errorf("Crossed swords touching 'Clash Zone' in wave header: %s", waveHdr)
+	}
+	if !strings.Contains(waveHdr, "⚔️  Clash Zone") {
+		t.Errorf("Expected '⚔️  Clash Zone' with 2 spaces in wave header under Tabby profile: %s", waveHdr)
+	}
+
+	// 4. Closest Upgrade block: Star icon must not touch READY under Tabby profile
+	p.AddIron(500)
+	snapAfford := p.Snapshot()
+	upgLines := thm.RenderClosestUpgradeBlock(40, snapAfford)
+	if strings.Contains(upgLines[0], "★READY") {
+		t.Errorf("Star touching 'READY' in Closest Upgrade block line 0: %s", upgLines[0])
+	}
+	if !strings.Contains(upgLines[0], "★  READY") {
+		t.Errorf("Expected '★  READY' with 2 spaces in Closest Upgrade line 0 under Tabby profile: %s", upgLines[0])
+	}
+
+	// 5. Equipped Sorcery block: Star icon must not touch READY under Tabby profile
+	p.AddGemsByElement(sorcery.Earth, 100)
+	_, _ = p.UnlockSorcery("earth_verdant_growth")
+	p.EquipSorcery("earth_verdant_growth")
+	_, _ = p.UpgradeSorcery("earth_verdant_growth")
+	snapSorcery := p.Snapshot()
+	sorcLines := thm.RenderSorceryBlock(50, snapSorcery)
+	if strings.Contains(sorcLines[2], "★READY") || strings.Contains(sorcLines[2], "★UNLOCK") {
+		t.Errorf("Star touching tag in Equipped Sorcery block line 2: %s", sorcLines[2])
+	}
+	if !strings.Contains(sorcLines[2], "★  ") {
+		t.Errorf("Expected star with 2 spaces in Equipped Sorcery line 2 under Tabby profile: %s", sorcLines[2])
+	}
+}
+
+func TestSubmenuTopBarWideGrowth(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("WideTester")
+	p.AddXP(500)
+	snap := p.Snapshot()
+
+	foe := &enemy.Snapshot{
+		Name:      "Bristleback Urchin",
+		CurrentHP: 50,
+		MaxHP:     100,
+	}
+	longCombatEvent := "🗡️  [WideTester → Bristleback Urchin] Hit 31 dmg (+1 HP) (19 HP left)"
+
+	// Test across growing terminal widths
+	widths := []int{80, 100, 120, 140, 160}
+	for _, w := range widths {
+		topBar := thm.FormatSubmenuTopBar("v1.0.0", w, snap, foe, longCombatEvent)
+
+		// Every line must remain within terminal width w
+		lines := strings.Split(topBar, "\n")
+		for idx, l := range lines {
+			vis := renderer.VisibleLen(l)
+			if vis > w {
+				t.Errorf("[Width %d Line %d] Line visible length %d exceeds width %d: %q", w, idx, vis, w, l)
+			}
+		}
+
+		// On wide screens (140+), the long combat event should fit completely without truncation
+		if w >= 140 && !strings.Contains(topBar, "(19 HP left)") {
+			t.Errorf("[Width %d] Expected complete combat event '(19 HP left)' in top bar, got:\n%s", w, topBar)
+		}
+	}
+}
+
 
 
