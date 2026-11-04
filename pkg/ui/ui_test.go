@@ -6206,5 +6206,88 @@ func TestSubmenuTopBarWideGrowth(t *testing.T) {
 	}
 }
 
+func TestSorcerySpellbookUnifiedCostsAndCombustionUpgrade(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayer("CombustionTester")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p.SetSorceryCache(sc)
+	allSpells := sc.All()
+
+	// Give enough gems to unlock Combustion, level it up to 4, and afford level 5
+	p.AddGemsByElement(sorcery.Fire, 100)
+	p.AddGemsByElement(sorcery.Earth, 100)
+	ok, msg := p.UnlockSorcery("fire_combustion")
+	if !ok {
+		t.Fatalf("Unlock Combustion failed: %s", msg)
+	}
+	p.EquipSorcery("fire_combustion")
+	// Level up Combustion to level 4
+	p.UpgradeSorcery("fire_combustion") // Lvl 2
+	p.UpgradeSorcery("fire_combustion") // Lvl 3
+	p.UpgradeSorcery("fire_combustion") // Lvl 4
+
+	snap := p.Snapshot()
+
+	// 1. Verify on a 100-col terminal (like the user's test terminal)
+	frame100 := thm.FormatSorceryMenu("v1.0.0", 100, "", snap, allSpells, 5, 35)
+
+	// Combustion line must include upgrade text and not be missing
+	var combustionLine string
+	for _, l := range strings.Split(frame100, "\n") {
+		if strings.Contains(l, "Combustion") && strings.Contains(l, "Lvl  4/99") {
+			combustionLine = l
+			break
+		}
+	}
+	if combustionLine == "" {
+		t.Fatalf("Could not find Combustion line in menu:\n%s", frame100)
+	}
+
+	// Upgrade text [ Upgrade → ] or [ Upgrade ] must be present (was previously missing)
+	if !strings.Contains(combustionLine, "[ Upgrade") {
+		t.Errorf("Expected upgrade action text on equipped Combustion row, got: %q", combustionLine)
+	}
+
+	// On a 110-col terminal, both upgrade and unequip actions must fit
+	frame110 := thm.FormatSorceryMenu("v1.0.0", 110, "", snap, allSpells, 5, 35)
+	var combustionLine110 string
+	for _, l := range strings.Split(frame110, "\n") {
+		if strings.Contains(l, "Combustion") && strings.Contains(l, "Lvl  4/99") {
+			combustionLine110 = l
+			break
+		}
+	}
+	if !strings.Contains(combustionLine110, "[ Upgrade") || !strings.Contains(combustionLine110, "Unequip") {
+		t.Errorf("Expected both upgrade and unequip action badges at 110 cols, got: %q", combustionLine110)
+	}
+
+	// Unified cost formatting: Next: 10 🔥 Gems (with emoji and Gems)
+	if !strings.Contains(combustionLine, "Next: 10") || !strings.Contains(combustionLine, "🔥") || !strings.Contains(combustionLine, "Gems") {
+		t.Errorf("Expected unified 'Next: 10 🔥 Gems' in Combustion row, got: %q", combustionLine)
+	}
+
+	// Unlocked spell row check (e.g. Flame Dart or Verdant Growth)
+	if !strings.Contains(frame100, "Next:") || !strings.Contains(frame100, "Gems") {
+		t.Errorf("Expected Next upgrade with Gems in spellbook:\n%s", frame100)
+	}
+
+	// Locked spell row check (e.g. Pyroclasm, Seismic Slam)
+	if !strings.Contains(frame100, "Unlock:") || !strings.Contains(frame100, "Gems") {
+		t.Errorf("Expected unified 'Unlock: <cost> <icon> Gems' for locked spells:\n%s", frame100)
+	}
+
+	// 2. Width overflow check across 75, 85, 100, 120, 140
+	for _, w := range []int{75, 85, 100, 120, 140} {
+		f := thm.FormatSorceryMenu("v1.0.0", w, "", snap, allSpells, 5, 35)
+		for idx, l := range strings.Split(f, "\n") {
+			vis := renderer.VisibleLen(l)
+			if vis > w {
+				t.Errorf("[Width %d Line %d] Line visible length %d exceeds %d: %q", w, idx, vis, w, l)
+			}
+		}
+	}
+}
+
+
 
 

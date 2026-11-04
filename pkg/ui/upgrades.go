@@ -1003,8 +1003,9 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			schoolBadge = schoolColor.Sprint(padRight(sp.School.String(), 6))
 		}
 
+		gemIcon := padIcon(sp.School.Icon())
+
 		var statusBadge string
-		var actionBadge string
 		var costBadge string
 
 		lvlBadge := t.Hint.Sprintf("Lvl %2d/99", prog.Level)
@@ -1012,17 +1013,27 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 			lvlBadge = t.Success.Sprintf("Lvl %2d/99", prog.Level)
 		}
 
+		var actionBadgeFull, actionBadgeCompact string
+		var upBadgeFull, upBadgeCompact string
+		var equipBadgeFull, equipBadgeCompact string
+
 		if !prog.Unlocked {
 			statusBadge = t.Hint.Sprint("[ LOCKED ]")
-			if innerWidth < 58 {
-				costBadge = schoolColor.Sprintf("%d %s", sp.UnlockCost, sp.School.String())
+			if innerWidth < 50 {
+				costBadge = schoolColor.Sprintf("%d", sp.UnlockCost)
+			} else if innerWidth < 62 {
+				costBadge = schoolColor.Sprintf("%d %s", sp.UnlockCost, gemIcon)
+			} else if innerWidth < 76 {
+				costBadge = schoolColor.Sprintf("%d %sGems", sp.UnlockCost, gemIcon)
 			} else {
-				costBadge = schoolColor.Sprintf("%d %s Gems", sp.UnlockCost, sp.School.String())
+				costBadge = schoolColor.Sprintf("Unlock: %d %sGems", sp.UnlockCost, gemIcon)
 			}
 			if gems.Get(sp.School) >= sp.UnlockCost {
-				actionBadge = t.GreenBold.Sprint("[ Enter: Unlock ]")
+				actionBadgeFull = t.GreenBold.Sprint("[ Enter: Unlock ]")
+				actionBadgeCompact = t.GreenBold.Sprint("[ Unlock ]")
 			} else {
-				actionBadge = t.Hint.Sprint("[ Enter: Unlock ]")
+				actionBadgeFull = t.Hint.Sprint("[ Enter: Unlock ]")
+				actionBadgeCompact = t.Hint.Sprint("[ Unlock ]")
 			}
 		} else {
 			if isEquipped {
@@ -1035,22 +1046,36 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 				costBadge = t.Success.Sprint("★ MAX")
 			} else {
 				upCost := sp.UpgradeCost(prog.Level)
-				if innerWidth < 58 {
+				if innerWidth < 50 {
 					costBadge = schoolColor.Sprintf("Next: %d", upCost)
+				} else if innerWidth < 62 {
+					costBadge = schoolColor.Sprintf("Next: %d %s", upCost, gemIcon)
 				} else {
-					costBadge = schoolColor.Sprintf("Next: %d %s", upCost, sp.School.String())
+					costBadge = schoolColor.Sprintf("Next: %d %sGems", upCost, gemIcon)
 				}
 				if gems.Get(sp.School) >= upCost {
-					actionBadge = t.GreenBold.Sprint("[ Upgrade → ]")
+					upBadgeFull = t.GreenBold.Sprint("[ Upgrade → ]")
+					upBadgeCompact = t.GreenBold.Sprint("[ Upgrade ]")
 				} else {
-					actionBadge = t.Hint.Sprint("[ Upgrade → ]")
+					upBadgeFull = t.Hint.Sprint("[ Upgrade → ]")
+					upBadgeCompact = t.Hint.Sprint("[ Upgrade ]")
 				}
 			}
 
 			if isEquipped {
-				actionBadge += " " + t.AltTextBold.Sprint("[ Enter: Unequip ]")
+				equipBadgeFull = t.AltTextBold.Sprint("[ Enter: Unequip ]")
+				equipBadgeCompact = t.AltTextBold.Sprint("[ Unequip ]")
 			} else {
-				actionBadge += " " + t.GoldBold.Sprint("[ Enter: Equip ]")
+				equipBadgeFull = t.GoldBold.Sprint("[ Enter: Equip ]")
+				equipBadgeCompact = t.GoldBold.Sprint("[ Equip ]")
+			}
+
+			if upBadgeFull != "" {
+				actionBadgeFull = upBadgeFull + " " + equipBadgeFull
+				actionBadgeCompact = upBadgeFull + " " + equipBadgeCompact
+			} else {
+				actionBadgeFull = equipBadgeFull
+				actionBadgeCompact = equipBadgeCompact
 			}
 		}
 
@@ -1061,10 +1086,25 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 		line1Left := fmt.Sprintf("%s%s %s %s %s %s ", cursor, t.TextBold.Sprint(nameBadge), schoolBadge, lvlBadge, statusBadge, t.Pipe)
 		line1 := line1Left + costBadge
 		used1 := renderer.VisibleLen(line1)
-		actLen := renderer.VisibleLen(actionBadge)
-		if used1+2+actLen <= innerWidth {
-			spaces := getSpaces(innerWidth - used1 - actLen)
-			line1 = line1 + spaces + actionBadge
+
+		chosenAction := ""
+		if actionBadgeFull != "" && used1+2+renderer.VisibleLen(actionBadgeFull) <= innerWidth {
+			chosenAction = actionBadgeFull
+		} else if actionBadgeCompact != "" && used1+2+renderer.VisibleLen(actionBadgeCompact) <= innerWidth {
+			chosenAction = actionBadgeCompact
+		} else if upBadgeCompact != "" && equipBadgeCompact != "" && used1+2+renderer.VisibleLen(upBadgeCompact+" "+equipBadgeCompact) <= innerWidth {
+			chosenAction = upBadgeCompact + " " + equipBadgeCompact
+		} else if upBadgeFull != "" && used1+2+renderer.VisibleLen(upBadgeFull) <= innerWidth {
+			chosenAction = upBadgeFull
+		} else if upBadgeCompact != "" && used1+2+renderer.VisibleLen(upBadgeCompact) <= innerWidth {
+			chosenAction = upBadgeCompact
+		} else if equipBadgeCompact != "" && used1+2+renderer.VisibleLen(equipBadgeCompact) <= innerWidth {
+			chosenAction = equipBadgeCompact
+		}
+
+		if chosenAction != "" {
+			spaces := getSpaces(innerWidth - used1 - renderer.VisibleLen(chosenAction))
+			line1 = line1 + spaces + chosenAction
 		} else if used1 > innerWidth && innerWidth < 65 {
 			line1Left = fmt.Sprintf("%s%s %s %s %s ", cursor, t.TextBold.Sprint(nameBadge), lvlBadge, statusBadge, t.Pipe)
 			line1 = line1Left + costBadge
