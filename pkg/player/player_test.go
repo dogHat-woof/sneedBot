@@ -1851,6 +1851,17 @@ func TestCreateMaxedTestHero(t *testing.T) {
 	if comp < 99.9 {
 		t.Errorf("Expected ~100 completion percentage, got %.2f%%", comp)
 	}
+
+	// Verify test hero has equipped maxed pet for testing abyssal features
+	if snap.EquippedPet != "trusty_mouse" {
+		t.Errorf("Expected trusty_mouse equipped on test hero, got %s", snap.EquippedPet)
+	}
+	if !snap.IsEquippedPetMaxed() {
+		t.Errorf("Expected equipped pet to be maxed for testing abyssal pet features")
+	}
+	if snap.CompanionCrystal < 50000 {
+		t.Errorf("Expected >= 50000 companion crystals on test hero, got %d", snap.CompanionCrystal)
+	}
 }
 
 func TestAbysmStreakAndDefeatReset(t *testing.T) {

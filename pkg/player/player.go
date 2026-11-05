@@ -3306,7 +3306,7 @@ func (s Snapshot) HasPrestigeUnlocked() bool {
 
 // IsEquippedPetMaxed checks whether the active equipped companion has maxed all 7 upgrades at Level 99.
 func (s Snapshot) IsEquippedPetMaxed() bool {
-	if s.EquippedPet == "" || s.Pet == nil {
+	if s.EquippedPet == "" {
 		return false
 	}
 	prog := s.GetPetProgress(s.EquippedPet)
@@ -4183,21 +4183,24 @@ func CreateMaxedTestHero(name string) *Player {
 		TotalDamageDealt:       25000000,
 		TotalSpellDamageDealt:  10000000,
 		TotalSpellHealingDone:  5000000,
-		IronGained:             5000000,
-		SilverGained:           2000000,
-		GoldGained:             50000,
-		TicketsRedeemed:        1000,
-		TotalSpellsCast:        50000,
-		EnemyDefeats:           defeatsMap,
+		IronGained:              5000000,
+		SilverGained:            2000000,
+		GoldGained:              50000,
+		CompanionCrystalsGained: 500000,
+		CompanionCrystalsSpent:  350000,
+		TicketsRedeemed:         1000,
+		TotalSpellsCast:         50000,
+		EnemyDefeats:            defeatsMap,
 	}
 
 	// Generous resources for testing
 	p.resources = Resources{
-		Iron:         250000,
-		Silver:       50000,
-		Gold:         250,
-		Ticket:       50,
-		NightCrystal: 500,
+		Iron:             250000,
+		Silver:           50000,
+		Gold:             250,
+		Ticket:           50,
+		NightCrystal:     500,
+		CompanionCrystal: 50000,
 		Gems: Gems{
 			Earth: 2500,
 			Fire:  2500,
@@ -4215,10 +4218,27 @@ func CreateMaxedTestHero(name string) *Player {
 	}
 	p.equippedSorcery = "fire_pyroclasm"
 
-	// Equip Chuck pet
-	p.pets["chuck"] = pet.Progress{Level: 1, XP: 0}
-	p.pets["trusty_mouse"] = pet.Progress{Level: 99, XP: 0}
-	p.equippedPet = "chuck"
+	// Equip fully maxed Trusty Mouse pet with all 7 empowerments at Level 99
+	maxPetUpgrades := pet.Upgrades{
+		Attack:     99,
+		HitChance:  99,
+		CritChance: 99,
+		CritDamage: 99,
+		Speed:      99,
+		DoubleHit:  99,
+		HeroBuff:   99,
+	}
+	p.pets["trusty_mouse"] = pet.Progress{
+		Level:    99,
+		XP:       0,
+		Upgrades: maxPetUpgrades,
+	}
+	p.pets["chuck"] = pet.Progress{
+		Level:    99,
+		XP:       0,
+		Upgrades: maxPetUpgrades,
+	}
+	p.equippedPet = "trusty_mouse"
 
 	// Set zone to Enigmatic Abysm
 	p.base.CurrentZone = zone.EnigmaticAbysm
