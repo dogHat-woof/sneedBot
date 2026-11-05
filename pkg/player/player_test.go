@@ -1286,8 +1286,9 @@ func TestSnapshotPetAndAchievementCompletionRates(t *testing.T) {
 	if totalRanks != 0 {
 		t.Errorf("Expected 0 total ranks initially, got %d", totalRanks)
 	}
-	if maxRanks != 990 {
-		t.Errorf("Expected 990 max ranks (10 * 99), got %d", maxRanks)
+	expectedMaxRanks := len(AllAchievements) * MaxAchievementLevel
+	if maxRanks != expectedMaxRanks {
+		t.Errorf("Expected %d max ranks (%d * 99), got %d", expectedMaxRanks, len(AllAchievements), maxRanks)
 	}
 	if achPct != 0.0 {
 		t.Errorf("Expected 0.0%% achievement completion, got %f", achPct)
@@ -2155,9 +2156,273 @@ func TestSpellVampScalingAndPrestige(t *testing.T) {
 	}
 }
 
+func TestCompanionCrystalEconomy(t *testing.T) {
+	p := NewPlayer("CrystalHero")
+	if p.CompanionCrystals() != 0 {
+		t.Fatalf("Expected 0 companion crystals initially, got %d", p.CompanionCrystals())
+	}
 
+	p.AddCompanionCrystals(500)
+	if p.CompanionCrystals() != 500 {
+		t.Errorf("Expected 500 companion crystals, got %d", p.CompanionCrystals())
+	}
+	if p.meta.CompanionCrystalsGained != 500 {
+		t.Errorf("Expected 500 companion crystals gained in meta stats, got %d", p.meta.CompanionCrystalsGained)
+	}
+	if p.session.CompanionCrystalsGained != 500 {
+		t.Errorf("Expected 500 companion crystals gained in session stats, got %d", p.session.CompanionCrystalsGained)
+	}
 
+	ok := p.SpendCompanionCrystals(200)
+	if !ok || p.CompanionCrystals() != 300 {
+		t.Errorf("Expected 300 companion crystals remaining after spending 200, got %d", p.CompanionCrystals())
+	}
+	if p.meta.CompanionCrystalsSpent != 200 {
+		t.Errorf("Expected 200 companion crystals spent in meta stats, got %d", p.meta.CompanionCrystalsSpent)
+	}
 
+	fail := p.SpendCompanionCrystals(1000)
+	if fail {
+		t.Errorf("Expected SpendCompanionCrystals to fail when balance insufficient")
+	}
+}
 
+func TestPetUpgradesProgressionAndBuffScaling(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:             "test_pup",
+		Name:           "Test Pup",
+		BaseHit:        10,
+		HitPerLevel:    2,
+		Chance:         0.70,
+		CritChance:     0.05,
+		CritDamage:     0.20,
+		DoubleHit:      0.05,
+		Interval:       5 * time.Second,
+		BuffHit:        5,
+		BuffChance:     0.05,
+		BuffCritChance: 0.05,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := NewPlayer("PetTrainer")
+	p.SetPetCache(petCache)
+	p.EquipPet("test_pup", 0.0)
+
+	// Buy Attack upgrade
+	p.AddCompanionCrystals(1000)
+	ok, msg := p.BuyPetUpgrade(pet.UpgradeAttack)
+	if !ok {
+		t.Fatalf("Failed to buy pet attack upgrade: %s", msg)
+	}
+
+	snap := p.Snapshot()
+	if snap.Pet.Hit != 12 { // BaseHit 10 + 2 from 1 level of Attack
+		t.Errorf("Expected pet hit to be 12, got %d", snap.Pet.Hit)
+	}
+
+	// Buy Hero Buff upgrade up to Level 99
+	for i := 0; i < 99; i++ {
+		p.AddCompanionCrystals(5000)
+		ok, msg := p.BuyPetUpgrade(pet.UpgradeHeroBuff)
+		if !ok {
+			t.Fatalf("Failed to buy pet HeroBuff at lvl %d: %s", i, msg)
+		}
+	}
+
+	snap99 := p.Snapshot()
+	if snap99.Pet.Upgrades.HeroBuff != 99 {
+		t.Errorf("Expected HeroBuff level 99, got %d", snap99.Pet.Upgrades.HeroBuff)
+	}
+	// At Lv 99 HeroBuff, buff is amplified by +100% (2x)
+	if snap99.Pet.BuffHit != 10 { // 5 * 2 = 10
+		t.Errorf("Expected pet BuffHit to be 10 at 100%% buff amplification, got %d", snap99.Pet.BuffHit)
+	}
+	if math.Abs(snap99.Pet.BuffChance-0.10) > 1e-4 { // 0.05 * 2 = 0.10
+		t.Errorf("Expected pet BuffChance to be 0.10, got %f", snap99.Pet.BuffChance)
+	}
+}
+
+func TestTrustyMouseHPBuffAndScaling(t *testing.T) {
+	mouse := &pet.Pet{
+		ID:            "trusty_mouse",
+		Name:          "Trusty Mouse",
+		UnlockPercent: 0.0,
+		BaseHit:       3,
+		HitPerLevel:   1,
+		Interval:      12 * time.Second,
+		BuffHPPct:     0.03, // 3% HP base buff
+	}
+	petCache := pet.NewCache([]*pet.Pet{mouse})
+
+	p := NewPlayer("MouseMaster")
+	p.SetPetCache(petCache)
+	p.EquipPet("trusty_mouse", 0.0)
+
+	snap := p.Snapshot()
+	// Base HP 100 + 3% = 103 MaxHP
+	if snap.MaxHP != 103 {
+		t.Errorf("Expected MaxHP to be 103 with Trusty Mouse 3%% buff, got %d", snap.MaxHP)
+	}
+
+	// Upgrade HeroBuff to 99 (+100% amplification -> 6% HP buff)
+	for i := 0; i < 99; i++ {
+		p.AddCompanionCrystals(10000)
+		ok, msg := p.BuyPetUpgrade(pet.UpgradeHeroBuff)
+		if !ok {
+			t.Fatalf("Failed to buy HeroBuff at lvl %d: %s", i, msg)
+		}
+	}
+
+	snapMax := p.Snapshot()
+	if math.Abs(snapMax.Pet.BuffHPPct-0.06) > 1e-4 {
+		t.Errorf("Expected Trusty Mouse BuffHPPct to be 0.06 at 100%% amplification, got %f", snapMax.Pet.BuffHPPct)
+	}
+	if snapMax.MaxHP != 106 {
+		t.Errorf("Expected MaxHP to be 106 with Trusty Mouse 6%% buff, got %d", snapMax.MaxHP)
+	}
+}
+
+func TestPetAbyssalMasteriesAndSmelting(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:            "abyssal_hound",
+		Name:          "Abyssal Hound",
+		UnlockPercent: 0.0,
+		BaseHit:       50,
+		Interval:      4 * time.Second,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := NewPlayer("AbyssalPetMaster")
+	p.SetPetCache(petCache)
+	p.EquipPet("abyssal_hound", 0.0)
+
+	// Try buying abyssal upgrade before pet is maxed -> must fail
+	ok, _ := p.BuyPetPrestigeUpgrade(pet.PrestigeAttack)
+	if ok {
+		t.Fatalf("Expected BuyPetPrestigeUpgrade to fail on unmaxed pet")
+	}
+
+	// Max out all 7 upgrades
+	p.AddCompanionCrystals(1000000)
+	for _, u := range pet.AllPetUpgradeTypes {
+		for lvl := 0; lvl < 99; lvl++ {
+			ok, msg := p.BuyPetUpgrade(u)
+			if !ok {
+				t.Fatalf("Failed to buy %s at lvl %d: %s", u.Name(), lvl, msg)
+			}
+		}
+	}
+
+	if !p.IsEquippedPetMaxed() {
+		t.Fatalf("Expected IsEquippedPetMaxed to be true after maxing all 7 stats")
+	}
+
+	// Buy Abyssal Pet Attack upgrade using Night Crystals
+	p.AddNightCrystals(100)
+	ok, msg := p.BuyPetPrestigeUpgrade(pet.PrestigeAttack)
+	if !ok {
+		t.Fatalf("Failed to buy PrestigeAttack: %s", msg)
+	}
+	snap := p.Snapshot()
+	if snap.Pet.Prestige.Get(pet.PrestigeAttack) != 1 {
+		t.Errorf("Expected PrestigeAttack level 1, got %d", snap.Pet.Prestige.Get(pet.PrestigeAttack))
+	}
+
+	// Smelt Companion Crystals into Night Crystals (5000:1)
+	p.SpendCompanionCrystals(p.CompanionCrystals()) // drain remaining crystals
+	p.AddCompanionCrystals(12000)
+	crystals, smeltMsg := p.SmeltAllCompanionCrystalsToNightCrystals()
+	if crystals != 2 {
+		t.Errorf("Expected 2 Night Crystals from 12000 Companion Crystals (5000:1), got %d (%s)", crystals, smeltMsg)
+	}
+	if p.CompanionCrystals() != 0 {
+		t.Errorf("Expected Companion Crystals to be drained to 0, got %d", p.CompanionCrystals())
+	}
+}
+
+func TestPetCasinoTicketRolls(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:            "casino_pup",
+		Name:          "Casino Pup",
+		UnlockPercent: 0.0,
+		BaseHit:       10,
+		Interval:      5 * time.Second,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := NewPlayer("HighRoller")
+	p.SetPetCache(petCache)
+	p.EquipPet("casino_pup", 0.0)
+
+	p.AddTicket(10)
+	// Roll 1 ticket
+	res, err := p.RedeemPetTicket()
+	if err != nil {
+		t.Fatalf("Failed to roll pet ticket: %v", err)
+	}
+	if !res.Success {
+		t.Errorf("Expected roll success, got message: %s", res.Message)
+	}
+	if p.resources.Ticket != 9 {
+		t.Errorf("Expected 9 tickets remaining, got %d", p.resources.Ticket)
+	}
+
+	// Roll 5 tickets
+	results, err := p.RedeemPetTickets(5)
+	if err != nil {
+		t.Fatalf("Failed to roll 5 pet tickets: %v", err)
+	}
+	if len(results) != 5 {
+		t.Errorf("Expected 5 roll results, got %d", len(results))
+	}
+	if p.resources.Ticket != 4 {
+		t.Errorf("Expected 4 tickets remaining, got %d", p.resources.Ticket)
+	}
+}
+
+func TestBeastmasterAchievement(t *testing.T) {
+	testPet := &pet.Pet{
+		ID:            "beast_companion",
+		Name:          "Beast Companion",
+		UnlockPercent: 0.0,
+		BaseHit:       50,
+		Interval:      5 * time.Second,
+	}
+	petCache := pet.NewCache([]*pet.Pet{testPet})
+
+	p := NewPlayer("BeastHero")
+	p.SetPetCache(petCache)
+	p.EquipPet("beast_companion", 0.0)
+
+	// Spend Companion Crystals
+	p.AddCompanionCrystals(100000)
+	for i := 0; i < 50; i++ {
+		p.BuyPetUpgrade(pet.UpgradeAttack)
+	}
+
+	snap := p.Snapshot()
+	statuses, bonuses := EvaluateAchievements(snap.Meta, snap)
+	var beastStatus *AchievementStatus
+	for i := range statuses {
+		if statuses[i].ID == AchievementBeastmaster {
+			beastStatus = &statuses[i]
+			break
+		}
+	}
+
+	if beastStatus == nil {
+		t.Fatalf("Beastmaster achievement not found in evaluated statuses")
+	}
+	if beastStatus.CurrentLevel <= 0 {
+		t.Errorf("Expected Beastmaster level > 0 after spending crystals, got %d", beastStatus.CurrentLevel)
+	}
+	if bonuses.PetDamagePct <= 0 {
+		t.Errorf("Expected PetDamagePct bonus > 0, got %f", bonuses.PetDamagePct)
+	}
+	// Verify pet hit damage scaled with PetDamagePct
+	if snap.Pet.Hit <= 50 {
+		t.Errorf("Expected pet hit to be boosted above base 50, got %d", snap.Pet.Hit)
+	}
+}
 
 

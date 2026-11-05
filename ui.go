@@ -14,6 +14,7 @@ import (
 
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
+	"sneeder/pkg/pet"
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
 	"sneeder/pkg/save"
@@ -2268,10 +2269,29 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 // PET COMPANIONS MENU
 // =====================================================================
 
+func nextPetTab(cur ui.PetMenuTab, hasAbyssal bool) ui.PetMenuTab {
+	var order []ui.PetMenuTab
+	if hasAbyssal {
+		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades, ui.TabPetAbyssal, ui.TabPetCasino}
+	} else {
+		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades, ui.TabPetCasino}
+	}
+	for i, t := range order {
+		if t == cur {
+			return order[(i+1)%len(order)]
+		}
+	}
+	return ui.TabPetRoster
+}
+
 func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 	var (
-		status         statusBanner
-		selectedPetIdx = 0
+		status             statusBanner
+		activeTab          = ui.TabPetRoster
+		selectedPetIdx     = 0
+		selectedUpgradeIdx = 0
+		selectedAbyssalIdx = 0
+		selectedCasinoIdx  = 0
 	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -2279,60 +2299,63 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 		allPets := nf.Cache.Pets.All()
 		totalEnemies := len(nf.Cache.Enemies.All())
 		bestiaryPct := snap.BestiaryCompletionPct(totalEnemies)
+		hasAbyssal := snap.IsEquippedPetMaxed()
+
+		if activeTab == ui.TabPetAbyssal && !hasAbyssal {
+			activeTab = ui.TabPetRoster
+		}
 
 		statusMsg := status.Get()
-		frame := nf.Theme.FormatPetMenu(Version, termWidth, statusMsg, snap, allPets, bestiaryPct, selectedPetIdx, termHeight)
+		var frame string
+		switch activeTab {
+		case ui.TabPetRoster:
+			frame = nf.Theme.FormatPetMenu(Version, termWidth, statusMsg, snap, allPets, bestiaryPct, selectedPetIdx, termHeight)
+		case ui.TabPetUpgrades:
+			frame = nf.Theme.FormatPetUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
+		case ui.TabPetAbyssal:
+			frame = nf.Theme.FormatPetAbyssalMenu(Version, termWidth, statusMsg, snap, selectedAbyssalIdx, termHeight)
+		case ui.TabPetCasino:
+			frame = nf.Theme.FormatPetCasinoMenu(Version, termWidth, statusMsg, snap, selectedCasinoIdx, termHeight)
+		}
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
 			return false
 		}
 
-		// Arrow navigation
-		if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
-			selectedPetIdx = max(0, selectedPetIdx-1)
-			return false
-		}
-		if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-			selectedPetIdx = min(len(allPets)-1, selectedPetIdx+1)
-			return false
-		}
-
-		// Enter equips or toggles unequip
-		if rawInput == "\r" || rawInput == "\n" {
-			if selectedPetIdx >= 0 && selectedPetIdx < len(allPets) {
-				targetPet := allPets[selectedPetIdx]
-				if snap.EquippedPet == targetPet.ID {
-					ok, msg := nf.Player.UnequipPet()
-					if ok {
-						status.Set(nf.Theme.Notify.Sprintf("✔ Unequipped %s.", targetPet.Name))
-					} else {
-						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-					}
-				} else {
-					ok, msg := nf.Player.EquipPet(targetPet.ID, bestiaryPct)
-					if ok {
-						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-					} else {
-						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-					}
-				}
-			}
+		// Tab switching via Tab key (\t)
+		if rawInput == "\t" || strings.EqualFold(rawInput, "tab") {
+			activeTab = nextPetTab(activeTab, hasAbyssal)
+			status.Clear()
 			return false
 		}
 
 		// Mouse click
 		if _, row, isClick := renderer.ParseMouseClick(rawInput); isClick {
-			topOverhead := 8
+			tabRow := 9
 			if termHeight < 32 && termHeight > 0 {
-				topOverhead = 3
+				tabRow = 3
 			}
-			firstPetRow := topOverhead + 4 + 1
-			if row >= firstPetRow && row < firstPetRow+len(allPets)*5 {
-				idx := (row - firstPetRow) / 5
-				if idx >= 0 && idx < len(allPets) {
-					selectedPetIdx = idx
-					targetPet := allPets[idx]
+			if row >= tabRow-1 && row <= tabRow+1 {
+				activeTab = nextPetTab(activeTab, hasAbyssal)
+				status.Clear()
+				return false
+			}
+		}
+
+		switch activeTab {
+		case ui.TabPetRoster:
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedPetIdx = max(0, selectedPetIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedPetIdx = min(len(allPets)-1, selectedPetIdx+1)
+				return false
+			}
+			if rawInput == "\r" || rawInput == "\n" {
+				if selectedPetIdx >= 0 && selectedPetIdx < len(allPets) {
+					targetPet := allPets[selectedPetIdx]
 					if snap.EquippedPet == targetPet.ID {
 						ok, msg := nf.Player.UnequipPet()
 						if ok {
@@ -2348,8 +2371,111 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 						}
 					}
-					return false
 				}
+				return false
+			}
+
+		case ui.TabPetUpgrades:
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedUpgradeIdx = min(len(pet.AllPetUpgradeTypes)-1, selectedUpgradeIdx+1)
+				return false
+			}
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
+				if selectedUpgradeIdx >= 0 && selectedUpgradeIdx < len(pet.AllPetUpgradeTypes) {
+					ok, msg := nf.Player.BuyPetUpgrade(pet.AllPetUpgradeTypes[selectedUpgradeIdx])
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				}
+				return false
+			}
+
+		case ui.TabPetAbyssal:
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedAbyssalIdx = max(0, selectedAbyssalIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedAbyssalIdx = min(len(pet.AllPetPrestigeUpgradeTypes), selectedAbyssalIdx+1)
+				return false
+			}
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
+				if selectedAbyssalIdx < len(pet.AllPetPrestigeUpgradeTypes) {
+					ok, msg := nf.Player.BuyPetPrestigeUpgrade(pet.AllPetPrestigeUpgradeTypes[selectedAbyssalIdx])
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				} else if selectedAbyssalIdx == len(pet.AllPetPrestigeUpgradeTypes) {
+					crystals, msg := nf.Player.SmeltAllCompanionCrystalsToNightCrystals()
+					if crystals > 0 {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+msg), 6*time.Second)
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				}
+				return false
+			}
+
+		case ui.TabPetCasino:
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedCasinoIdx = max(0, selectedCasinoIdx-1)
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				selectedCasinoIdx = min(1, selectedCasinoIdx+1)
+				return false
+			}
+			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
+				if hasAbyssal {
+					if selectedCasinoIdx == 0 {
+						res, err := nf.Player.RedeemPetTicket()
+						if err != nil {
+							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+						} else if res.Success {
+							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
+						} else {
+							status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 4*time.Second)
+						}
+					} else {
+						res := nf.Player.RollAllPetPrestigeTickets()
+						if res.Success {
+							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
+						} else {
+							status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 5*time.Second)
+						}
+					}
+				} else {
+					if selectedCasinoIdx == 0 {
+						res, err := nf.Player.RedeemPetTicket()
+						if err != nil {
+							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+						} else if res.NumUpgrades > 0 {
+							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
+						} else {
+							status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
+						}
+					} else {
+						results, err := nf.Player.RedeemPetTickets(5)
+						if err != nil {
+							status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+						} else {
+							totalUpgrades := 0
+							for _, r := range results {
+								totalUpgrades += r.NumUpgrades
+							}
+							status.SetWithDuration(nf.Theme.Success.Sprintf("★ Rolled 5 tickets! Granted %d companion empowerments.", totalUpgrades), 6*time.Second)
+						}
+					}
+				}
+				return false
 			}
 		}
 
@@ -2367,7 +2493,7 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			return true
 		}
 
-		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [Enter] equip/unequip, or [Esc] Back to Logs."))
+		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [Enter] action, or [Esc] Back to Logs."))
 		return false
 	}, 500*time.Millisecond) // Tick every 500ms so pet XP updates live
 

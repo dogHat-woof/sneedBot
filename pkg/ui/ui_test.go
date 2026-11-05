@@ -2019,6 +2019,119 @@ func TestFormatPetMenu(t *testing.T) {
 	}
 }
 
+func TestPetUpgradesAbyssalAndCasinoUI(t *testing.T) {
+	thm := NewTheme("tokyonight")
+	pets := []*pet.Pet{
+		{
+			ID:            "trusty_mouse",
+			Name:          "Trusty Mouse",
+			UnlockPercent: 0.0,
+			BaseHit:       10,
+			Interval:      3 * time.Second,
+			BuffHPPct:     0.03,
+		},
+	}
+	petCache := pet.NewCache(pets)
+
+	p := player.NewPlayer("PetLord")
+	p.SetPetCache(petCache)
+	p.EquipPet("trusty_mouse", 0.0)
+	p.AddCompanionCrystals(1500)
+	p.AddTicket(10)
+	p.AddNightCrystals(25)
+
+	// 1. Check Pet Companions Roster displays the upgrade percentage tracker
+	snap := p.Snapshot()
+	rosterFrame := thm.FormatPetMenu("v1.0.0", 80, "", snap, pets, 0.0)
+	if !strings.Contains(rosterFrame, "Upgrades:") || !strings.Contains(rosterFrame, "0.0% (0/693)") {
+		t.Errorf("FormatPetMenu missing initial upgrade tracker '0.0%% (0/693)', got:\n%s", rosterFrame)
+	}
+
+	// Buy 1 upgrade and check tracker updates
+	p.BuyPetUpgrade(pet.UpgradeAttack)
+	snap = p.Snapshot()
+	rosterFrameAfter := thm.FormatPetMenu("v1.0.0", 80, "", snap, pets, 0.0)
+	if !strings.Contains(rosterFrameAfter, "Upgrades:") || !strings.Contains(rosterFrameAfter, "0.1% (1/693)") {
+		t.Errorf("FormatPetMenu missing updated upgrade tracker '0.1%% (1/693)', got:\n%s", rosterFrameAfter)
+	}
+
+	// 2. FormatPetUpgradesMenu
+	upgradesFrame := thm.FormatPetUpgradesMenu("v1.0.0", 80, "Purchased attack upgrade!", snap, 0)
+	if !strings.Contains(upgradesFrame, "💎 Companion Resources") {
+		t.Errorf("FormatPetUpgradesMenu missing centered Companion Resources treasury block")
+	}
+	if !strings.Contains(upgradesFrame, "Companion Crystals") {
+		t.Errorf("FormatPetUpgradesMenu missing Companion Crystals count")
+	}
+	if !strings.Contains(upgradesFrame, "Purchased attack upgrade!") {
+		t.Errorf("FormatPetUpgradesMenu missing status message")
+	}
+	for _, u := range pet.AllPetUpgradeTypes {
+		if !strings.Contains(upgradesFrame, u.Name()) {
+			t.Errorf("FormatPetUpgradesMenu missing upgrade stat: %s", u.Name())
+		}
+	}
+
+	// 3. FormatPetCasinoMenu (Standard Lucky Casino mode when pet not maxed)
+	casinoFrame := thm.FormatPetCasinoMenu("v1.0.0", 80, "", snap, 0)
+	if !strings.Contains(casinoFrame, "The Lucky Pet Casino") {
+		t.Errorf("FormatPetCasinoMenu expected The Lucky Pet Casino, got:\n%s", casinoFrame)
+	}
+	if !strings.Contains(casinoFrame, "Roll 1 Ticket") || !strings.Contains(casinoFrame, "Roll 5 Tickets") {
+		t.Errorf("FormatPetCasinoMenu missing standard roll options")
+	}
+	if !strings.Contains(casinoFrame, thm.AltText.Sprint("upgrades!")) {
+		t.Errorf("FormatPetCasinoMenu expected wrapped 'upgrades!' to be styled with AltText theme color")
+	}
+
+	// 4. FormatPetAbyssalMenu (Locked when pet not maxed)
+	abyssalLockedFrame := thm.FormatPetAbyssalMenu("v1.0.0", 80, "", snap, 0)
+	if !strings.Contains(abyssalLockedFrame, "Abyssal Realm Locked") {
+		t.Errorf("FormatPetAbyssalMenu expected Abyssal Realm Locked for unmaxed pet")
+	}
+
+	// Now max out pet
+	p.AddCompanionCrystals(1000000)
+	for _, u := range pet.AllPetUpgradeTypes {
+		for lvl := 0; lvl < 99; lvl++ {
+			p.BuyPetUpgrade(u)
+		}
+	}
+	snapMaxed := p.Snapshot()
+	if !snapMaxed.IsEquippedPetMaxed() {
+		t.Fatalf("Expected pet to be maxed")
+	}
+
+	// 5. FormatPetAbyssalMenu (Unlocked for maxed pet)
+	abyssalUnlockedFrame := thm.FormatPetAbyssalMenu("v1.0.0", 80, "", snapMaxed, 0)
+	if !strings.Contains(abyssalUnlockedFrame, "🔮 Abyssal Treasury") {
+		t.Errorf("FormatPetAbyssalMenu missing Abyssal Treasury card")
+	}
+	if !strings.Contains(abyssalUnlockedFrame, "Smelt ALL Companion Crystals") {
+		t.Errorf("FormatPetAbyssalMenu missing Smelt ALL Companion Crystals option")
+	}
+	if !strings.Contains(abyssalUnlockedFrame, "5,000 💎 ➔ 1 🔮") {
+		t.Errorf("FormatPetAbyssalMenu missing 5,000 💎 ➔ 1 🔮 exchange rate notice")
+	}
+	for _, pu := range pet.AllPetPrestigeUpgradeTypes {
+		if !strings.Contains(abyssalUnlockedFrame, pu.Name()) {
+			t.Errorf("FormatPetAbyssalMenu missing abyssal mastery: %s", pu.Name())
+		}
+	}
+
+	// 6. FormatPetCasinoMenu (Abyssal Casino mode when pet is maxed)
+	abyssalCasinoFrame := thm.FormatPetCasinoMenu("v1.0.0", 80, "", snapMaxed, 0)
+	if !strings.Contains(abyssalCasinoFrame, "The Abyssal Pet Casino") {
+		t.Errorf("FormatPetCasinoMenu expected The Abyssal Pet Casino for maxed pet, got:\n%s", abyssalCasinoFrame)
+	}
+	if !strings.Contains(abyssalCasinoFrame, "Roll ALL Tickets") {
+		t.Errorf("FormatPetCasinoMenu missing Roll ALL Tickets in Abyssal mode")
+	}
+	if !strings.Contains(abyssalCasinoFrame, "10% Success") {
+		t.Errorf("FormatPetCasinoMenu missing 10%% Success notice in Abyssal mode")
+	}
+}
+
 func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 	themes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
 
@@ -2564,12 +2677,12 @@ func TestFormatAchievementsMenu(t *testing.T) {
 		t.Errorf("Expected subsequent achievements on Page 1")
 	}
 
-	// 2. Tall Height (60 lines): Fits all achievements on 1 page
-	frame60, totalPages60 := thm.FormatAchievementsMenu("v1.0.0", 80, 60, 0, "", snap)
+	// 2. Tall Height (65 lines): Fits all achievements on 1 page
+	frame60, totalPages60 := thm.FormatAchievementsMenu("v1.0.0", 80, 65, 0, "", snap)
 	if totalPages60 != 1 {
 		t.Errorf("Expected 1 page on tall terminal, got %d", totalPages60)
 	}
-	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Arcane Spellweaver", "Grand Archmage"} {
+	for _, expected := range []string{"Foe Slayer", "Titan's Vigor", "Master Artisan", "Grand Devastator", "Iron Prospector", "Silver Merchant", "Midas Touch", "High Roller", "Arcane Spellweaver", "Grand Archmage", "Beastmaster"} {
 		if !strings.Contains(frame60, expected) {
 			t.Errorf("Tall achievements frame missing %q", expected)
 		}
@@ -4397,8 +4510,8 @@ func TestBuildPlayerStatsCompletionRatesAndEqualWeighting(t *testing.T) {
 	if !strings.Contains(rowMap["Sorcery Completion Rate"], "0 / 1188 Spell Levels (0.0%)") {
 		t.Errorf("Expected Sorcery Completion Rate 0 / 1188 (0.0%%), got: %s", rowMap["Sorcery Completion Rate"])
 	}
-	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 990 Total Ranks (0.0%)") {
-		t.Errorf("Expected Achievement Completion Rate 0 / 990 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
+	if !strings.Contains(rowMap["Achievement Completion Rate"], "0 / 1089 Total Ranks (0.0%)") {
+		t.Errorf("Expected Achievement Completion Rate 0 / 1089 (0.0%%), got: %s", rowMap["Achievement Completion Rate"])
 	}
 	if !strings.Contains(rowMap["Upgrade Completion Rate"], "0 / 1188 Upgrades (0.0%)") {
 		t.Errorf("Expected Upgrade Completion Rate 0 / 1188 (0.0%%), got: %s", rowMap["Upgrade Completion Rate"])

@@ -307,12 +307,13 @@ func (g Gems) Get(el sorcery.Element) int64 {
 
 // Resources holds dynamic currencies owned by the player
 type Resources struct {
-	Iron         int64 `json:"iron"`
-	Silver       int64 `json:"silver"`
-	Gold         int64 `json:"gold"`
-	Ticket       int64 `json:"ticket"`
-	NightCrystal int64 `json:"night_crystal,omitempty"`
-	Gems         Gems  `json:"gems"`
+	Iron             int64 `json:"iron"`
+	Silver           int64 `json:"silver"`
+	Gold             int64 `json:"gold"`
+	Ticket           int64 `json:"ticket"`
+	NightCrystal     int64 `json:"night_crystal,omitempty"`
+	CompanionCrystal int64 `json:"companion_crystal,omitempty"`
+	Gems             Gems  `json:"gems"`
 }
 
 // Metadata holds character creation timestamps and cumulative playtime tracking.
@@ -705,6 +706,8 @@ type MetaStats struct {
 	AbysmTotalDefeats         int64                     `json:"abysm_total_defeats,omitempty"`
 	NightCrystalsGained       int64                     `json:"night_crystals_gained,omitempty"`
 	NightCrystalsSpent        int64                     `json:"night_crystals_spent,omitempty"`
+	CompanionCrystalsGained   int64                     `json:"companion_crystals_gained,omitempty"`
+	CompanionCrystalsSpent    int64                     `json:"companion_crystals_spent,omitempty"`
 	PrestigeTicketsRolled     int64                     `json:"prestige_tickets_rolled,omitempty"`
 	PrestigeUpgradesPurchased int64                     `json:"prestige_upgrades_purchased,omitempty"`
 }
@@ -718,9 +721,10 @@ type SessionStats struct {
 	IronGained          int64     `json:"iron_gained"`
 	SilverGained        int64     `json:"silver_gained"`
 	GoldGained          int64     `json:"gold_gained"`
-	TicketsGained       int64     `json:"tickets_gained"`
-	NightCrystalsGained int64     `json:"night_crystals_gained,omitempty"`
-	GemsGained          Gems      `json:"gems_gained"`
+	TicketsGained           int64     `json:"tickets_gained"`
+	NightCrystalsGained     int64     `json:"night_crystals_gained,omitempty"`
+	CompanionCrystalsGained int64     `json:"companion_crystals_gained,omitempty"`
+	GemsGained              Gems      `json:"gems_gained"`
 	UpgradesPurchased   int64     `json:"upgrades_purchased"`
 	PetHits             int64     `json:"pet_hits,omitempty"`
 	PetDamage           int64     `json:"pet_damage,omitempty"`
@@ -1194,11 +1198,14 @@ func (p *Player) Snapshot() Snapshot {
 			petSnap = &snap
 
 			// Apply passive companion buffs to player effective combat stats
-			stats.Hit += petTmpl.BuffHit
-			stats.Chance = min(1.0, stats.Chance+petTmpl.BuffChance)
-			stats.CritChance = min(1.0, stats.CritChance+petTmpl.BuffCritChance)
-			stats.CritDamage += petTmpl.BuffCritDamage
-			stats.DoubleHit = min(1.0, stats.DoubleHit+petTmpl.BuffDoubleHit)
+			stats.Hit += snap.BuffHit
+			stats.Chance = min(1.0, stats.Chance+snap.BuffChance)
+			stats.CritChance = min(1.0, stats.CritChance+snap.BuffCritChance)
+			stats.CritDamage += snap.BuffCritDamage
+			stats.DoubleHit = min(1.0, stats.DoubleHit+snap.BuffDoubleHit)
+			if snap.BuffHPPct > 0 {
+				stats.MaxHP = int64(math.Round(float64(stats.MaxHP) * (1.0 + snap.BuffHPPct)))
+			}
 		}
 	}
 
@@ -1236,6 +1243,9 @@ func (p *Player) Snapshot() Snapshot {
 	}
 	if achBonuses.SpellPowerPct > 0 {
 		stats.SpellPower += achBonuses.SpellPowerPct
+	}
+	if achBonuses.PetDamagePct > 0 && petSnap != nil {
+		petSnap.Hit = int64(math.Round(float64(petSnap.Hit) * (1.0 + achBonuses.PetDamagePct)))
 	}
 	stats.SpellDamage = stats.SpellPower
 	stats.SpellVamp = p.stats.SpellVamp
@@ -1679,6 +1689,15 @@ func (s Snapshot) LogViewerConfig() LogViewerConfig {
 // effectiveMaxHPLocked computes the effective max HP including lifetime achievements while holding p.mu.
 func (p *Player) effectiveMaxHPLocked() int64 {
 	baseMax := p.stats.MaxHP
+	if p.equippedPet != "" && p.petCache != nil {
+		if petTmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			prog := p.pets[p.equippedPet]
+			snap := petTmpl.Snapshot(prog)
+			if snap.BuffHPPct > 0 {
+				baseMax = int64(math.Round(float64(baseMax) * (1.0 + snap.BuffHPPct)))
+			}
+		}
+	}
 	achLvl := CalculateAchievementLevel(p.meta.TotalXPGained, MaxAchievementLevel, AllAchievements[1].ReqFunc)
 	if achLvl > 0 {
 		bonus := AllAchievements[1].BonusFunc(achLvl)
@@ -1694,8 +1713,10 @@ func (p *Player) effectiveCritLocked() (float64, float64) {
 
 	if p.equippedPet != "" && p.petCache != nil {
 		if petTmpl, ok := p.petCache.Get(p.equippedPet); ok {
-			chance = min(1.0, chance+petTmpl.BuffCritChance)
-			dmg += petTmpl.BuffCritDamage
+			prog := p.pets[p.equippedPet]
+			snap := petTmpl.Snapshot(prog)
+			chance = min(1.0, chance+snap.BuffCritChance)
+			dmg += snap.BuffCritDamage
 		}
 	}
 
@@ -3283,11 +3304,407 @@ func (s Snapshot) HasPrestigeUnlocked() bool {
 	return s.Upgrades.TotalPurchased() >= s.Upgrades.MaxPurchasable()
 }
 
+// IsEquippedPetMaxed checks whether the active equipped companion has maxed all 7 upgrades at Level 99.
+func (s Snapshot) IsEquippedPetMaxed() bool {
+	if s.EquippedPet == "" || s.Pet == nil {
+		return false
+	}
+	prog := s.GetPetProgress(s.EquippedPet)
+	return prog.IsMaxed()
+}
+
 // HasPrestigeUnlocked checks whether all 12 base upgrades have reached MaxUpgradeLevel (99).
 func (p *Player) HasPrestigeUnlocked() bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.hasPrestigeUnlockedLocked()
+}
+
+// IsEquippedPetMaxed checks whether the active equipped companion has maxed all 7 upgrades at Level 99.
+func (p *Player) IsEquippedPetMaxed() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.equippedPet == "" {
+		return false
+	}
+	prog := p.pets[p.equippedPet]
+	return prog.IsMaxed()
+}
+
+// CompanionCrystals returns current Companion Crystal balance thread-safely.
+func (p *Player) CompanionCrystals() int64 {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.resources.CompanionCrystal
+}
+
+// AddCompanionCrystals deposits Companion Crystals into the player's treasury.
+func (p *Player) AddCompanionCrystals(n int64) {
+	if n <= 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resources.CompanionCrystal += n
+	p.meta.CompanionCrystalsGained += n
+	p.session.CompanionCrystalsGained += n
+}
+
+// SpendCompanionCrystals deducts Companion Crystals if sufficient balance exists.
+func (p *Player) SpendCompanionCrystals(n int64) bool {
+	if n <= 0 {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.resources.CompanionCrystal < n {
+		return false
+	}
+	p.resources.CompanionCrystal -= n
+	p.meta.CompanionCrystalsSpent += n
+	return true
+}
+
+// BuyPetUpgrade advances one of the 7 core empowerments for the currently equipped pet.
+func (p *Player) BuyPetUpgrade(u pet.UpgradeType) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.equippedPet == "" {
+		return false, "No companion equipped! Equip a pet first."
+	}
+	if p.pets == nil {
+		p.pets = make(map[string]pet.Progress)
+	}
+
+	prog := p.pets[p.equippedPet]
+	curLvl := prog.Upgrades.Get(u)
+	if curLvl >= pet.MaxUpgradeLevel {
+		return false, fmt.Sprintf("%s is already at maximum level (%d)!", u.Name(), pet.MaxUpgradeLevel)
+	}
+
+	cost := pet.CalculatePetUpgradeCost(curLvl)
+	if p.resources.CompanionCrystal < cost {
+		return false, fmt.Sprintf("Requires %d 💎 Companion Crystals (You have %d)", cost, p.resources.CompanionCrystal)
+	}
+
+	p.resources.CompanionCrystal -= cost
+	p.meta.CompanionCrystalsSpent += cost
+
+	prog.Upgrades.Set(u, curLvl+1)
+	p.pets[p.equippedPet] = prog
+
+	petName := p.equippedPet
+	if p.petCache != nil {
+		if tmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			petName = tmpl.Name
+		}
+	}
+
+	return true, fmt.Sprintf("Empowered %s's %s to Level %d! (Spent %d 💎)", petName, u.Name(), curLvl+1, cost)
+}
+
+// BuyPetPrestigeUpgrade advances an endless Abyssal mastery for a fully maxed equipped companion.
+func (p *Player) BuyPetPrestigeUpgrade(u pet.PrestigeUpgradeType) (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.equippedPet == "" {
+		return false, "No companion equipped! Equip a pet first."
+	}
+	if p.pets == nil {
+		p.pets = make(map[string]pet.Progress)
+	}
+
+	prog := p.pets[p.equippedPet]
+	if !prog.IsMaxed() {
+		return false, "Abyssal Pet Masteries require all 7 base empowerments to reach Level 99!"
+	}
+
+	curLvl := prog.Prestige.Get(u)
+	cost := pet.CalculatePetPrestigeUpgradeCost(curLvl)
+	if p.resources.NightCrystal < cost {
+		return false, fmt.Sprintf("Requires %d 🔮 Night Crystals (You have %d)", cost, p.resources.NightCrystal)
+	}
+
+	p.resources.NightCrystal -= cost
+	p.meta.NightCrystalsSpent += cost
+
+	prog.Prestige.Set(u, curLvl+1)
+	p.pets[p.equippedPet] = prog
+
+	petName := p.equippedPet
+	if p.petCache != nil {
+		if tmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			petName = tmpl.Name
+		}
+	}
+
+	return true, fmt.Sprintf("✦ Abyssal Surge! Upgraded %s's %s to Mastery Lvl %d! (Spent %d 🔮)", petName, u.Name(), curLvl+1, cost)
+}
+
+// SmeltAllCompanionCrystalsToNightCrystals converts all Companion Crystals into Night Crystals at an extreme conversion rate (5000:1).
+func (p *Player) SmeltAllCompanionCrystalsToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.equippedPet == "" {
+		return 0, "No companion equipped! Equip a maxed pet first."
+	}
+	prog := p.pets[p.equippedPet]
+	if !prog.IsMaxed() {
+		return 0, "Abyssal Smelting requires your active companion to be fully maxed (all 7 upgrades at Level 99)!"
+	}
+
+	const exchangeRate = int64(5000)
+	crystals := p.resources.CompanionCrystal / exchangeRate
+	if crystals <= 0 {
+		return 0, fmt.Sprintf("Insufficient Companion Crystals: requires at least %d 💎 to smelt Night Crystals (You have %d 💎).",
+			exchangeRate, p.resources.CompanionCrystal)
+	}
+
+	spent := p.resources.CompanionCrystal
+	p.resources.CompanionCrystal = 0
+	p.meta.CompanionCrystalsSpent += spent
+	p.resources.NightCrystal += crystals
+	p.meta.NightCrystalsGained += crystals
+	p.session.NightCrystalsGained += crystals
+
+	return crystals, fmt.Sprintf("Smelted ALL Companion Crystals (%d 💎) into %d 🔮 Night Crystals! (Exchange Rate: %d:1)",
+		spent, crystals, exchangeRate)
+}
+
+// RedeemPetTicket rolls 1 lucky ticket in the Pet Casino, granting 0-5 pet upgrades (or 10% Abyssal mastery if maxed).
+func (p *Player) RedeemPetTicket() (TicketRollResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.resources.Ticket < 1 {
+		return TicketRollResult{
+			Success: false,
+			Message: "Insufficient tickets! You need at least 1 🎟️ to roll.",
+		}, fmt.Errorf("insufficient tickets")
+	}
+
+	if p.equippedPet == "" {
+		return TicketRollResult{
+			Success: false,
+			Message: "No companion equipped! Equip a pet to roll pet empowerments.",
+		}, fmt.Errorf("no companion equipped")
+	}
+
+	if p.pets == nil {
+		p.pets = make(map[string]pet.Progress)
+	}
+	prog := p.pets[p.equippedPet]
+
+	petName := p.equippedPet
+	if p.petCache != nil {
+		if tmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			petName = tmpl.Name
+		}
+	}
+
+	// Abyssal Pet Casino when pet is fully maxed:
+	if prog.IsMaxed() {
+		p.resources.Ticket--
+		p.meta.TicketSpent++
+		p.meta.TicketsRedeemed++
+		p.meta.PrestigeTicketsRolled++
+
+		if rand.Float64() >= 0.10 {
+			return TicketRollResult{
+				Success:     false,
+				Message:     fmt.Sprintf("The abyssal companion energies fizzled for %s... no mastery gained (90%% fizzle rate).", petName),
+				NumUpgrades: 0,
+			}, nil
+		}
+
+		prestigeTypes := pet.AllPetPrestigeUpgradeTypes
+		chosen := prestigeTypes[rand.IntN(len(prestigeTypes))]
+		curLvl := prog.Prestige.Get(chosen) + 1
+		prog.Prestige.Set(chosen, curLvl)
+		p.pets[p.equippedPet] = prog
+
+		gain := UpgradeGain{
+			Name:     chosen.Name(),
+			NewLevel: curLvl,
+			Message:  fmt.Sprintf("%s upgraded to Lvl %d", chosen.Name(), curLvl),
+		}
+
+		return TicketRollResult{
+			Success:        true,
+			Message:        fmt.Sprintf("✦ Abyssal Pet Surge! Upgraded %s's %s to Mastery Lvl %d!", petName, chosen.Name(), curLvl),
+			NumUpgrades:    1,
+			UpgradesGained: []UpgradeGain{gain},
+		}, nil
+	}
+
+	// Normal Pet Casino:
+	var available []pet.UpgradeType
+	for _, u := range pet.AllPetUpgradeTypes {
+		if prog.Upgrades.Get(u) < pet.MaxUpgradeLevel {
+			available = append(available, u)
+		}
+	}
+	if len(available) == 0 {
+		return TicketRollResult{
+			Success: false,
+			Message: fmt.Sprintf("%s is already fully empowered (all 7 upgrades at Level 99)!", petName),
+		}, fmt.Errorf("pet maxed")
+	}
+
+	p.resources.Ticket--
+	p.meta.TicketSpent++
+	p.meta.TicketsRedeemed++
+
+	isMilestone := (p.meta.TicketsRedeemed % 5 == 0)
+	numUpgrades := RollTicketUpgradeCount(isMilestone)
+
+	var gains []UpgradeGain
+	for range numUpgrades {
+		available = available[:0]
+		for _, u := range pet.AllPetUpgradeTypes {
+			if prog.Upgrades.Get(u) < pet.MaxUpgradeLevel {
+				available = append(available, u)
+			}
+		}
+		if len(available) == 0 {
+			break
+		}
+		pick := available[rand.IntN(len(available))]
+		newLevel := prog.Upgrades.Get(pick) + 1
+		prog.Upgrades.Set(pick, newLevel)
+		p.pets[p.equippedPet] = prog
+
+		gains = append(gains, UpgradeGain{
+			Name:     pick.Name(),
+			NewLevel: newLevel,
+			Message:  fmt.Sprintf("%s upgraded to Lvl %d", pick.Name(), newLevel),
+		})
+	}
+
+	var resultMsg string
+	if isMilestone {
+		resultMsg = fmt.Sprintf("Milestone bonus roll! Granted %d %s empowerments.", len(gains), petName)
+	} else if len(gains) == 0 {
+		resultMsg = fmt.Sprintf("Ticket roll granted no empowerments for %s.", petName)
+	} else {
+		resultMsg = fmt.Sprintf("Ticket roll granted %d %s empowerment(s).", len(gains), petName)
+	}
+
+	return TicketRollResult{
+		Success:        true,
+		Message:        resultMsg,
+		NumUpgrades:    len(gains),
+		IsMilestone:    isMilestone,
+		UpgradesGained: gains,
+	}, nil
+}
+
+// RedeemPetTickets redeems multiple tickets in sequence in the Pet Casino.
+func (p *Player) RedeemPetTickets(count int) ([]TicketRollResult, error) {
+	if count <= 0 {
+		return nil, fmt.Errorf("invalid ticket count: must be greater than 0")
+	}
+
+	p.mu.Lock()
+	if p.resources.Ticket < int64(count) {
+		p.mu.Unlock()
+		return nil, fmt.Errorf("insufficient tickets! You have %d 🎟️, need %d", p.resources.Ticket, count)
+	}
+	p.mu.Unlock()
+
+	var results []TicketRollResult
+	for range count {
+		res, err := p.RedeemPetTicket()
+		if err != nil {
+			return results, err
+		}
+		results = append(results, res)
+	}
+	return results, nil
+}
+
+// RollAllPetPrestigeTickets redeems all tickets at once in the Abyssal Pet Casino.
+func (p *Player) RollAllPetPrestigeTickets() TicketRollResult {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	tickets := p.resources.Ticket
+	if tickets <= 0 {
+		return TicketRollResult{
+			Success: false,
+			Message: "No lucky tickets available to roll!",
+		}
+	}
+
+	if p.equippedPet == "" {
+		return TicketRollResult{
+			Success: false,
+			Message: "No companion equipped! Equip a maxed pet first.",
+		}
+	}
+
+	prog := p.pets[p.equippedPet]
+	if !prog.IsMaxed() {
+		return TicketRollResult{
+			Success: false,
+			Message: "Roll All is only available for fully maxed Abyssal companions!",
+		}
+	}
+
+	p.resources.Ticket = 0
+	p.meta.TicketSpent += tickets
+	p.meta.TicketsRedeemed += tickets
+	p.meta.PrestigeTicketsRolled += tickets
+
+	var gained []UpgradeGain
+	counts := make(map[pet.PrestigeUpgradeType]int)
+	for i := int64(0); i < tickets; i++ {
+		if rand.Float64() < 0.10 {
+			chosen := pet.AllPetPrestigeUpgradeTypes[rand.IntN(len(pet.AllPetPrestigeUpgradeTypes))]
+			curLvl := prog.Prestige.Get(chosen) + 1
+			prog.Prestige.Set(chosen, curLvl)
+			counts[chosen]++
+			gained = append(gained, UpgradeGain{
+				Name:     chosen.Name(),
+				NewLevel: curLvl,
+				Message:  fmt.Sprintf("%s upgraded to Lvl %d", chosen.Name(), curLvl),
+			})
+		}
+	}
+	p.pets[p.equippedPet] = prog
+
+	petName := p.equippedPet
+	if p.petCache != nil {
+		if tmpl, ok := p.petCache.Get(p.equippedPet); ok {
+			petName = tmpl.Name
+		}
+	}
+
+	if len(gained) == 0 {
+		return TicketRollResult{
+			Success:     false,
+			Message:     fmt.Sprintf("Rolled %d tickets: All abyssal energies for %s fizzled (90%% fizzle rate).", tickets, petName),
+			NumUpgrades: 0,
+		}
+	}
+
+	var parts []string
+	for _, u := range pet.AllPetPrestigeUpgradeTypes {
+		if cnt, ok := counts[u]; ok && cnt > 0 {
+			parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", u.Name(), cnt, prog.Prestige.Get(u)))
+		}
+	}
+	details := strings.Join(parts, ", ")
+
+	return TicketRollResult{
+		Success:        true,
+		Message:        fmt.Sprintf("✦ Abyssal Surge! Spent %d tickets and gained %d %s Masteries: %s", tickets, len(gained), petName, details),
+		NumUpgrades:    len(gained),
+		UpgradesGained: gained,
+	}
 }
 
 func (p *Player) hasPrestigeUnlockedLocked() bool {

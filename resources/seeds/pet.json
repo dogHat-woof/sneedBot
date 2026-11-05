@@ -15,7 +15,8 @@
     "buff_chance": 0.0,
     "buff_crit_chance": 0.0,
     "buff_crit_damage": 0.0,
-    "buff_double_hit": 0.0
+    "buff_double_hit": 0.0,
+    "buff_hp_pct": 0.03
   },
   {
     "id": "friendly_bat",

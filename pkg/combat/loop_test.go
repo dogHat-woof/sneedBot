@@ -1849,6 +1849,86 @@ func TestNewElementalSpellsCombatMechanics(t *testing.T) {
 	}
 }
 
+func TestCombatCompanionCrystalDrops(t *testing.T) {
+	// 1. Verify 2-stage roll behavior on Snapshot directly
+	snap := enemy.Snapshot{
+		MaxHP:               500,
+		CompanionCrystalMin: 15,
+		CompanionCrystalMax: 20,
+		IsBoss:              true,
+		IsPrestige:          true,
+	}
+
+	var sawDrops bool
+	for i := 0; i < 100; i++ {
+		amount := snap.RollCompanionCrystals()
+		if amount > 0 {
+			sawDrops = true
+			if amount < 15 || amount > 20 {
+				t.Fatalf("Expected amount between 15 and 20, got %d", amount)
+			}
+		}
+	}
+	if !sawDrops {
+		t.Errorf("Expected at least one crystal drop in 100 iterations with 65%% drop chance")
+	}
+
+	// 2. Verify combat session defeat awards Companion Crystals to player
+	p := player.NewPlayer("PetLord")
+	enemyTmpl := &enemy.Enemy{
+		ID:                  "crystal_golem",
+		Name:                "Crystal Golem",
+		Zones:               []zone.ID{zone.Grasslands},
+		Level:               10,
+		MaxHP:               10,
+		Hit:                 1,
+		Chance:              1.0,
+		Interval:            100 * time.Millisecond,
+		CompanionCrystalMin: 50,
+		CompanionCrystalMax: 50,
+		IsBoss:              true,
+		IsPrestige:          true,
+	}
+
+	// Defeat enemy until crystals drop (with 65% drop chance, at least 1 drop is virtually guaranteed within 10 battles)
+	var gotCrystals bool
+	for attempt := 0; attempt < 10 && !gotCrystals; attempt++ {
+		inst := enemyTmpl.NewInstance()
+		events := make(chan CombatEvent, 100)
+		session := NewSession(p, inst, events)
+
+		saveData := p.SaveData()
+		saveData.Stats.Interval = 5 * time.Millisecond
+		saveData.Stats.Hit = 100
+		saveData.Stats.Chance = 1.0
+		fastPlayer := player.NewPlayerFromSave(saveData)
+		session.Player = fastPlayer
+
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		session.RunBackground(ctx)
+
+		for evt := range events {
+			if evt.Type == EventResource && evt.ResourceData != nil {
+				if evt.ResourceData.CompanionCrystal > 0 {
+					gotCrystals = true
+					if evt.ResourceData.CompanionCrystal != 50 {
+						t.Errorf("Expected 50 companion crystals, got %d", evt.ResourceData.CompanionCrystal)
+					}
+					if fastPlayer.Snapshot().CompanionCrystal < 50 {
+						t.Errorf("Expected player to have >= 50 companion crystals, got %d", fastPlayer.Snapshot().CompanionCrystal)
+					}
+				}
+			}
+		}
+		cancel()
+	}
+
+	if !gotCrystals {
+		t.Errorf("Expected to receive companion crystals from defeating crystal golem")
+	}
+}
+
+
 
 
 

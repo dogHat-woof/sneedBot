@@ -34,6 +34,8 @@ const (
 	AchievementScholar AchievementID = "scholar"
 	// AchievementArchmage boosts Spell Power based on total spell damage dealt and healing done.
 	AchievementArchmage AchievementID = "archmage"
+	// AchievementBeastmaster boosts Pet Damage based on CompanionCrystalsSpent.
+	AchievementBeastmaster AchievementID = "beastmaster"
 )
 
 // Achievement defines the progression metrics, requirement curve, and stat rewards for an achievement.
@@ -289,6 +291,31 @@ var AllAchievements = []Achievement{
 			return float64(meta.TotalSpellDamageDealt + meta.TotalSpellHealingDone)
 		},
 	},
+	{
+		ID:          AchievementBeastmaster,
+		Name:        "Beastmaster",
+		Icon:        "🐾",
+		Category:    "Companions",
+		Description: "Empower pet companions with companion crystals to deepen their battle bond and strike potency.",
+		BuffDesc:    "+1.0% Pet Damage per level (up to +100%)",
+		MetricName:  "Crystals Spent",
+		Unit:        "crystals",
+		MaxLevel:    MaxAchievementLevel,
+		ReqFunc: func(l int) float64 {
+			return intSum(l, func(i int) int {
+				return 15 + 10*i + 2*i*i
+			})
+		},
+		BonusFunc: func(l int) float64 {
+			if l >= MaxAchievementLevel {
+				return 1.0
+			}
+			return float64(l) * 0.01
+		},
+		ValFunc: func(meta MetaStats, snap Snapshot) float64 {
+			return float64(meta.CompanionCrystalsSpent)
+		},
+	},
 }
 
 // CalculateAchievementLevel determines the highest milestone achieved given the current metric value.
@@ -346,6 +373,8 @@ func (as AchievementStatus) FormatBonus() string {
 		return fmt.Sprintf("+%.1f%% Experience Gain", as.CurrentBonus*100.0)
 	case AchievementArchmage:
 		return fmt.Sprintf("+%.1f%% Spell Power", as.CurrentBonus*100.0)
+	case AchievementBeastmaster:
+		return fmt.Sprintf("+%.1f%% Pet Damage", as.CurrentBonus*100.0)
 	default:
 		return fmt.Sprintf("+%.1f%% Bonus", as.CurrentBonus*100.0)
 	}
@@ -365,6 +394,7 @@ type AchievementBonuses struct {
 	XPBonusPct     float64 // Additive Experience gain bonus (e.g. 0.05 = +5.0% XP)
 	SpellPowerPct  float64 // Additive Spell Power bonus (e.g. 0.15 = +15% Spell Power)
 	SpellDamagePct float64 // Alias for SpellPowerPct
+	PetDamagePct   float64 // Multiplicative Pet Damage bonus (e.g. 0.20 = +20% Pet Damage, up to 1.00 = +100%)
 }
 
 // EvaluateAchievements evaluates all achievements against the provided meta statistics and snapshot.
@@ -440,6 +470,8 @@ func EvaluateAchievements(meta MetaStats, snap Snapshot) ([]AchievementStatus, A
 		case AchievementArchmage:
 			bonuses.SpellPowerPct += curBonus
 			bonuses.SpellDamagePct += curBonus
+		case AchievementBeastmaster:
+			bonuses.PetDamagePct += curBonus
 		}
 	}
 

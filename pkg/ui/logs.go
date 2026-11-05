@@ -158,6 +158,9 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			if ce.ResourceData.NightCrystal > 0 {
 				parts = append(parts, t.PurpleBold.Sprintf("%s%d Night Crystal", padIcon("🔮"), ce.ResourceData.NightCrystal))
 			}
+			if ce.ResourceData.CompanionCrystal > 0 {
+				parts = append(parts, t.PetBold.Sprintf("%s%d Companion Crystal", padIcon("💎"), ce.ResourceData.CompanionCrystal))
+			}
 			if ce.ResourceData.Gems.Earth > 0 {
 				parts = append(parts, t.GreenBold.Sprintf("%s%d Earth Gem", padIcon("🪨"), ce.ResourceData.Gems.Earth))
 			}

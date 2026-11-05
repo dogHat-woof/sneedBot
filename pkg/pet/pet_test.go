@@ -49,8 +49,8 @@ func TestPetCacheAndLoading(t *testing.T) {
 	if mouse.Interval != 12*time.Second {
 		t.Errorf("Expected trusty mouse interval 12s, got %v", mouse.Interval)
 	}
-	if mouse.BuffSummary() != "No Player Buffs" {
-		t.Errorf("Expected trusty mouse to have no player buffs, got %q", mouse.BuffSummary())
+	if mouse.BuffSummary() != "+3.0% HP" {
+		t.Errorf("Expected trusty mouse to have +3.0%% HP player buff, got %q", mouse.BuffSummary())
 	}
 
 	// Verify other unlock thresholds

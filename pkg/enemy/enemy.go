@@ -4,6 +4,7 @@ package enemy
 
 import (
 	"math"
+	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,10 @@ type BaseStats struct {
 	DoubleHit  float64       `json:"double_hit,omitempty"`
 	Interval   time.Duration `json:"interval"`
 	Weight     int           `json:"weight,omitempty"`
+
+	// Companion Crystal drops
+	CompanionCrystalMin int64 `json:"companion_crystal_min,omitempty"`
+	CompanionCrystalMax int64 `json:"companion_crystal_max,omitempty"`
 
 	// Elemental spellcasting capability (Strictly damage/DoT, enemies never heal)
 	SpellName     string        `json:"spell_name,omitempty"`
@@ -130,6 +135,8 @@ type Snapshot struct {
 	Silver        int64
 	Gold          int64
 	Ticket        int64
+	CompanionCrystalMin int64
+	CompanionCrystalMax int64
 	Weight        int
 	SpellName     string
 	SpellSchool   string
@@ -175,6 +182,8 @@ func (ei *Instance) Snapshot() Snapshot {
 		Silver:        ei.Silver,
 		Gold:          ei.Gold,
 		Ticket:        ei.Ticket,
+		CompanionCrystalMin: ei.CompanionCrystalMin,
+		CompanionCrystalMax: ei.CompanionCrystalMax,
 		Weight:        ei.Weight,
 		SpellName:     ei.SpellName,
 		SpellSchool:   ei.SpellSchool,
@@ -266,4 +275,46 @@ func (s Snapshot) HasSpell() bool {
 // IsBossEnemy returns true if the enemy snapshot is classified as an apex zone boss.
 func (s Snapshot) IsBossEnemy() bool {
 	return s.IsBoss
+}
+
+// RollCompanionCrystals computes companion crystal drops using a 2-stage roll:
+// Stage 1: Determines whether any crystals drop (somewhat rare, boosted on bosses/prestige).
+// Stage 2: Determines quantity within the difficulty-scaled range.
+func (s Snapshot) RollCompanionCrystals() int64 {
+	// Stage 1: Check if any crystals drop
+	dropChance := 0.20
+	if s.IsBoss {
+		dropChance += 0.20
+	}
+	if s.IsPrestige {
+		dropChance += 0.25
+	}
+	if rand.Float64() >= dropChance {
+		return 0
+	}
+
+	// Stage 2: Quantity within range
+	minAmt := s.CompanionCrystalMin
+	maxAmt := s.CompanionCrystalMax
+	if maxAmt <= 0 {
+		// Calculate range based on difficulty (MaxHP & Hit)
+		minAmt = 1 + s.MaxHP/200
+		maxAmt = 2 + s.MaxHP/80
+		if s.IsBoss {
+			minAmt += 5
+			maxAmt += 15
+		}
+		if s.IsPrestige {
+			minAmt += 8
+			maxAmt += 25
+		}
+	}
+	if maxAmt < minAmt {
+		maxAmt = minAmt
+	}
+	if maxAmt <= 0 {
+		return 1
+	}
+	span := maxAmt - minAmt + 1
+	return minAmt + rand.Int64N(span)
 }

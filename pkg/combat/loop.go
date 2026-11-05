@@ -34,13 +34,14 @@ const (
 
 // ResourceContext holds the breakdown of XP and currencies awarded from a victory.
 type ResourceContext struct {
-	XP           float64
-	Iron         int64
-	Silver       int64
-	Gold         int64
-	Ticket       int64
-	NightCrystal int64
-	Gems         player.Gems
+	XP               float64
+	Iron             int64
+	Silver           int64
+	Gold             int64
+	Ticket           int64
+	NightCrystal     int64
+	CompanionCrystal int64
+	Gems             player.Gems
 }
 
 // SorceryContext holds details regarding elemental spellcasting and status effect ticks.
@@ -749,9 +750,15 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	s.Player.AddXP(playerXP)
 
 	var crystalsGained int64
+	var companionCrystalsGained int64
 	var ironGained, silverGained, goldGained, ticketGained int64
 	if eSnap.Ticket > 0 && rand.Float64() < 0.50 {
 		ticketGained = 1
+	}
+
+	companionCrystalsGained = eSnap.RollCompanionCrystals()
+	if companionCrystalsGained > 0 {
+		s.Player.AddCompanionCrystals(companionCrystalsGained)
 	}
 	if curZone == zone.EnigmaticAbysm {
 		s.Player.RecordAbysmWin()
@@ -816,6 +823,9 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	}
 	if crystalsGained > 0 {
 		dropParts = append(dropParts, fmt.Sprintf("🔮 %d Night Crystals", crystalsGained))
+	}
+	if companionCrystalsGained > 0 {
+		dropParts = append(dropParts, fmt.Sprintf("💎 %d Companion Crystals", companionCrystalsGained))
 	}
 	if ironGained > 0 {
 		dropParts = append(dropParts, fmt.Sprintf("⛏️ %d Iron", ironGained))
@@ -904,6 +914,7 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 				Gold:         goldGained,
 				Ticket:       ticketGained,
 				NightCrystal: crystalsGained,
+				CompanionCrystal: companionCrystalsGained,
 				Gems:         gemsAwarded,
 			},
 		}:

@@ -551,25 +551,25 @@ func (t *Theme) RenderSessionBlock(innerWidth int, pSnap player.Snapshot, sess p
 	goldLootComp := t.GoldBold.Sprintf("%s%s", goldIcon, renderer.FormatCompactNumber(sess.GoldGained))
 	ticketLootComp := t.TicketBold.Sprintf("%s%s", ticketIcon, renderer.FormatCompactNumber(sess.TicketsGained))
 
-	var crystLoot, crystLootComp string
+	var fullItems, compItems []string
+	fullItems = append(fullItems, ironLoot, silverLoot, goldLoot, ticketLoot)
+	compItems = append(compItems, ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
+
 	if sess.NightCrystalsGained > 0 {
 		crystIcon := padIcon("🔮")
-		crystLoot = t.PurpleBold.Sprintf("%s%d", crystIcon, sess.NightCrystalsGained)
-		crystLootComp = t.PurpleBold.Sprintf("%s%s", crystIcon, renderer.FormatCompactNumber(sess.NightCrystalsGained))
+		fullItems = append(fullItems, t.PurpleBold.Sprintf("%s%d", crystIcon, sess.NightCrystalsGained))
+		compItems = append(compItems, t.PurpleBold.Sprintf("%s%s", crystIcon, renderer.FormatCompactNumber(sess.NightCrystalsGained)))
+	}
+	if sess.CompanionCrystalsGained > 0 {
+		compCrystIcon := padIcon("💎")
+		fullItems = append(fullItems, t.PetBold.Sprintf("%s%d", compCrystIcon, sess.CompanionCrystalsGained))
+		compItems = append(compItems, t.PetBold.Sprintf("%s%s", compCrystIcon, renderer.FormatCompactNumber(sess.CompanionCrystalsGained)))
 	}
 
-	var line2Full, line2Tight, line2Comp, line2TightComp string
-	if sess.NightCrystalsGained > 0 {
-		line2Full = fmt.Sprintf("Loot: %s  %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot, crystLoot)
-		line2Tight = fmt.Sprintf("Loot: %s %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot, crystLoot)
-		line2Comp = fmt.Sprintf("Loot: %s  %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp, crystLootComp)
-		line2TightComp = fmt.Sprintf("Loot: %s %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp, crystLootComp)
-	} else {
-		line2Full = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLoot, silverLoot, goldLoot, ticketLoot)
-		line2Tight = fmt.Sprintf("Loot: %s %s %s %s", ironLoot, silverLoot, goldLoot, ticketLoot)
-		line2Comp = fmt.Sprintf("Loot: %s  %s  %s  %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
-		line2TightComp = fmt.Sprintf("Loot: %s %s %s %s", ironLootComp, silverLootComp, goldLootComp, ticketLootComp)
-	}
+	line2Full := "Loot: " + strings.Join(fullItems, "  ")
+	line2Tight := "Loot: " + strings.Join(fullItems, " ")
+	line2Comp := "Loot: " + strings.Join(compItems, "  ")
+	line2TightComp := "Loot: " + strings.Join(compItems, " ")
 
 	if renderer.VisibleLen(line2Full) <= innerWidth {
 		line2 = line2Full
@@ -660,23 +660,40 @@ func (t *Theme) RenderResourcesBlock(innerWidth int, pSnap player.Snapshot) []st
 		line1 = l1NoWordsTight
 	}
 
-	// Line 2: Gold, Tickets & optional Night Crystals progressive fallback
-	var l2FullWide, l2FullTight, l2CompWide, l2CompTight, l2NoWordsWide, l2NoWordsTight string
-	if hasPrestige {
-		l2FullWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("%s%d Gold", goldIcon, goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum), t.PurpleBold.Sprintf("%s%d Crystals", crystIcon, crystNum))
-		l2FullTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("%s%d Gold", goldIcon, goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum), t.PurpleBold.Sprintf("%s%d Crystals", crystIcon, crystNum))
-		l2CompWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("%s%s Gold", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp), t.PurpleBold.Sprintf("%s%s Crystals", crystIcon, crystComp))
-		l2CompTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("%s%s Gold", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp), t.PurpleBold.Sprintf("%s%s Crystals", crystIcon, crystComp))
-		l2NoWordsWide = fmt.Sprintf("%s   •   %s   •   %s", t.GoldBold.Sprintf("%s%s", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp), t.PurpleBold.Sprintf("%s%s", crystIcon, crystComp))
-		l2NoWordsTight = fmt.Sprintf("%s  %s  %s", t.GoldBold.Sprintf("%s%s", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp), t.PurpleBold.Sprintf("%s%s", crystIcon, crystComp))
-	} else {
-		l2FullWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("%s%d Gold", goldIcon, goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
-		l2FullTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("%s%d Gold", goldIcon, goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
-		l2CompWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("%s%s Gold", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
-		l2CompTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("%s%s Gold", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
-		l2NoWordsWide = fmt.Sprintf("%s    •    %s", t.GoldBold.Sprintf("%s%s", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
-		l2NoWordsTight = fmt.Sprintf("%s   %s", t.GoldBold.Sprintf("%s%s", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+	// Line 2: Gold, Tickets, Companion Crystals & optional Night Crystals progressive fallback
+	compIcon := padIcon("💎")
+	compNum := pSnap.CompanionCrystal
+	compComp := renderer.FormatCompactNumber(compNum)
+
+	var l2FullItems, l2CompItems, l2NoWordsItems []string
+	l2FullItems = append(l2FullItems, t.GoldBold.Sprintf("%s%d Gold", goldIcon, goldNum), t.TicketBold.Sprintf("%s%d Tickets", ticketIcon, ticketNum))
+	l2CompItems = append(l2CompItems, t.GoldBold.Sprintf("%s%s Gold", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s Tickets", ticketIcon, ticketComp))
+	l2NoWordsItems = append(l2NoWordsItems, t.GoldBold.Sprintf("%s%s", goldIcon, goldComp), t.TicketBold.Sprintf("%s%s", ticketIcon, ticketComp))
+
+	if compNum > 0 {
+		l2FullItems = append(l2FullItems, t.PetBold.Sprintf("%s%d Crystals", compIcon, compNum))
+		l2CompItems = append(l2CompItems, t.PetBold.Sprintf("%s%s Crystals", compIcon, compComp))
+		l2NoWordsItems = append(l2NoWordsItems, t.PetBold.Sprintf("%s%s", compIcon, compComp))
 	}
+	if hasPrestige {
+		l2FullItems = append(l2FullItems, t.PurpleBold.Sprintf("%s%d Crystals", crystIcon, crystNum))
+		l2CompItems = append(l2CompItems, t.PurpleBold.Sprintf("%s%s Crystals", crystIcon, crystComp))
+		l2NoWordsItems = append(l2NoWordsItems, t.PurpleBold.Sprintf("%s%s", crystIcon, crystComp))
+	}
+
+	sepWide := "   •   "
+	sepTight := "  "
+	if len(l2FullItems) == 2 {
+		sepWide = "    •    "
+		sepTight = "   "
+	}
+
+	l2FullWide := strings.Join(l2FullItems, sepWide)
+	l2FullTight := strings.Join(l2FullItems, sepTight)
+	l2CompWide := strings.Join(l2CompItems, sepWide)
+	l2CompTight := strings.Join(l2CompItems, sepTight)
+	l2NoWordsWide := strings.Join(l2NoWordsItems, sepWide)
+	l2NoWordsTight := strings.Join(l2NoWordsItems, sepTight)
 
 	var line2 string
 	if renderer.VisibleLen(l2FullWide) <= innerWidth {

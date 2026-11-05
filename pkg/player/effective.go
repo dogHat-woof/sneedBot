@@ -70,6 +70,8 @@ type EffectiveStats struct {
 	PetLevel                 int64         `json:"pet_level,omitempty"`
 	PetAttack                int64         `json:"pet_attack,omitempty"`
 	PetInterval              time.Duration `json:"pet_interval,omitempty"`
+	PetBuffHPPct             float64       `json:"pet_buff_hp_pct,omitempty"`
+	PetAchievementPct        float64       `json:"pet_achievement_pct,omitempty"`
 
 	// World & Economy Modifiers
 	ZoneLevel                int64         `json:"zone_level"`
@@ -135,9 +137,11 @@ func CalculateEffectiveStats(snap Snapshot) EffectiveStats {
 		es.PetBuffCritChance = snap.Pet.BuffCritChance
 		es.PetBuffCritDamage = snap.Pet.BuffCritDamage
 		es.PetBuffDoubleHit = snap.Pet.BuffDoubleHit
+		es.PetBuffHPPct = snap.Pet.BuffHPPct
 	}
 
 	// Achievement contributions
+	es.PetAchievementPct = snap.AchievementBonuses.PetDamagePct
 	es.AttackAchievementPct = snap.AchievementBonuses.AttackPct
 	es.HPAchievementPct = snap.AchievementBonuses.HPPct
 	es.AchCritChance = snap.AchievementBonuses.CritChance
