@@ -2132,6 +2132,92 @@ func TestPetUpgradesAbyssalAndCasinoUI(t *testing.T) {
 	}
 }
 
+func TestFormatCombatEventCritAfterNames(t *testing.T) {
+	thm := NewTheme("tokyonight")
+
+	// 1. Physical attack crit
+	hitEvt := &combat.CombatEvent{
+		Type: combat.EventHit,
+		HitData: &combat.HitContext{
+			AttackerName: "Hero",
+			TargetName:   "Boss",
+			DamageDealt:  500,
+			TargetHP:     1000,
+			IsCrit:       true,
+		},
+	}
+	hitStr := thm.FormatCombatEvent(hitEvt)
+	closeBracketIdx := strings.Index(hitStr, "]")
+	critIdx := strings.Index(hitStr, "⚡ CRIT!")
+	if closeBracketIdx == -1 || critIdx == -1 || critIdx < closeBracketIdx {
+		t.Errorf("Expected '⚡ CRIT!' to appear AFTER closing bracket in physical hit, got: %s", hitStr)
+	}
+
+	// 2. Direct spell strike crit
+	sorcEvt := &combat.CombatEvent{
+		Type: combat.EventSorcery,
+		SorceryData: &combat.SorceryContext{
+			CasterName: "Hero",
+			TargetName: "Boss",
+			SpellName:  "Flame Dart",
+			Icon:       "🔥",
+			School:     sorcery.Fire,
+			Damage:     750,
+			TargetHP:   250,
+			IsCrit:     true,
+		},
+	}
+	sorcStr := thm.FormatCombatEvent(sorcEvt)
+	closeBracketIdx = strings.Index(sorcStr, "]")
+	critIdx = strings.Index(sorcStr, "⚡ CRIT!")
+	if closeBracketIdx == -1 || critIdx == -1 || critIdx < closeBracketIdx {
+		t.Errorf("Expected '⚡ CRIT!' to appear AFTER closing bracket in spell strike, got: %s", sorcStr)
+	}
+
+	// 3. Status DoT tick crit (e.g. Pyroclasm burn tick)
+	dotEvt := &combat.CombatEvent{
+		Type: combat.EventStatusTick,
+		SorceryData: &combat.SorceryContext{
+			TargetName: "Boss",
+			SpellName:  "Pyroclasm",
+			Icon:       "☄️",
+			School:     sorcery.Fire,
+			Damage:     2552,
+			TargetHP:   924,
+			IsDoT:      true,
+			IsCrit:     true,
+		},
+	}
+	dotStr := thm.FormatCombatEvent(dotEvt)
+	closeBracketIdx = strings.Index(dotStr, "]")
+	critIdx = strings.Index(dotStr, "⚡ CRIT!")
+	if closeBracketIdx == -1 || critIdx == -1 || critIdx < closeBracketIdx {
+		t.Errorf("Expected '⚡ CRIT!' to appear AFTER closing bracket in DoT tick, got: %s", dotStr)
+	}
+
+	// 4. Status HoT tick crit
+	hotEvt := &combat.CombatEvent{
+		Type: combat.EventStatusTick,
+		SorceryData: &combat.SorceryContext{
+			CasterName: "Hero",
+			TargetName: "Hero",
+			SpellName:  "Verdant Growth",
+			Icon:       "🌿",
+			School:     sorcery.Earth,
+			Heal:       150,
+			TargetHP:   1000,
+			IsHoT:      true,
+			IsCrit:     true,
+		},
+	}
+	hotStr := thm.FormatCombatEvent(hotEvt)
+	closeBracketIdx = strings.Index(hotStr, "]")
+	critIdx = strings.Index(hotStr, "⚡ CRIT!")
+	if closeBracketIdx == -1 || critIdx == -1 || critIdx < closeBracketIdx {
+		t.Errorf("Expected '⚡ CRIT!' to appear AFTER closing bracket in HoT tick, got: %s", hotStr)
+	}
+}
+
 func TestFormatCombatEventUniqueCombatantHighlighting(t *testing.T) {
 	themes := []string{"pastel", "neon", "catppuccin", "tokyonight"}
 

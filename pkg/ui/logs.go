@@ -222,22 +222,22 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 				default:
 					strikeType = "arcane strike"
 				}
-				critPrefix := ""
+				critNotification := ""
 				if sd.IsCrit {
-					critPrefix = t.CritHit.Sprint("⚡ CRIT! ")
+					critNotification = t.CritHit.Sprint("⚡ CRIT!") + " "
 				}
-				return fmt.Sprintf("%s%s%s%s %s %s%s %s %s %s",
-					iconStr, critPrefix, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
-					spellStr, spellColor.Sprintf("%d %s", sd.Damage, strikeType),
+				return fmt.Sprintf("%s%s%s %s %s%s %s%s %s %s",
+					iconStr, t.OpenBracket, casterStr, t.Text.Sprint("→"), targetStr, t.CloseBracket,
+					critNotification, spellStr, spellColor.Sprintf("%d %s", sd.Damage, strikeType),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
 			} else if sd.Heal > 0 {
-				critPrefix := ""
+				critNotification := ""
 				if sd.IsCrit {
-					critPrefix = t.CritHit.Sprint("⚡ CRIT! ")
+					critNotification = t.CritHit.Sprint("⚡ CRIT!") + " "
 				}
-				return fmt.Sprintf("%s%s%s%s%s cast %s! Restored %s %s",
-					iconStr, critPrefix, t.OpenBracket, casterStr, t.CloseBracket,
-					spellStr, t.HealBold.Sprintf("+%d HP", sd.Heal),
+				return fmt.Sprintf("%s%s%s%s %scast %s! Restored %s %s",
+					iconStr, t.OpenBracket, casterStr, t.CloseBracket,
+					critNotification, spellStr, t.HealBold.Sprintf("+%d HP", sd.Heal),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP", max(0, sd.TargetHP))))
 			} else if sd.IsHoT {
 				return fmt.Sprintf("%s%s%s%s cast %s! %s",
@@ -277,13 +277,13 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 			}
 			iconStr := padIcon(sd.Icon)
 			if sd.IsHoT && sd.Heal > 0 {
-				critPrefix := ""
+				critNotification := ""
 				if sd.IsCrit {
-					critPrefix = t.CritHit.Sprint("⚡ CRIT! ")
+					critNotification = t.CritHit.Sprint("⚡ CRIT!") + " "
 				}
-				return fmt.Sprintf("%s%s%s%s%s %s %s",
-					iconStr, critPrefix, t.OpenBracket, t.SneedBold.Sprint(sd.CasterName), t.CloseBracket,
-					t.HealBold.Sprintf("+%d HP", sd.Heal), t.Hint.Sprintf("(%s)", sd.SpellName))
+				return fmt.Sprintf("%s%s%s%s %s%s %s",
+					iconStr, t.OpenBracket, t.SneedBold.Sprint(sd.CasterName), t.CloseBracket,
+					critNotification, t.HealBold.Sprintf("+%d HP", sd.Heal), t.Hint.Sprintf("(%s)", sd.SpellName))
 			}
 			if sd.IsDoT && sd.Damage > 0 {
 				targetStr := t.MonsterBold.Sprint(sd.TargetName)
@@ -300,13 +300,13 @@ func (t *Theme) FormatCombatEvent(ce *combat.CombatEvent) string {
 				default:
 					dotType = fmt.Sprintf("%s dmg", strings.ToLower(sd.School.String()))
 				}
-				critPrefix := ""
+				critNotification := ""
 				if sd.IsCrit {
-					critPrefix = t.CritHit.Sprint("⚡ CRIT! ")
+					critNotification = t.CritHit.Sprint("⚡ CRIT!") + " "
 				}
-				return fmt.Sprintf("%s%s%s%s%s %s %s %s",
-					iconStr, critPrefix, t.OpenBracket, targetStr, t.CloseBracket,
-					spellColor.Sprintf("%d %s", sd.Damage, dotType),
+				return fmt.Sprintf("%s%s%s%s %s%s %s %s",
+					iconStr, t.OpenBracket, targetStr, t.CloseBracket,
+					critNotification, spellColor.Sprintf("%d %s", sd.Damage, dotType),
 					t.Hint.Sprintf("(%s)", sd.SpellName),
 					t.Text.Sprintf("(%s)", t.MaxHP.Sprintf("%d HP left", hpLeft)))
 			}
