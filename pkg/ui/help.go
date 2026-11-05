@@ -254,13 +254,36 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}
 
-	loopItems := []string{
-		"Battle's never stop!",
-		"Level up your pet!",
-		"Spend resources on upgrades and spells!",
-		"Try your luck at the casino!",
-		"Clear zone bosses to unlock more zones!",
-		"Max out upgrades to take on the greatest challenge!",
+	type loopItem struct {
+		headline string
+		detail   string
+	}
+
+	loopItems := []loopItem{
+		{
+			headline: "Battles never stop!",
+			detail:   "Auto-combat runs continuously with automatic revives.",
+		},
+		{
+			headline: "Level up your pet!",
+			detail:   "Equip battle companions in [P] for attacks and hero buffs.",
+		},
+		{
+			headline: "Spend resources on upgrades and spells!",
+			detail:   "Power up attributes and cast elemental magic in [U].",
+		},
+		{
+			headline: "Try your luck at the casino!",
+			detail:   "Roll tickets via [U] for multi-upgrade bursts and bonuses.",
+		},
+		{
+			headline: "Clear zone bosses to unlock more zones!",
+			detail:   "Defeat region bosses to journey deeper via [Z].",
+		},
+		{
+			headline: "Max out upgrades to take on the greatest challenge!",
+			detail:   "Push stats to Lvl 99 and conquer the Enigmatic Abysm.",
+		},
 	}
 
 	renderNavLines := func(availWidth int) []string {
@@ -303,25 +326,44 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			prefix := t.AltTextBold.Sprint("• ")
 			prefixWidth := 2
 
+			// Headline
 			if availWidth >= 20 {
 				descWidth := availWidth - 2 - prefixWidth
-				if 2+prefixWidth+renderer.VisibleLen(item) <= availWidth {
-					res = append(res, "  "+prefix+t.Text.Sprint(item))
+				if 2+prefixWidth+renderer.VisibleLen(item.headline) <= availWidth {
+					res = append(res, "  "+prefix+t.TextBold.Sprint(item.headline))
 				} else {
-					wrapped := wrapHelpText(item, descWidth)
+					wrapped := wrapHelpText(item.headline, descWidth)
 					if len(wrapped) > 0 {
-						res = append(res, "  "+prefix+t.Text.Sprint(wrapped[0]))
-						hangIndent := "    "
+						res = append(res, "  "+prefix+t.TextBold.Sprint(wrapped[0]))
 						for k := 1; k < len(wrapped); k++ {
-							res = append(res, hangIndent+t.Text.Sprint(wrapped[k]))
+							res = append(res, "    "+t.TextBold.Sprint(wrapped[k]))
 						}
 					}
 				}
 			} else {
 				avail := max(10, availWidth-2)
-				wrapped := wrapHelpText(item, avail)
+				wrapped := wrapHelpText(item.headline, avail)
 				for _, wl := range wrapped {
-					res = append(res, "  "+t.Text.Sprint(wl))
+					res = append(res, "  "+t.TextBold.Sprint(wl))
+				}
+			}
+
+			// Detail
+			if availWidth >= 20 {
+				descWidth := availWidth - 4
+				if 4+renderer.VisibleLen(item.detail) <= availWidth {
+					res = append(res, "    "+t.Hint.Sprint(item.detail))
+				} else {
+					wrapped := wrapHelpText(item.detail, descWidth)
+					for _, wl := range wrapped {
+						res = append(res, "    "+t.Hint.Sprint(wl))
+					}
+				}
+			} else {
+				avail := max(10, availWidth-4)
+				wrapped := wrapHelpText(item.detail, avail)
+				for _, wl := range wrapped {
+					res = append(res, "    "+t.Hint.Sprint(wl))
 				}
 			}
 		}
@@ -435,25 +477,44 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		prefix := t.AltTextBold.Sprint("• ")
 		prefixWidth := 2
 
+		// Headline
 		if sectionContentWidth >= 20 {
 			descWidth := sectionContentWidth - 2 - prefixWidth
-			if 2+prefixWidth+renderer.VisibleLen(item) <= sectionContentWidth {
-				itemLines = append(itemLines, "  "+prefix+t.Text.Sprint(item))
+			if 2+prefixWidth+renderer.VisibleLen(item.headline) <= sectionContentWidth {
+				itemLines = append(itemLines, "  "+prefix+t.TextBold.Sprint(item.headline))
 			} else {
-				wrapped := wrapHelpText(item, descWidth)
+				wrapped := wrapHelpText(item.headline, descWidth)
 				if len(wrapped) > 0 {
-					itemLines = append(itemLines, "  "+prefix+t.Text.Sprint(wrapped[0]))
-					hangIndent := "    "
+					itemLines = append(itemLines, "  "+prefix+t.TextBold.Sprint(wrapped[0]))
 					for k := 1; k < len(wrapped); k++ {
-						itemLines = append(itemLines, hangIndent+t.Text.Sprint(wrapped[k]))
+						itemLines = append(itemLines, "    "+t.TextBold.Sprint(wrapped[k]))
 					}
 				}
 			}
 		} else {
 			avail := max(10, sectionContentWidth-2)
-			wrapped := wrapHelpText(item, avail)
+			wrapped := wrapHelpText(item.headline, avail)
 			for _, wl := range wrapped {
-				itemLines = append(itemLines, "  "+t.Text.Sprint(wl))
+				itemLines = append(itemLines, "  "+t.TextBold.Sprint(wl))
+			}
+		}
+
+		// Detail
+		if sectionContentWidth >= 20 {
+			descWidth := sectionContentWidth - 4
+			if 4+renderer.VisibleLen(item.detail) <= sectionContentWidth {
+				itemLines = append(itemLines, "    "+t.Hint.Sprint(item.detail))
+			} else {
+				wrapped := wrapHelpText(item.detail, descWidth)
+				for _, wl := range wrapped {
+					itemLines = append(itemLines, "    "+t.Hint.Sprint(wl))
+				}
+			}
+		} else {
+			avail := max(10, sectionContentWidth-4)
+			wrapped := wrapHelpText(item.detail, avail)
+			for _, wl := range wrapped {
+				itemLines = append(itemLines, "    "+t.Hint.Sprint(wl))
 			}
 		}
 

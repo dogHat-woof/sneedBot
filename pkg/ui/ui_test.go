@@ -1355,7 +1355,7 @@ func TestFormatHelpMenu(t *testing.T) {
 		t.Errorf("FormatHelpMenu missing navigation hotkey explanations")
 	}
 	if !strings.Contains(frame, "The Gameplay Loop") ||
-		!strings.Contains(frame, "Battle's never stop!") ||
+		!strings.Contains(frame, "Battles never stop!") ||
 		!strings.Contains(frame, "Level up your pet!") ||
 		!strings.Contains(frame, "Spend resources on upgrades and spells!") ||
 		!strings.Contains(frame, "Try your luck at the casino!") ||
@@ -1408,7 +1408,7 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 			"[Tab] Tabs",
 			"[R] Roll Tickets",
 			"The Gameplay Loop",
-			"Battle's never stop!",
+			"Battles never stop!",
 			"Level up your pet!",
 			"resources on upgrades",
 			"casino!",
@@ -1429,7 +1429,7 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 
 	// 1. Verify gameplay loop simplified lines are rendered cleanly
 	loopSnippets := []string{
-		"Battle's never stop!",
+		"Battles never stop!",
 		"Level up your pet!",
 		"Spend resources on upgrades and spells!",
 		"Try your luck at the casino!",
@@ -1549,7 +1549,7 @@ func TestFormatHelpMenuPaginationAndSmallHeights(t *testing.T) {
 			"[P] Pets",
 			"[qa] Quit",
 			"The Gameplay Loop",
-			"Battle's never stop!",
+			"Battles never stop!",
 			"Level up your pet!",
 			"resources on upgrades",
 			"casino!",
