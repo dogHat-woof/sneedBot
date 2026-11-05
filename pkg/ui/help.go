@@ -254,74 +254,13 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		{tag: "[qa] Quit", desc: "Atomically save game and return to Character Select."},
 	}
 
-	loopSteps := []struct {
-		num     string
-		title   string
-		summary string
-		bullets []string
-	}{
-		{
-			num:     "1. ",
-			title:   "Auto-Combat",
-			summary: t.Text.Sprint("Battles run continuously in the background."),
-			bullets: []string{
-				t.Hint.Sprint("Attacks roll accuracy, critical strikes (") + t.CritHit.Sprint("⚡ CRIT!") + t.Hint.Sprint("), lifesteal (") + t.Heal.Sprint("💚") + t.Hint.Sprint("), and double hits (") + t.DoubleHitBold.Sprint("⚔️ DOUBLE!") + t.Hint.Sprint("). Defeat grants XP, currencies, and elemental gems."),
-				t.Hint.Sprint("If defeated, Auto-Healer reports countdown ticks every 5s before reviving you."),
-			},
-		},
-		{
-			num:     "2. ",
-			title:   "Upgrades",
-			summary: t.Text.Sprint("Enter ") + t.TextBold.Sprint("[U]") + t.Text.Sprint(" to boost HP, Attack, Speed, Crits & more (up to Lvl 99)."),
-			bullets: []string{
-				t.Hint.Sprint("Costs scale across 5 tiers: Iron → Silver → Gold → Tickets."),
-				t.Hint.Sprint("Tickets can be redeemed [R] for lucky rolls: 1-5 upgrades per ticket (5th ticket: 3+ guaranteed!)."),
-				t.Hint.Sprint("Press [Tab] to flip between Permanent Upgrades and the Sorcery Spellbook."),
-			},
-		},
-		{
-			num:     "3. ",
-			title:   "Sorcery",
-			summary: t.Text.Sprint("Cast elemental magic from ") + t.TextBold.Sprint("[U]") + t.Text.Sprint(" (press ") + t.TextBold.Sprint("[Tab]") + t.Text.Sprint(" for Spellbook)."),
-			bullets: []string{
-				func() string {
-					windIcon := "🌪️"
-					if renderer.VS16EmojiWidth() == 1 {
-						windIcon = "🌪️ "
-					}
-					return t.Hint.Sprint("Enemies drop elemental gems: Earth (") + t.GreenBold.Sprint("🪨") + t.Hint.Sprint("), Fire (") + t.RedBold.Sprint("🔥") + t.Hint.Sprint("), Water (") + t.LightBlueBold.Sprint("💧") + t.Hint.Sprint("), Wind (") + t.YellowBold.Sprint(windIcon) + t.Hint.Sprint("). Zones feature elemental affinities.")
-				}(),
-				t.Hint.Sprint("Unlock spells using gems and equip 1 spell at a time for automatic combat casting:"),
-				t.Hint.Sprint("  • Earth: Verdant Growth (healing over time), Toxic Spores (poison damage)."),
-				t.Hint.Sprint("  • Fire: Flame Burst (burst damage), Molten Core (hybrid damage & burn)."),
-				t.Hint.Sprint("  • Water: Cleansing Spring (large instant heal), Tidal Wave (surging damage)."),
-				t.Hint.Sprint("  • Wind: Zephyr Flurry (haste/speed buff), Tailwind Surge (crit chance & damage buff)."),
-				t.Hint.Sprint("Upgrade spells up to Lvl 99 with gems [U] to reduce cooldowns and amplify elemental effects."),
-			},
-		},
-		{
-			num:     "4. ",
-			title:   "New Zones",
-			summary: t.Text.Sprint("Defeat each region's boss to unlock the next zone in ") + t.TextBold.Sprint("[Z]") + t.Text.Sprint("."),
-			bullets: []string{
-				t.Hint.Sprint("From Prospering Grounds to Susurrous Cave (plus Enigmatic Abysm at Lvl 99)."),
-				t.Hint.Sprint("Deeper zones spawn fiercer monsters and bosses with elemental affinities and richer gem rewards."),
-				t.Hint.Sprint("Zone Mastery: battling earns zone XP (up to Lvl 99) for up to +20% XP & drop buffs!"),
-			},
-		},
-		{
-			num:     "5. ",
-			title:   "Companions",
-			summary: t.Text.Sprint("Unlock up to 6 battle pets via Bestiary in ") + t.TextBold.Sprint("[P]") + t.Text.Sprint("."),
-			bullets: []string{
-				t.Hint.Sprint("Pets attack alongside you, grant hero buffs (Hit/Crit/Double), and level up with XP."),
-			},
-		},
-		{
-			num:     "6. ",
-			title:   "Repeat",
-			summary: t.Text.Sprint("Strengthen stats, master sorcery schools, farm rare drops, and fill the Bestiary!"),
-		},
+	loopItems := []string{
+		"Battle's never stop!",
+		"Level up your pet!",
+		"Spend resources on upgrades and spells!",
+		"Try your luck at the casino!",
+		"Clear zone bosses to unlock more zones!",
+		"Max out upgrades to take on the greatest challenge!",
 	}
 
 	renderNavLines := func(availWidth int) []string {
@@ -360,49 +299,29 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 
 	renderLoopLines := func(availWidth int) []string {
 		var res []string
-		for idx, step := range loopSteps {
-			if idx > 0 {
-				res = append(res, "")
-			}
-			stepTag := step.num + step.title
-			targetTagWidth := 14
-			padLen := (targetTagWidth - len(stepTag)) + 1
-			pad := strings.Repeat(" ", max(1, padLen))
-			prefix := t.AltTextBold.Sprint(stepTag) + t.AltTextBold.Sprint(pad+": ")
-			prefixWidth := 17
+		for _, item := range loopItems {
+			prefix := t.AltTextBold.Sprint("• ")
+			prefixWidth := 2
 
-			if availWidth >= 36 {
-				summaryWidth := availWidth - prefixWidth
-				if prefixWidth+renderer.VisibleLen(step.summary) <= availWidth {
-					res = append(res, "  "+prefix+step.summary)
+			if availWidth >= 20 {
+				descWidth := availWidth - 2 - prefixWidth
+				if 2+prefixWidth+renderer.VisibleLen(item) <= availWidth {
+					res = append(res, "  "+prefix+t.Text.Sprint(item))
 				} else {
-					wrapped := wrapStyledLine(step.summary, summaryWidth)
+					wrapped := wrapHelpText(item, descWidth)
 					if len(wrapped) > 0 {
-						res = append(res, "  "+prefix+wrapped[0])
-						hangIndent := strings.Repeat(" ", prefixWidth)
+						res = append(res, "  "+prefix+t.Text.Sprint(wrapped[0]))
+						hangIndent := "    "
 						for k := 1; k < len(wrapped); k++ {
-							res = append(res, "  "+hangIndent+wrapped[k])
+							res = append(res, hangIndent+t.Text.Sprint(wrapped[k]))
 						}
 					}
 				}
 			} else {
-				res = append(res, "  "+t.AltTextBold.Sprint(stepTag+":"))
-				avail := max(10, availWidth-3)
-				wrapped := wrapStyledLine(step.summary, avail)
+				avail := max(10, availWidth-2)
+				wrapped := wrapHelpText(item, avail)
 				for _, wl := range wrapped {
-					res = append(res, "     "+wl)
-				}
-			}
-
-			for _, bullet := range step.bullets {
-				bulletWidth := max(10, availWidth-5)
-				if 5+renderer.VisibleLen(bullet) <= availWidth {
-					res = append(res, "     "+bullet)
-				} else {
-					wrapped := wrapStyledLine(bullet, bulletWidth)
-					for _, wl := range wrapped {
-						res = append(res, "     "+wl)
-					}
+					res = append(res, "  "+t.Text.Sprint(wl))
 				}
 			}
 		}
@@ -498,7 +417,7 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	// ---------------------------------------------------------
 	// Section 2: The Gameplay Loop
 	// ---------------------------------------------------------
-	title2 := "⚔️ The Gameplay Loop (Fight, Upgrade, Cast, Travel, Repeat)"
+	title2 := "⚔️ The Gameplay Loop"
 	var title2Lines []string
 	if renderer.VisibleLen(title2) <= sectionContentWidth {
 		title2Lines = []string{t.TextBold.Sprint(title2)}
@@ -511,54 +430,37 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 		lines:          title2Lines,
 	})
 
-	for _, step := range loopSteps {
-		var stepLines []string
-		stepTag := step.num + step.title
-		targetTagWidth := 14
-		padLen := (targetTagWidth - len(stepTag)) + 1
-		pad := strings.Repeat(" ", max(1, padLen))
-		prefix := t.AltTextBold.Sprint(stepTag) + t.AltTextBold.Sprint(pad+": ")
-		prefixWidth := 17
+	for _, item := range loopItems {
+		var itemLines []string
+		prefix := t.AltTextBold.Sprint("• ")
+		prefixWidth := 2
 
-		if sectionContentWidth >= 36 {
-			summaryWidth := sectionContentWidth - prefixWidth
-			if prefixWidth+renderer.VisibleLen(step.summary) <= sectionContentWidth {
-				stepLines = append(stepLines, "  "+prefix+step.summary)
+		if sectionContentWidth >= 20 {
+			descWidth := sectionContentWidth - 2 - prefixWidth
+			if 2+prefixWidth+renderer.VisibleLen(item) <= sectionContentWidth {
+				itemLines = append(itemLines, "  "+prefix+t.Text.Sprint(item))
 			} else {
-				wrapped := wrapStyledLine(step.summary, summaryWidth)
+				wrapped := wrapHelpText(item, descWidth)
 				if len(wrapped) > 0 {
-					stepLines = append(stepLines, "  "+prefix+wrapped[0])
-					hangIndent := strings.Repeat(" ", prefixWidth)
+					itemLines = append(itemLines, "  "+prefix+t.Text.Sprint(wrapped[0]))
+					hangIndent := "    "
 					for k := 1; k < len(wrapped); k++ {
-						stepLines = append(stepLines, "  "+hangIndent+wrapped[k])
+						itemLines = append(itemLines, hangIndent+t.Text.Sprint(wrapped[k]))
 					}
 				}
 			}
 		} else {
-			stepLines = append(stepLines, "  "+t.AltTextBold.Sprint(stepTag+":"))
-			avail := max(10, sectionContentWidth-3)
-			wrapped := wrapStyledLine(step.summary, avail)
+			avail := max(10, sectionContentWidth-2)
+			wrapped := wrapHelpText(item, avail)
 			for _, wl := range wrapped {
-				stepLines = append(stepLines, "     "+wl)
-			}
-		}
-
-		for _, bullet := range step.bullets {
-			bulletWidth := max(10, sectionContentWidth-5)
-			if 5+renderer.VisibleLen(bullet) <= sectionContentWidth {
-				stepLines = append(stepLines, "     "+bullet)
-			} else {
-				wrapped := wrapStyledLine(bullet, bulletWidth)
-				for _, wl := range wrapped {
-					stepLines = append(stepLines, "     "+wl)
-				}
+				itemLines = append(itemLines, "  "+t.Text.Sprint(wl))
 			}
 		}
 
 		blocks = append(blocks, helpBlock{
 			isSectionTitle: false,
 			sectionIdx:     2,
-			lines:          stepLines,
+			lines:          itemLines,
 		})
 	}
 
@@ -580,10 +482,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	totalContentLines := 0
 	for i, b := range blocks {
 		totalContentLines += len(b.lines)
-		if i > 0 {
-			if b.isSectionTitle || (b.sectionIdx == 2 && !b.isSectionTitle) {
-				totalContentLines++
-			}
+		if i > 0 && b.isSectionTitle {
+			totalContentLines++
 		}
 	}
 
@@ -591,10 +491,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 	if termHeight <= 0 || availableLines >= totalContentLines {
 		var allLines []string
 		for i, b := range blocks {
-			if i > 0 {
-				if b.isSectionTitle || (b.sectionIdx == 2 && !b.isSectionTitle) {
-					allLines = append(allLines, "")
-				}
+			if i > 0 && b.isSectionTitle {
+				allLines = append(allLines, "")
 			}
 			allLines = append(allLines, b.lines...)
 		}
@@ -617,10 +515,8 @@ func (t *Theme) FormatHelpMenu(version string, termWidth, termHeight, page int, 
 			}
 
 			hasBlankSep := false
-			if len(curPage) > 0 {
-				if b.sectionIdx == 2 && !b.isSectionTitle {
-					hasBlankSep = true
-				}
+			if len(curPage) > 0 && b.isSectionTitle {
+				hasBlankSep = true
 			}
 
 			needed := len(blockLines) + len(b.lines)

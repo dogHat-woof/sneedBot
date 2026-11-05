@@ -1354,10 +1354,14 @@ func TestFormatHelpMenu(t *testing.T) {
 		!strings.Contains(frame, "[Esc] Back") || !strings.Contains(frame, "[qa] Quit") {
 		t.Errorf("FormatHelpMenu missing navigation hotkey explanations")
 	}
-	if !strings.Contains(frame, "Auto-Combat") || !strings.Contains(frame, "Upgrades") ||
-		!strings.Contains(frame, "Sorcery") || !strings.Contains(frame, "New Zones") ||
-		!strings.Contains(frame, "Repeat") {
-		t.Errorf("FormatHelpMenu missing core incremental gameplay loop explanations")
+	if !strings.Contains(frame, "The Gameplay Loop") ||
+		!strings.Contains(frame, "Battle's never stop!") ||
+		!strings.Contains(frame, "Level up your pet!") ||
+		!strings.Contains(frame, "Spend resources on upgrades and spells!") ||
+		!strings.Contains(frame, "Try your luck at the casino!") ||
+		!strings.Contains(frame, "Clear zone bosses to unlock more zones!") ||
+		!strings.Contains(frame, "Max out upgrades to take on the greatest challenge!") {
+		t.Errorf("FormatHelpMenu missing simplified gameplay loop explanations")
 	}
 	// Bracketed stats removed from help menu per user requirement
 	if strings.Contains(frame, "[HP 100/100]") {
@@ -1404,17 +1408,12 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 			"[Tab] Tabs",
 			"[R] Roll Tickets",
 			"The Gameplay Loop",
-			"Auto-Combat",
-			"Sorcery",
-			"elemental gems",
-			"Spellbook",
-			"reviving you",
-			"Tickets can be redeemed",
-			"guaranteed!",
-			"Zone Mastery",
-			"drop buffs!",
-			"Companions",
-			"level up with XP",
+			"Battle's never stop!",
+			"Level up your pet!",
+			"resources on upgrades",
+			"casino!",
+			"Clear zone bosses",
+			"greatest challenge!",
 		}
 
 		for _, snippet := range requiredSnippets {
@@ -1424,28 +1423,27 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 		}
 	}
 
-	// Detailed verification on standard 80-column terminal (the issue from user screenshot)
+	// Detailed verification on standard 80-column terminal
 	frame80, _ := thm.FormatHelpMenu("v1.0.0", 80, 0, 0, "", snap)
 	clean80 := ansiPattern.ReplaceAllString(frame80, "")
-	lines80 := strings.Split(clean80, "\n")
 
-	// 1. Verify Companions description wrapped and did not get truncated at "level u"
-	foundCompanionsWrapped := false
-	for i, l := range lines80 {
-		if strings.Contains(l, "Companions") && strings.Contains(l, "battle pets") {
-			for j := i + 1; j < min(len(lines80), i+4); j++ {
-				if strings.Contains(lines80[j], "level up with XP") {
-					foundCompanionsWrapped = true
-					break
-				}
-			}
-		}
+	// 1. Verify gameplay loop simplified lines are rendered cleanly
+	loopSnippets := []string{
+		"Battle's never stop!",
+		"Level up your pet!",
+		"Spend resources on upgrades and spells!",
+		"Try your luck at the casino!",
+		"Clear zone bosses to unlock more zones!",
+		"Max out upgrades to take on the greatest challenge!",
 	}
-	if !foundCompanionsWrapped {
-		t.Errorf("[Width 80] Expected Companions description to wrap cleanly with 'level up with XP'")
+	for _, ls := range loopSnippets {
+		if !strings.Contains(clean80, ls) {
+			t.Errorf("[Width 80] Expected gameplay loop line %q in Help menu", ls)
+		}
 	}
 
 	// 2. Verify [U] Upgrades description wrapped with hanging indent and contains [R] Roll Tickets
+	lines80 := strings.Split(clean80, "\n")
 	foundUpgradesRollWrapped := false
 	for i, l := range lines80 {
 		if strings.Contains(l, "[U] Upgrades") {
@@ -1459,21 +1457,6 @@ func TestFormatHelpMenuWordWrappingAndWidthAwareness(t *testing.T) {
 	}
 	if !foundUpgradesRollWrapped {
 		t.Errorf("[Width 80] Expected [U] Upgrades description to wrap with '[R] Roll Tickets'")
-	}
-
-	// 3. Verify Sorcery spell details rendered cleanly
-	foundVerdant := false
-	foundToxic := false
-	for _, l := range lines80 {
-		if strings.Contains(l, "Verdant Growth") {
-			foundVerdant = true
-		}
-		if strings.Contains(l, "Toxic Spores") {
-			foundToxic = true
-		}
-	}
-	if !foundVerdant || !foundToxic {
-		t.Errorf("[Width 80] Expected Sorcery Earth spells (Verdant Growth, Toxic Spores) to be visible in Help menu")
 	}
 
 	// 4. Verify centered indentation on wide terminal (100 cols)
@@ -1566,11 +1549,12 @@ func TestFormatHelpMenuPaginationAndSmallHeights(t *testing.T) {
 			"[P] Pets",
 			"[qa] Quit",
 			"The Gameplay Loop",
-			"Auto-Combat",
-			"Upgrades",
-			"New Zones",
-			"Companions",
-			"Repeat",
+			"Battle's never stop!",
+			"Level up your pet!",
+			"resources on upgrades",
+			"casino!",
+			"Clear zone bosses",
+			"greatest challenge!",
 		}
 		for _, req := range requiredContent {
 			if !strings.Contains(allPagesContent, req) {
