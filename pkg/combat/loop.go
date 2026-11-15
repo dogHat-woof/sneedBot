@@ -762,7 +762,15 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 	}
 	if curZone == zone.EnigmaticAbysm {
 		s.Player.RecordAbysmWin()
-		crystalsGained = int64(1 + rand.IntN(3))
+		baseCrystals := eSnap.NightCrystal
+		if baseCrystals <= 0 {
+			baseCrystals = 5000 + int64(rand.IntN(2501))
+		} else {
+			variance := max(int64(1), baseCrystals/5)
+			baseCrystals += rand.Int64N(variance)
+		}
+		streakBonus := 1.0 + 0.05*float64(max(int64(0), s.Player.AbysmStreak()-1))
+		crystalsGained = max(baseCrystals, int64(math.Round(float64(baseCrystals)*(1.0+zoneBonus)*streakBonus)))
 		s.Player.AddNightCrystals(crystalsGained)
 		if ticketGained > 0 {
 			s.Player.AddTicket(ticketGained)

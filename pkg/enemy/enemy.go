@@ -23,10 +23,11 @@ type Identity struct {
 type BaseStats struct {
 	Level      int64         `json:"level"`
 	XP         float64       `json:"xp"`
-	Iron       int64         `json:"iron,omitempty"`
-	Silver     int64         `json:"silver,omitempty"`
-	Gold       int64         `json:"gold,omitempty"`
-	Ticket     int64         `json:"ticket,omitempty"`
+	Iron         int64         `json:"iron,omitempty"`
+	Silver       int64         `json:"silver,omitempty"`
+	Gold         int64         `json:"gold,omitempty"`
+	Ticket       int64         `json:"ticket,omitempty"`
+	NightCrystal int64         `json:"night_crystal,omitempty"`
 	MaxHP      int64         `json:"max_hp"`
 	Hit        int64         `json:"hit"`
 	Chance     float64       `json:"chance"`
@@ -131,10 +132,11 @@ type Snapshot struct {
 	DoubleHit     float64
 	Interval      time.Duration
 	XP            float64
-	Iron          int64
-	Silver        int64
-	Gold          int64
-	Ticket        int64
+	Iron                int64
+	Silver              int64
+	Gold                int64
+	Ticket              int64
+	NightCrystal        int64
 	CompanionCrystalMin int64
 	CompanionCrystalMax int64
 	Weight        int
@@ -178,10 +180,11 @@ func (ei *Instance) Snapshot() Snapshot {
 		DoubleHit:     ei.DoubleHit,
 		Interval:      ei.Interval,
 		XP:            ei.XP,
-		Iron:          ei.Iron,
-		Silver:        ei.Silver,
-		Gold:          ei.Gold,
-		Ticket:        ei.Ticket,
+		Iron:                ei.Iron,
+		Silver:              ei.Silver,
+		Gold:                ei.Gold,
+		Ticket:              ei.Ticket,
+		NightCrystal:        ei.NightCrystal,
 		CompanionCrystalMin: ei.CompanionCrystalMin,
 		CompanionCrystalMax: ei.CompanionCrystalMax,
 		Weight:        ei.Weight,

@@ -282,8 +282,8 @@ func CalculatePetUpgradeCost(level int) int64 {
 // CalculatePetPrestigeUpgradeCost returns Night Crystals (🔮) cost for prestige level to level+1.
 func CalculatePetPrestigeUpgradeCost(level int) int64 {
 	level = max(0, level)
-	L := int64(level)
-	return 5 + L*5 + L*L
+	L := int64(level + 1)
+	return 40000 + L*4500 + L*L*500
 }
 
 // Pet defines the template attributes, unlock conditions, and passive player bonuses for a companion.

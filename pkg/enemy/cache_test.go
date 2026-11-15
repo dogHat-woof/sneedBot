@@ -26,11 +26,11 @@ func TestLoadFromFS(t *testing.T) {
 	if goblin.Name != "Goblin Scout" {
 		t.Errorf("Expected Goblin Scout, got %s", goblin.Name)
 	}
-	if goblin.Silver != 2 {
-		t.Errorf("Expected early zone goblin scout to have 2 silver, got %d", goblin.Silver)
+	if goblin.Silver != 55 {
+		t.Errorf("Expected early zone goblin scout to have 55 silver, got %d", goblin.Silver)
 	}
-	if goblin.Iron != 16 {
-		t.Errorf("Expected goblin to have 16 iron, got %d", goblin.Iron)
+	if goblin.Iron != 45 {
+		t.Errorf("Expected goblin to have 45 iron, got %d", goblin.Iron)
 	}
 	if goblin.CritChance != 0.05 {
 		t.Errorf("Expected goblin crit_chance 0.05, got %f", goblin.CritChance)
@@ -46,11 +46,11 @@ func TestLoadFromFS(t *testing.T) {
 	if gladiator.Name != "Gladiator" {
 		t.Errorf("Expected Gladiator, got %s", gladiator.Name)
 	}
-	if gladiator.Silver != 25 {
-		t.Errorf("Expected gladiator to have 25 silver, got %d", gladiator.Silver)
+	if gladiator.Silver != 1420 {
+		t.Errorf("Expected gladiator to have 1420 silver, got %d", gladiator.Silver)
 	}
-	if gladiator.Iron != 65 {
-		t.Errorf("Expected gladiator to have 65 iron, got %d", gladiator.Iron)
+	if gladiator.Iron != 945 {
+		t.Errorf("Expected gladiator to have 945 iron, got %d", gladiator.Iron)
 	}
 	if gladiator.CritChance != 0.05 {
 		t.Errorf("Expected gladiator crit_chance 0.05, got %f", gladiator.CritChance)
@@ -340,6 +340,52 @@ func TestZoneResourceDropTiers(t *testing.T) {
 		}
 		if e.Gold != 0 {
 			t.Errorf("Dungeon enemy %s should not drop premature gold, got %d", e.ID, e.Gold)
+		}
+	}
+
+	// 4. Verify Iron per 100 HP increases strictly across Zones 1-9 and Silver > Iron in Zones 2-9
+	orderedZones := []zone.ID{
+		zone.ProsperingGrounds,
+		zone.Grasslands,
+		zone.Forest,
+		zone.Dungeon,
+		zone.Arena,
+		zone.CosmosCanyon,
+		zone.PolarDesert,
+		zone.CoralJungle,
+		zone.SusurrousCave,
+	}
+	var prevIronPer100HP float64
+	for idx, z := range orderedZones {
+		enemies := cache.GetByZone(z)
+		var totalHP, totalIron, totalSilver, totalGold int64
+		var totalWeight int
+		for _, e := range enemies {
+			w := max(1, e.Weight)
+			totalWeight += w
+			totalHP += e.MaxHP * int64(w)
+			totalIron += e.Iron * int64(w)
+			totalSilver += e.Silver * int64(w)
+			totalGold += e.Gold * int64(w)
+			if idx >= 1 && e.Silver <= e.Iron {
+				t.Errorf("Zone %s enemy %s should drop more Silver (%d) than Iron (%d)", z, e.ID, e.Silver, e.Iron)
+			}
+			if idx >= 4 && e.ID != "stone_golem" && e.Gold <= e.Silver {
+				t.Errorf("Zone %s enemy %s should drop more Gold (%d) than Silver (%d)", z, e.ID, e.Gold, e.Silver)
+			}
+		}
+		ironPer100HP := float64(totalIron) / float64(totalHP) * 100.0
+		if ironPer100HP <= prevIronPer100HP {
+			t.Errorf("Zone %s Iron/100HP (%.2f) must be strictly higher than previous zone (%.2f)", z, ironPer100HP, prevIronPer100HP)
+		}
+		prevIronPer100HP = ironPer100HP
+	}
+
+	// 5. Enigmatic Abysm bosses must drop scaled Night Crystals
+	abysmEnemies := cache.GetByZone(zone.EnigmaticAbysm)
+	for _, e := range abysmEnemies {
+		if e.NightCrystal < 60000 {
+			t.Errorf("Enigmatic Abysm boss %s must drop >= 60000 Night Crystals, got %d", e.ID, e.NightCrystal)
 		}
 	}
 }

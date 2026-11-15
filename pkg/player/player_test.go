@@ -175,27 +175,27 @@ func TestCalculateUpgradeCost(t *testing.T) {
 		t.Errorf("Lvl 9 cost mismatch: %+v", c9)
 	}
 
-	// Tier 2 (Level 10): offset = 1 -> Iron = 200 + 35 + 3 = 238, Silver = 3 + 2 = 5
+	// Tier 2 (Level 10): offset = 1 -> Iron = 200 + 35 + 3 = 238, Silver = 220 + 45 + 4 = 269
 	c10 := CalculateUpgradeCost(10)
-	if c10.Iron != 238 || c10.Silver != 5 || c10.Gold != 0 {
+	if c10.Iron != 238 || c10.Silver != 269 || c10.Gold != 0 {
 		t.Errorf("Lvl 10 cost mismatch: %+v", c10)
 	}
 
-	// Tier 3 (Level 25): offset = 1 -> Iron = 1500 + 60 + 5 = 1565, Silver = 40 + 8 + 2 = 50
+	// Tier 3 (Level 25): offset = 1 -> Iron = 1500 + 60 + 5 = 1565, Silver = 1900 + 90 + 7 = 1997
 	c25 := CalculateUpgradeCost(25)
-	if c25.Iron != 1565 || c25.Silver != 50 || c25.Gold != 0 {
+	if c25.Iron != 1565 || c25.Silver != 1997 || c25.Gold != 0 {
 		t.Errorf("Lvl 25 cost mismatch: %+v", c25)
 	}
 
-	// Tier 4 (Level 50): offset = 1 -> Iron = 7000 + 100 = 7100, Silver = 1600 + 50 + 4 = 1654, Gold = 1
+	// Tier 4 (Level 50): offset = 1 -> Iron = 6500 + 140 = 6640, Silver = 8800 + 180 + 6 = 8986, Gold = 9500 + 220 + 8 = 9728
 	c50 := CalculateUpgradeCost(50)
-	if c50.Iron != 7100 || c50.Silver != 1654 || c50.Gold != 1 {
+	if c50.Iron != 6640 || c50.Silver != 8986 || c50.Gold != 9728 {
 		t.Errorf("Lvl 50 cost mismatch: %+v", c50)
 	}
 
-	// Tier 5 (Level 75): offset = 1 -> Iron = 10000 + 150 = 10150, Silver = 6000 + 150 + 10 = 6160, Gold = 10, Ticket = 1
+	// Tier 5 (Level 75): offset = 1 -> Iron = 10000 + 200 = 10200, Silver = 17500 + 300 + 12 = 17812, Gold = 21000 + 420 + 18 = 21438, Ticket = 1
 	c75 := CalculateUpgradeCost(75)
-	if c75.Iron != 10150 || c75.Silver != 6160 || c75.Gold != 10 || c75.Ticket != 1 {
+	if c75.Iron != 10200 || c75.Silver != 17812 || c75.Gold != 21438 || c75.Ticket != 1 {
 		t.Errorf("Lvl 75 cost mismatch: %+v", c75)
 	}
 
@@ -301,7 +301,7 @@ func TestBuyUpgrade(t *testing.T) {
 	almostMaxPlayer := NewPlayerFromSave(saveDataDouble)
 	almostMaxPlayer.AddIron(100000)
 	almostMaxPlayer.AddSilver(100000)
-	almostMaxPlayer.AddGold(1000)
+	almostMaxPlayer.AddGold(100000)
 	almostMaxPlayer.AddTicket(100)
 
 	ok, _ = almostMaxPlayer.BuyUpgrade(UpgradeDoubleHit)
@@ -1613,12 +1613,12 @@ func TestPrestigeUnlockAndUpgrades(t *testing.T) {
 	}
 
 	// Night crystals
-	p.AddNightCrystals(100)
-	if p.NightCrystals() != 100 {
-		t.Errorf("Expected 100 night crystals, got %d", p.NightCrystals())
+	p.AddNightCrystals(100000)
+	if p.NightCrystals() != 100000 {
+		t.Errorf("Expected 100000 night crystals, got %d", p.NightCrystals())
 	}
-	if p.meta.NightCrystalsGained != 100 {
-		t.Errorf("Expected 100 crystals gained in meta stats, got %d", p.meta.NightCrystalsGained)
+	if p.meta.NightCrystalsGained != 100000 {
+		t.Errorf("Expected 100000 crystals gained in meta stats, got %d", p.meta.NightCrystalsGained)
 	}
 
 	// Buy prestige upgrade: Max HP
@@ -1627,8 +1627,8 @@ func TestPrestigeUnlockAndUpgrades(t *testing.T) {
 	if !ok {
 		t.Fatalf("Failed to buy PrestigeMaxHP: %s", msg)
 	}
-	if p.NightCrystals() != 100-cost {
-		t.Errorf("Expected %d crystals left, got %d", 100-cost, p.NightCrystals())
+	if p.NightCrystals() != 100000-cost {
+		t.Errorf("Expected %d crystals left, got %d", 100000-cost, p.NightCrystals())
 	}
 	if p.prestige.Get(PrestigeMaxHP) != 1 {
 		t.Errorf("Expected PrestigeMaxHP level 1, got %d", p.prestige.Get(PrestigeMaxHP))
@@ -1980,7 +1980,7 @@ func TestXPAndSpellDamageUpgradesAndPrestigeScaling(t *testing.T) {
 	}
 
 	// Buy Abyssal Prestige "forever" upgrades for XP Scaling, Spell Power and Spell Vamp
-	p.AddNightCrystals(500)
+	p.AddNightCrystals(1_500_000)
 	for range 5 {
 		if ok, msg := p.BuyPrestigeUpgrade(PrestigeXPBonus); !ok {
 			t.Fatalf("Failed to buy PrestigeXPBonus: %s", msg)
@@ -2150,7 +2150,7 @@ func TestSpellVampScalingAndPrestige(t *testing.T) {
 	}
 
 	// Buy Prestige Spell Vamp: 10 levels (+1% -> total 21%)
-	p.AddNightCrystals(1000)
+	p.AddNightCrystals(1_000_000)
 	for i := 1; i <= 10; i++ {
 		ok, msg := p.BuyPrestigeUpgrade(PrestigeSpellVamp)
 		if !ok {
@@ -2329,7 +2329,7 @@ func TestPetAbyssalMasteriesAndSmelting(t *testing.T) {
 	}
 
 	// Buy Abyssal Pet Attack upgrade using Night Crystals
-	p.AddNightCrystals(100)
+	p.AddNightCrystals(100000)
 	ok, msg := p.BuyPetPrestigeUpgrade(pet.PrestigeAttack)
 	if !ok {
 		t.Fatalf("Failed to buy PrestigeAttack: %s", msg)

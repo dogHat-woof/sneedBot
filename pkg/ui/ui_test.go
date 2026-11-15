@@ -6113,7 +6113,7 @@ func TestFormatPrestigeMenuAndCasinoTheming(t *testing.T) {
 	snap.Spells["water_tidal_surge"] = sorcery.Progress{Unlocked: true, Level: 101}
 	snap.Spells["water_ocean_embrace"] = sorcery.Progress{Unlocked: true, Level: 101}
 
-	expectedSpeedCost := fmt.Sprintf("%d", player.CalculatePrestigeUpgradeCost(9)) // 136
+	expectedSpeedCost := renderer.FormatCompactNumber(player.CalculatePrestigeUpgradeCost(9))
 
 	for _, w := range []int{76, 80, 90, 100, 104, 110, 120} {
 		frame := thm.FormatPrestigeMenu("v1.0.0", w, "", snap, allSpells, 12, 40)

@@ -511,39 +511,39 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 
 	switch {
 	case level < 10:
-		// Tier 1: Iron only
+		// Tier 1: Iron only (5 -> 194 Iron)
 		return UpgradeCost{
 			Iron: 5 + L*3 + L*L*2,
 		}
 	case level < 25:
-		// Tier 2: Higher Iron + modest Silver
+		// Tier 2: Iron + higher Silver (238 -> 1,400 Iron | 269 -> 1,795 Silver)
 		offset := L - 9
 		return UpgradeCost{
 			Iron:   200 + offset*35 + offset*offset*3,
-			Silver: 3 + offset*2,
+			Silver: 220 + offset*45 + offset*offset*4,
 		}
 	case level < 50:
-		// Tier 3: Heavy Iron + Medium Silver
+		// Tier 3: Heavy Iron + even more Silver (1,565 -> 6,125 Iron | 1,997 -> 8,525 Silver)
 		offset := L - 24
 		return UpgradeCost{
 			Iron:   1500 + offset*60 + offset*offset*5,
-			Silver: 40 + offset*8 + offset*offset*2,
+			Silver: 1900 + offset*90 + offset*offset*7,
 		}
 	case level < 75:
-		// Tier 4: Silver dominant + Gold starts
+		// Tier 4: Iron < Silver < Gold (6,640 -> 10,000 Iron | 8,986 -> 17,050 Silver | 9,728 -> 20,000 Gold)
 		offset := L - 49
 		return UpgradeCost{
-			Iron:   7000 + offset*100,
-			Silver: 1600 + offset*50 + offset*offset*4,
-			Gold:   1 + offset/5,
+			Iron:   6500 + offset*140,
+			Silver: 8800 + offset*180 + offset*offset*6,
+			Gold:   9500 + offset*220 + offset*offset*8,
 		}
 	default:
-		// Tier 5: Endgame Prestige (High Silver + Gold + Tickets)
+		// Tier 5: Endgame (10,200 -> 14,800 Iron | 17,812 -> 31,612 Silver | 21,438 -> 41,448 Gold + Tickets)
 		offset := L - 74
 		return UpgradeCost{
-			Iron:   10000 + offset*150,
-			Silver: 6000 + offset*150 + offset*offset*10,
-			Gold:   8 + offset*2,
+			Iron:   10000 + offset*200,
+			Silver: 17500 + offset*300 + offset*offset*12,
+			Gold:   21000 + offset*420 + offset*offset*18,
 			Ticket: 1 + offset/6,
 		}
 	}
@@ -661,7 +661,8 @@ func (p PrestigeUpgrades) TotalPurchased() int {
 // CalculatePrestigeUpgradeCost returns the Night Crystal (🔮) cost for advancing a prestige stat from level to level+1.
 func CalculatePrestigeUpgradeCost(level int) int64 {
 	level = max(0, level)
-	return int64(5 + level*5 + level*level)
+	L := int64(level + 1)
+	return 40000 + L*4500 + L*L*500
 }
 
 // CalculatePrestigeSpellCost returns the elemental gem cost for transcending a spell past Level 99.
