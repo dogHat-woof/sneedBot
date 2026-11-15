@@ -3671,6 +3671,31 @@ func TestRenderLocationBlock(t *testing.T) {
 	if !strings.Contains(linesFull[0], "9/9 100%") {
 		t.Errorf("Full line 0 expected '9/9 100%%', got: %s", linesFull[0])
 	}
+
+	// Boss Pity Danger indicator thresholds (Green < 100, Yellow 100-199, Red >= 200)
+	checkDanger := func(pity int64, wantIcon, wantSub string) {
+		t.Helper()
+		s := p.Snapshot()
+		zp := s.GetZoneProgress(s.CurrentZone)
+		zp.BossPityCount = pity
+		s.ZoneProgress[s.CurrentZone] = zp
+		for _, w := range []int{30, 35, 40, 56} {
+			out := thm.RenderLocationBlock(w, s)
+			if len(out) != 3 {
+				t.Fatalf("Width %d: expected 3 lines, got %d", w, len(out))
+			}
+			if !strings.Contains(out[2], wantIcon) || !strings.Contains(out[2], wantSub) {
+				t.Errorf("Width %d (pity=%d): expected %s and %q in line 2, got: %q", w, pity, wantIcon, wantSub, out[2])
+			}
+			if vis := renderer.VisibleLen(out[2]); vis > w {
+				t.Errorf("Width %d (pity=%d): line 2 visible length %d exceeds %d: %q", w, pity, vis, w, out[2])
+			}
+		}
+	}
+	checkDanger(25, "🟢", "25/250")
+	checkDanger(140, "🟡", "140/250")
+	checkDanger(220, "🔴", "220/250")
+	checkDanger(250, "🔴", "250/250")
 }
 
 func TestRenderAchievementsBlock(t *testing.T) {
