@@ -2107,11 +2107,14 @@ func TestPetUpgradesAbyssalAndCasinoUI(t *testing.T) {
 	if !strings.Contains(abyssalUnlockedFrame, "🔮 Abyssal Treasury") {
 		t.Errorf("FormatPetAbyssalMenu missing Abyssal Treasury card")
 	}
-	if !strings.Contains(abyssalUnlockedFrame, "Smelt ALL Companion Crystals") {
-		t.Errorf("FormatPetAbyssalMenu missing Smelt ALL Companion Crystals option")
+	if !strings.Contains(abyssalUnlockedFrame, "Smelt 50% Companion Crystals") {
+		t.Errorf("FormatPetAbyssalMenu missing Smelt 50%% Companion Crystals option")
 	}
-	if !strings.Contains(abyssalUnlockedFrame, "5,000 💎 ➔ 1 🔮") {
-		t.Errorf("FormatPetAbyssalMenu missing 5,000 💎 ➔ 1 🔮 exchange rate notice")
+	if !strings.Contains(abyssalUnlockedFrame, "5,000 💎 : 1 🔮") {
+		t.Errorf("FormatPetAbyssalMenu missing 5,000 💎 : 1 🔮 exchange rate notice")
+	}
+	if !strings.Contains(abyssalUnlockedFrame, "The Abyssal Pet Casino") {
+		t.Errorf("FormatPetAbyssalMenu missing embedded The Abyssal Pet Casino box")
 	}
 	for _, pu := range pet.AllPetPrestigeUpgradeTypes {
 		if !strings.Contains(abyssalUnlockedFrame, pu.Name()) {
@@ -2362,10 +2365,13 @@ func TestFormatUpgradesMenuWithTickets(t *testing.T) {
 	p := player.NewPlayer("Upgrader")
 	p.AddTicket(3)
 
-	// Permanent Upgrades should NOT contain ticket rolling options anymore
+	// Permanent Upgrades should now include embedded Smelter and Lucky Casino boxes underneath
 	upgStr := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
-	if strings.Contains(upgStr, "Roll 1 Ticket") || strings.Contains(upgStr, "Lucky Ticket Redemption") {
-		t.Errorf("Expected ticket rolling removed from FormatUpgradesMenu, got:\n%s", upgStr)
+	if !strings.Contains(upgStr, "The Smelter") || !strings.Contains(upgStr, "Smelt 50% Iron") || !strings.Contains(upgStr, "Smelt 50% Silver") {
+		t.Errorf("Expected embedded 50%% Smelter box in FormatUpgradesMenu, got:\n%s", upgStr)
+	}
+	if !strings.Contains(upgStr, "The Lucky Casino") || !strings.Contains(upgStr, "Roll 1 Ticket") || !strings.Contains(upgStr, "Roll 5 Tickets") {
+		t.Errorf("Expected embedded Lucky Casino box in FormatUpgradesMenu, got:\n%s", upgStr)
 	}
 
 	// Casino menu should display standard ticket rolling and milestone progress
@@ -2537,7 +2543,7 @@ func TestFormatUpgradesMenuWidthAwareStatusNotification(t *testing.T) {
 
 	// Frame without status banner has hint line
 	frameNoStatus := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
-	if !strings.Contains(frameNoStatus, "Use [↑/↓] to select upgrade, [→] to upgrade") {
+	if !strings.Contains(frameNoStatus, "Use [↑/↓] to select upgrade/smelter/casino") {
 		t.Errorf("Expected hint line in menu when statusMsg is empty")
 	}
 }
@@ -4773,43 +4779,33 @@ func TestFormatPlayerStatsMenuWidescreen(t *testing.T) {
 func TestFormatUpgradesTabBar(t *testing.T) {
 	thm := NewTheme("pastel")
 
-	// Without prestige: 4 tabs (Upgrades > Sorcery > Casino > Smelter)
+	// Without prestige: 2 tabs (Upgrades > Sorcery)
 	bar0 := thm.formatUpgradesTabBar(0, 100)
-	if !strings.Contains(bar0, "[ Permanent Upgrades (Active) ]") || !strings.Contains(bar0, "[ Sorcery Spellbook ]") || !strings.Contains(bar0, "[ The Casino ]") || !strings.Contains(bar0, "[ Smelter Exchange ]") {
+	if !strings.Contains(bar0, "[ Permanent Upgrades (Active) ]") || !strings.Contains(bar0, "[ Sorcery Spellbook ]") || strings.Contains(bar0, "Casino") || strings.Contains(bar0, "Smelter") {
 		t.Errorf("TabBar tab 0 mismatch: %s", bar0)
 	}
 
 	bar1 := thm.formatUpgradesTabBar(1, 100)
-	if !strings.Contains(bar1, "[ Permanent Upgrades ]") || !strings.Contains(bar1, "[ Sorcery Spellbook (Active) ]") || !strings.Contains(bar1, "[ The Casino ]") || !strings.Contains(bar1, "[ Smelter Exchange ]") {
+	if !strings.Contains(bar1, "[ Permanent Upgrades ]") || !strings.Contains(bar1, "[ Sorcery Spellbook (Active) ]") {
 		t.Errorf("TabBar tab 1 mismatch: %s", bar1)
 	}
 
-	bar2 := thm.formatUpgradesTabBar(2, 100)
-	if !strings.Contains(bar2, "[ Permanent Upgrades ]") || !strings.Contains(bar2, "[ Sorcery Spellbook ]") || !strings.Contains(bar2, "[ The Casino (Active) ]") || !strings.Contains(bar2, "[ Smelter Exchange ]") {
-		t.Errorf("TabBar tab 2 mismatch: %s", bar2)
-	}
-
-	bar3 := thm.formatUpgradesTabBar(3, 100)
-	if !strings.Contains(bar3, "[ Permanent Upgrades ]") || !strings.Contains(bar3, "[ Sorcery Spellbook ]") || !strings.Contains(bar3, "[ The Casino ]") || !strings.Contains(bar3, "[ Smelter Exchange (Active) ]") {
-		t.Errorf("TabBar tab 3 mismatch: %s", bar3)
-	}
-
-	// Narrow width < 85: short names (Upgrades, Sorcery, Casino, Smelter)
-	barNarrow := thm.formatUpgradesTabBar(3, 75)
-	if !strings.Contains(barNarrow, "[ Upgrades ]") || !strings.Contains(barNarrow, "[ Sorcery ]") || !strings.Contains(barNarrow, "[ Casino ]") || !strings.Contains(barNarrow, "[ Smelter (Active) ]") {
+	// Very narrow width: short names (Upgrades, Sorcery)
+	barNarrow := thm.formatUpgradesTabBar(1, 45)
+	if !strings.Contains(barNarrow, "[ Upgrades ]") || !strings.Contains(barNarrow, "[ Sorcery (Active) ]") {
 		t.Errorf("TabBar narrow mismatch: %s", barNarrow)
 	}
 
-	// Prestige tab bar on width 100 (5 tabs: Upgrades > Prestige > Sorcery > Casino > Smelter, single line with short names)
-	barPres100 := thm.formatUpgradesTabBar(1, 100, true)
-	if !strings.Contains(barPres100, "[ Upgrades ]") || !strings.Contains(barPres100, "[ Prestige (Active) ]") || !strings.Contains(barPres100, "[ Sorcery ]") || !strings.Contains(barPres100, "[ Casino ]") || !strings.Contains(barPres100, "[ Smelter ]") || strings.Contains(barPres100, "\n") {
-		t.Errorf("TabBar prestige on 100 col should be single line with short names in order Upgrades > Prestige > Sorcery > Casino > Smelter: %s", barPres100)
+	// Prestige tab bar on width 75 (3 tabs: Upgrades > Prestige > Sorcery, single line with short names)
+	barPres75 := thm.formatUpgradesTabBar(1, 75, true)
+	if !strings.Contains(barPres75, "[ Upgrades ]") || !strings.Contains(barPres75, "[ Prestige (Active) ]") || !strings.Contains(barPres75, "[ Sorcery ]") || strings.Contains(barPres75, "\n") {
+		t.Errorf("TabBar prestige on 75 col should be single line with short names in order Upgrades > Prestige > Sorcery: %s", barPres75)
 	}
 
-	// Prestige tab bar on width 125 (full names)
-	barPres125 := thm.formatUpgradesTabBar(1, 125, true)
-	if !strings.Contains(barPres125, "[ Abyssal Prestige (Active) ]") || !strings.Contains(barPres125, "[ Abyssal Casino ]") {
-		t.Errorf("TabBar prestige on 125 col should use full names: %s", barPres125)
+	// Prestige tab bar on width 100 (full names)
+	barPres100 := thm.formatUpgradesTabBar(1, 100, true)
+	if !strings.Contains(barPres100, "[ Permanent Upgrades ]") || !strings.Contains(barPres100, "[ Abyssal Prestige (Active) ]") || !strings.Contains(barPres100, "[ Sorcery Spellbook ]") {
+		t.Errorf("TabBar prestige on 100 col should use full names: %s", barPres100)
 	}
 }
 

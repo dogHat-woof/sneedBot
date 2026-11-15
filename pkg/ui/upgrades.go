@@ -466,7 +466,7 @@ func (t *Theme) formatPrestigeTreasuryCard(pSnap player.Snapshot, maxBoxWidth, t
 	return t.FrameBlock(title, []string{centeredLine}, treasuryBoxWidth, 3, t.PurpleBold)
 }
 
-// formatUpgradesTabBar renders the navigation bar for Upgrades > Prestige > Sorcery > Casino > Smelter.
+// formatUpgradesTabBar renders the navigation bar for Upgrades > [Prestige] > Sorcery.
 // Prestige only appears when unlocked.
 func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige ...bool) string {
 	type tabEntry struct {
@@ -481,15 +481,11 @@ func (t *Theme) formatUpgradesTabBar(activeTab int, termWidth int, hasPrestige .
 			{"Permanent Upgrades", "Upgrades"},
 			{"Abyssal Prestige", "Prestige"},
 			{"Sorcery Spellbook", "Sorcery"},
-			{"Abyssal Casino", "Casino"},
-			{"Smelter Exchange", "Smelter"},
 		}
 	} else {
 		tabs = []tabEntry{
 			{"Permanent Upgrades", "Upgrades"},
 			{"Sorcery Spellbook", "Sorcery"},
-			{"The Casino", "Casino"},
-			{"Smelter Exchange", "Smelter"},
 		}
 	}
 
@@ -809,6 +805,17 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
 		}
+
+		sb.WriteByte('\n')
+		smelterRows := t.buildNormalSmelterLines(pSnap, selectedIdx, len(items), colWidthA-4)
+		casinoRows := t.buildNormalCasinoLines(pSnap, selectedIdx, len(items)+2, colWidthB-4)
+		subHeight := max(len(smelterRows), len(casinoRows)) + 2
+		smeltCard := t.FrameBlock("🔥 The Smelter", smelterRows, colWidthA, subHeight, t.RedBold)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Casino", padIcon("🎰")), casinoRows, colWidthB, subHeight, t.GoldBold)
+
+		for _, l := range t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
 	} else {
 		layout := t.ComputeCostLayout(items, innerWidth, maxStatLen)
 		var upgradeRows []string
@@ -820,6 +827,20 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		for _, l := range upgradeCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
+
+		sb.WriteByte('\n')
+		smelterRows := t.buildNormalSmelterLines(pSnap, selectedIdx, len(items), innerWidth)
+		smeltCard := t.FrameBlock("🔥 The Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.RedBold)
+		for _, l := range smeltCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+
+		sb.WriteByte('\n')
+		casinoRows := t.buildNormalCasinoLines(pSnap, selectedIdx, len(items)+2, innerWidth)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Casino", padIcon("🎰")), casinoRows, boxWidth, len(casinoRows)+2, t.GoldBold)
+		for _, l := range casinoCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
@@ -829,11 +850,198 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select upgrade, [→] to upgrade, [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select upgrade/smelter/casino, [→] to buy/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// buildNormalSmelterLines renders the 50%-resource Smelter box rows for the Permanent Upgrades menu.
+func (t *Theme) buildNormalSmelterLines(pSnap player.Snapshot, selectedIdx, baseIdx, innerWidth int) []string {
+	type smeltOpt struct {
+		name   string
+		cost   string
+		yield  string
+		afford bool
+	}
+
+	ironDump := pSnap.Iron / 2
+	silverYield := ironDump / 100
+	silverDump := pSnap.Silver / 2
+	goldYield := silverDump / 100
+
+	ironCostStr := t.IronBold.Sprintf("⛏️ 50%% (%s)", formatCompactNumber(ironDump))
+	var ironYieldStr string
+	if silverYield > 0 {
+		ironYieldStr = t.SilverBold.Sprintf("🪙 +%s Silver", formatCompactNumber(silverYield))
+	} else {
+		ironYieldStr = t.Hint.Sprint("🪙 Need 200 ⛏️")
+	}
+
+	silverCostStr := t.SilverBold.Sprintf("🪙 50%% (%s)", formatCompactNumber(silverDump))
+	var goldYieldStr string
+	if goldYield > 0 {
+		goldYieldStr = t.GoldBold.Sprintf("👑 +%s Gold", formatCompactNumber(goldYield))
+	} else {
+		goldYieldStr = t.Hint.Sprint("👑 Need 200 🪙")
+	}
+
+	opts := []smeltOpt{
+		{
+			name:   "Smelt 50% Iron",
+			cost:   ironCostStr,
+			yield:  ironYieldStr,
+			afford: silverYield > 0,
+		},
+		{
+			name:   "Smelt 50% Silver",
+			cost:   silverCostStr,
+			yield:  goldYieldStr,
+			afford: goldYield > 0,
+		},
+	}
+
+	var rows []string
+	hdr := t.Hint.Sprint("Dump 50% of current ore at 100:1 exchange rate")
+	for _, wl := range wrapStyledLine(hdr, innerWidth) {
+		rows = append(rows, t.formatTextCenter(wl, innerWidth))
+	}
+	rows = append(rows, "")
+
+	for i, opt := range opts {
+		idx := baseIdx + i
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
+		nameStr := padRight(opt.name, 16)
+		var actionBadge string
+		if opt.afford {
+			if idx == selectedIdx {
+				actionBadge = t.Highlight.Sprint("[ Smelt → ]")
+			} else {
+				actionBadge = t.GreenBold.Sprint("[ Smelt → ]")
+			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Smelt → ]")
+		}
+
+		leftFull := fmt.Sprintf("%s%s %s %s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost, t.Hint.Sprint("➔"), opt.yield)
+		leftCompact := fmt.Sprintf("%s%s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Hint.Sprint("➔"), opt.yield)
+
+		actLen := renderer.VisibleLen(actionBadge)
+		var left string
+		if renderer.VisibleLen(leftFull)+2+actLen <= innerWidth {
+			left = leftFull
+		} else if renderer.VisibleLen(leftCompact)+2+actLen <= innerWidth {
+			left = leftCompact
+		} else {
+			left = leftFull
+		}
+
+		used := renderer.VisibleLen(left)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			rows = append(rows, left+spaces+actionBadge)
+		} else if used <= innerWidth {
+			rows = append(rows, left)
+		} else {
+			rows = append(rows, renderer.TruncateVisible(left, innerWidth))
+		}
+	}
+
+	return rows
+}
+
+// buildNormalCasinoLines renders The Lucky Casino box rows for the Permanent Upgrades menu.
+func (t *Theme) buildNormalCasinoLines(pSnap player.Snapshot, selectedIdx, baseIdx, innerWidth int) []string {
+	redeemedCount := pSnap.Meta.TicketsRedeemed
+	progressInCycle := int(redeemedCount % 5)
+	var bonusDesc string
+	if progressInCycle == 4 {
+		bonusDesc = t.GoldBold.Sprint("★ 3+ BONUS NEXT! (4/5)")
+	} else {
+		bonusDesc = t.Hint.Sprintf("3+ Bonus: %d/5", progressInCycle)
+	}
+
+	headerLine1 := fmt.Sprintf("%s  •  %s",
+		t.TicketBold.Sprintf("%s%d Tickets Available", padIcon("🎟️"), pSnap.Ticket),
+		bonusDesc,
+	)
+	headerLine2 := t.AltText.Sprint("0-5 Permanent Upgrades per ticket (5 is rare). Every 5th ticket guarantees 3+ upgrades!")
+
+	type casinoOpt struct {
+		name   string
+		cost   string
+		desc   string
+		afford bool
+	}
+
+	options := []casinoOpt{
+		{
+			name:   "Roll 1 Ticket",
+			cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
+			desc:   t.AltText.Sprint("0-5 Upgrades (5 is rare)"),
+			afford: pSnap.Ticket >= 1,
+		},
+		{
+			name:   "Roll 5 Tickets",
+			cost:   t.TicketBold.Sprintf("%s5 Tickets", padIcon("🎟️")),
+			desc:   t.AltText.Sprint("5 Rolls (★ 3+ Bonus)"),
+			afford: pSnap.Ticket >= 5,
+		},
+	}
+
+	var rows []string
+	rows = append(rows, t.formatTextCenter(headerLine1, innerWidth))
+	for _, wl := range wrapStyledLine(headerLine2, innerWidth) {
+		rows = append(rows, t.formatTextCenter(wl, innerWidth))
+	}
+
+	for i, opt := range options {
+		idx := baseIdx + i
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = t.GoldBold.Sprint("► ")
+		}
+
+		nameStr := padRight(opt.name, 15)
+		var actionBadge string
+		if opt.afford {
+			if idx == selectedIdx {
+				actionBadge = t.Highlight.Sprint("[ Roll → ]")
+			} else {
+				actionBadge = t.GreenBold.Sprint("[ Roll → ]")
+			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Roll → ]")
+		}
+
+		leftFull := fmt.Sprintf("%s%s %s %s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost, t.Pipe, opt.desc)
+		leftCompact := fmt.Sprintf("%s%s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost)
+
+		actLen := renderer.VisibleLen(actionBadge)
+		var left string
+		if renderer.VisibleLen(leftFull)+2+actLen <= innerWidth {
+			left = leftFull
+		} else {
+			left = leftCompact
+		}
+
+		used := renderer.VisibleLen(left)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			rows = append(rows, left+spaces+actionBadge)
+		} else if used <= innerWidth {
+			rows = append(rows, left)
+		} else {
+			rows = append(rows, renderer.TruncateVisible(left, innerWidth))
+		}
+	}
+
+	return rows
 }
 
 // FormatSorceryMenu returns a formatted string block of the Sorcery spellbook menu,
@@ -1912,6 +2120,9 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		return left
 	}
 
+	baseSmelterIdx := len(items) + len(transSpells)
+	baseCasinoIdx := baseSmelterIdx + 3
+
 	if useSideBySide {
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
@@ -1933,6 +2144,17 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
 		}
+
+		sb.WriteByte('\n')
+		smelterRows := t.buildAbyssalSmelterLines(pSnap, selectedIdx, baseSmelterIdx, colWidthA-4)
+		casinoRows := t.buildAbyssalCasinoLines(pSnap, selectedIdx, baseCasinoIdx, colWidthB-4)
+		subHeight := max(len(smelterRows), len(casinoRows)) + 2
+		smeltCard := t.FrameBlock("🔮 Abyssal Smelter", smelterRows, colWidthA, subHeight, t.PurpleBold)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Casino", padIcon("🔮")), casinoRows, colWidthB, subHeight, t.PurpleBold)
+
+		for _, l := range t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth) {
+			sb.WriteLine(l)
+		}
 	} else {
 		var rows []string
 		rows = append(rows, t.PurpleBold.Sprint("── 🔮 Abyssal Masteries ──"))
@@ -1949,6 +2171,20 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		for _, l := range card {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
+
+		sb.WriteByte('\n')
+		smelterRows := t.buildAbyssalSmelterLines(pSnap, selectedIdx, baseSmelterIdx, boxWidth-4)
+		smeltCard := t.FrameBlock("🔮 Abyssal Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.PurpleBold)
+		for _, l := range smeltCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+
+		sb.WriteByte('\n')
+		casinoRows := t.buildAbyssalCasinoLines(pSnap, selectedIdx, baseCasinoIdx, boxWidth-4)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Casino", padIcon("🔮")), casinoRows, boxWidth, len(casinoRows)+2, t.PurpleBold)
+		for _, l := range casinoCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	sb.WriteLine(t.formatDelim(termWidth))
@@ -1958,11 +2194,204 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery or spell, [→] to upgrade, [Tab] to switch tabs, or [Esc] Back"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery/spell/smelter/casino, [→] to upgrade/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
 	}
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// buildAbyssalSmelterLines renders the 3 50%-resource Smelter rows for the Abyssal Prestige menu.
+func (t *Theme) buildAbyssalSmelterLines(pSnap player.Snapshot, selectedIdx, baseIdx, innerWidth int) []string {
+	type smeltOpt struct {
+		name   string
+		cost   string
+		yield  string
+		afford bool
+	}
+
+	ironDump := pSnap.Iron / 2
+	ironCrystals := ironDump / 50000
+	silverDump := pSnap.Silver / 2
+	silverCrystals := silverDump / 10000
+	goldDump := pSnap.Gold / 2
+	goldCrystals := goldDump / 50
+
+	var ironYieldStr, silverYieldStr, goldYieldStr string
+	if ironCrystals > 0 {
+		ironYieldStr = t.PurpleBold.Sprintf("%s+%s 🔮", padIcon("🔮"), formatCompactNumber(ironCrystals))
+	} else {
+		ironYieldStr = t.Hint.Sprint("Need 100k ⛏️")
+	}
+	if silverCrystals > 0 {
+		silverYieldStr = t.PurpleBold.Sprintf("%s+%s 🔮", padIcon("🔮"), formatCompactNumber(silverCrystals))
+	} else {
+		silverYieldStr = t.Hint.Sprint("Need 20k 🪙")
+	}
+	if goldCrystals > 0 {
+		goldYieldStr = t.PurpleBold.Sprintf("%s+%s 🔮", padIcon("🔮"), formatCompactNumber(goldCrystals))
+	} else {
+		goldYieldStr = t.Hint.Sprint("Need 100 👑")
+	}
+
+	opts := []smeltOpt{
+		{
+			name:   "Smelt 50% Iron",
+			cost:   t.IronBold.Sprintf("⛏️ 50%% (%s)", formatCompactNumber(ironDump)),
+			yield:  ironYieldStr,
+			afford: ironCrystals > 0,
+		},
+		{
+			name:   "Smelt 50% Silver",
+			cost:   t.SilverBold.Sprintf("🪙 50%% (%s)", formatCompactNumber(silverDump)),
+			yield:  silverYieldStr,
+			afford: silverCrystals > 0,
+		},
+		{
+			name:   "Smelt 50% Gold",
+			cost:   t.GoldBold.Sprintf("👑 50%% (%s)", formatCompactNumber(goldDump)),
+			yield:  goldYieldStr,
+			afford: goldCrystals > 0,
+		},
+	}
+
+	var rows []string
+	hdr := t.Hint.Sprint("Dump 50% of legacy ores into Night Crystals (50k ⛏️ / 10k 🪙 / 50 👑 ➔ 1 🔮)")
+	for _, wl := range wrapStyledLine(hdr, innerWidth) {
+		rows = append(rows, t.formatTextCenter(wl, innerWidth))
+	}
+	rows = append(rows, "")
+
+	for i, opt := range opts {
+		idx := baseIdx + i
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = t.PurpleBold.Sprint("► ")
+		}
+
+		nameStr := padRight(opt.name, 16)
+		var actionBadge string
+		if opt.afford {
+			if idx == selectedIdx {
+				actionBadge = t.Highlight.Sprint("[ Smelt → ]")
+			} else {
+				actionBadge = t.GreenBold.Sprint("[ Smelt → ]")
+			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Smelt → ]")
+		}
+
+		leftFull := fmt.Sprintf("%s%s %s %s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost, t.Hint.Sprint("➔"), opt.yield)
+		leftCompact := fmt.Sprintf("%s%s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Hint.Sprint("➔"), opt.yield)
+
+		actLen := renderer.VisibleLen(actionBadge)
+		var left string
+		if renderer.VisibleLen(leftFull)+2+actLen <= innerWidth {
+			left = leftFull
+		} else if renderer.VisibleLen(leftCompact)+2+actLen <= innerWidth {
+			left = leftCompact
+		} else {
+			left = leftFull
+		}
+
+		used := renderer.VisibleLen(left)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			rows = append(rows, left+spaces+actionBadge)
+		} else if used <= innerWidth {
+			rows = append(rows, left)
+		} else {
+			rows = append(rows, renderer.TruncateVisible(left, innerWidth))
+		}
+	}
+
+	return rows
+}
+
+// buildAbyssalCasinoLines renders The Abyssal Casino box rows for the Abyssal Prestige menu.
+func (t *Theme) buildAbyssalCasinoLines(pSnap player.Snapshot, selectedIdx, baseIdx, innerWidth int) []string {
+	headerLine1 := fmt.Sprintf("%s  •  %s %s",
+		t.TicketBold.Sprintf("%s%d Tickets Available", padIcon("🎟️"), pSnap.Ticket),
+		t.PurpleBold.Sprint("10% Success"),
+		t.Hint.Sprint("/ 90% Fizzle"),
+	)
+	headerLine2 := t.Hint.Sprint("10% chance per ticket grants 1 random Abyssal Mastery upgrade; 90% chance yields nothing.")
+
+	allCostStr := t.TicketBold.Sprintf("%sAll (%d) Tickets", padIcon("🎟️"), pSnap.Ticket)
+	if innerWidth < 64 {
+		allCostStr = t.TicketBold.Sprintf("%sAll (%d)", padIcon("🎟️"), pSnap.Ticket)
+	}
+
+	type casinoOpt struct {
+		name   string
+		cost   string
+		desc   string
+		afford bool
+	}
+
+	options := []casinoOpt{
+		{
+			name:   "Roll 1 Ticket",
+			cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
+			desc:   t.AltText.Sprint("10% Abyssal Mastery / 90% Fizzle"),
+			afford: pSnap.Ticket >= 1,
+		},
+		{
+			name:   "Roll ALL Tickets",
+			cost:   allCostStr,
+			desc:   t.AltText.Sprint("Roll all available tickets at 10% odds"),
+			afford: pSnap.Ticket >= 1,
+		},
+	}
+
+	var rows []string
+	rows = append(rows, t.formatTextCenter(headerLine1, innerWidth))
+	for _, wl := range wrapStyledLine(headerLine2, innerWidth) {
+		rows = append(rows, t.formatTextCenter(wl, innerWidth))
+	}
+
+	for i, opt := range options {
+		idx := baseIdx + i
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = t.PurpleBold.Sprint("► ")
+		}
+
+		nameStr := padRight(opt.name, 16)
+		var actionBadge string
+		if opt.afford {
+			if idx == selectedIdx {
+				actionBadge = t.Highlight.Sprint("[ Roll → ]")
+			} else {
+				actionBadge = t.GreenBold.Sprint("[ Roll → ]")
+			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Roll → ]")
+		}
+
+		leftFull := fmt.Sprintf("%s%s %s %s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost, t.Pipe, opt.desc)
+		leftCompact := fmt.Sprintf("%s%s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, opt.cost)
+
+		actLen := renderer.VisibleLen(actionBadge)
+		var left string
+		if renderer.VisibleLen(leftFull)+2+actLen <= innerWidth {
+			left = leftFull
+		} else {
+			left = leftCompact
+		}
+
+		used := renderer.VisibleLen(left)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			rows = append(rows, left+spaces+actionBadge)
+		} else if used <= innerWidth {
+			rows = append(rows, left)
+		} else {
+			rows = append(rows, renderer.TruncateVisible(left, innerWidth))
+		}
+	}
+
+	return rows
 }
 
 // GetSchoolColor returns the associated theme color for an elemental school.

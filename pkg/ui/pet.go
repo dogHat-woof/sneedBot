@@ -36,7 +36,7 @@ var (
 	petCasinoLabels  = []string{"Tabs", "Select", "Roll", "Back to Logs", "Quit"}
 )
 
-// formatPetTabBar renders the navigation bar for Pet Companions > Pet Upgrades > [Pet Abyssal] > Pet Casino.
+// formatPetTabBar renders the navigation bar for Pet Companions > Pet Upgrades > [Pet Abyssal].
 func (t *Theme) formatPetTabBar(activeTab PetMenuTab, termWidth int, hasAbyssal bool) string {
 	type tabEntry struct {
 		id        PetMenuTab
@@ -50,13 +50,11 @@ func (t *Theme) formatPetTabBar(activeTab PetMenuTab, termWidth int, hasAbyssal 
 			{TabPetRoster, "Pet Companions", "Companions"},
 			{TabPetUpgrades, "Pet Upgrades", "Upgrades"},
 			{TabPetAbyssal, "Pet Abyssal", "Abyssal"},
-			{TabPetCasino, "Pet Casino", "Casino"},
 		}
 	} else {
 		tabs = []tabEntry{
 			{TabPetRoster, "Pet Companions", "Companions"},
 			{TabPetUpgrades, "Pet Upgrades", "Upgrades"},
-			{TabPetCasino, "Pet Casino", "Casino"},
 		}
 	}
 
@@ -443,8 +441,11 @@ func (t *Theme) FormatPetUpgradesMenu(
 	}
 	innerWidth := max(10, boxWidth-4)
 
-	// 2. Centered Block showing Companion Crystals
-	crystalsStr := t.PetBold.Sprintf("%s%d Companion Crystals", padIcon("💎"), pSnap.CompanionCrystal)
+	// 2. Centered Block showing Companion Crystals & Tickets
+	crystalsStr := fmt.Sprintf("%s  •  %s",
+		t.PetBold.Sprintf("%s%d Companion Crystals", padIcon("💎"), pSnap.CompanionCrystal),
+		t.TicketBold.Sprintf("%s%d Tickets", padIcon("🎟️"), pSnap.Ticket),
+	)
 	treasuryCard := t.FrameBlock("💎 Companion Resources", []string{t.formatTextCenter(crystalsStr, innerWidth)}, boxWidth, 3, t.PetBold)
 	for _, l := range treasuryCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
@@ -606,6 +607,13 @@ func (t *Theme) FormatPetUpgradesMenu(
 		for _, l := range card {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
+
+		sb.WriteByte('\n')
+		casinoRows := t.buildPetCasinoLines(pSnap, false, selectedIdx, len(pet.AllPetUpgradeTypes), innerWidth)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Pet Casino", padIcon("🎰")), casinoRows, boxWidth, len(casinoRows)+2, t.GoldBold)
+		for _, l := range casinoCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 	}
 
 	// 4. Controls Footer
@@ -616,11 +624,128 @@ func (t *Theme) FormatPetUpgradesMenu(
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
 	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select empowerment, [Enter/→] to buy upgrade, or [Tab] Switch Tabs"), termWidth))
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select empowerment/casino, [Enter/→] to buy/roll, or [Tab] Switch Tabs"), termWidth))
 	}
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
+}
+
+// buildPetCasinoLines builds the embedded Pet Casino box rows for Pet Upgrades (normal) or Pet Abyssal (abyssal).
+func (t *Theme) buildPetCasinoLines(pSnap player.Snapshot, isAbyssal bool, selectedIdx, baseIdx, innerWidth int) []string {
+	type casinoOption struct {
+		name   string
+		cost   string
+		desc   string
+		afford bool
+	}
+
+	petName := "Companion"
+	if pSnap.Pet != nil && pSnap.Pet.Name != "" {
+		petName = pSnap.Pet.Name
+	}
+
+	var (
+		cursorColor *color.Color
+		headerLine1 string
+		headerLine2 string
+		options     []casinoOption
+	)
+
+	if isAbyssal {
+		cursorColor = t.PurpleBold
+		headerLine1 = fmt.Sprintf("%s  •  %s %s",
+			t.TicketBold.Sprintf("%s%d Tickets Available", padIcon("🎟️"), pSnap.Ticket),
+			t.PurpleBold.Sprint("10% Success"),
+			t.Hint.Sprint("/ 90% Fizzle"),
+		)
+		headerLine2 = fmt.Sprintf("10%% chance per ticket grants 1 random Abyssal Mastery for %s; 90%% chance yields nothing.", petName)
+		allCostStr := t.TicketBold.Sprintf("%sAll (%d) Tickets", padIcon("🎟️"), pSnap.Ticket)
+		options = []casinoOption{
+			{
+				name:   "Roll 1 Ticket",
+				cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
+				desc:   t.AltText.Sprintf("10%% Abyssal Mastery for %s / 90%% Fizzle", petName),
+				afford: pSnap.Ticket >= 1,
+			},
+			{
+				name:   "Roll ALL Tickets",
+				cost:   allCostStr,
+				desc:   t.AltText.Sprintf("Roll all tickets at 10%% odds for %s Masteries", petName),
+				afford: pSnap.Ticket >= 1,
+			},
+		}
+	} else {
+		cursorColor = t.GoldBold
+		redeemedCount := pSnap.Meta.TicketsRedeemed
+		progressInCycle := int(redeemedCount % 5)
+		var bonusDesc string
+		if progressInCycle == 4 {
+			bonusDesc = t.GoldBold.Sprint("★ 3+ BONUS NEXT! (4/5)")
+		} else {
+			bonusDesc = t.Hint.Sprintf("3+ Bonus: %d/5", progressInCycle)
+		}
+
+		headerLine1 = fmt.Sprintf("%s  •  %s",
+			t.TicketBold.Sprintf("%s%d Tickets Available", padIcon("🎟️"), pSnap.Ticket),
+			bonusDesc,
+		)
+		headerLine2 = fmt.Sprintf("0-5 %s Empowerments per ticket (5 is rare). Every 5th ticket guarantees 3+ upgrades!", petName)
+		options = []casinoOption{
+			{
+				name:   "Roll 1 Ticket",
+				cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
+				desc:   t.AltText.Sprintf("0-5 %s Upgrades (5 is rare)", petName),
+				afford: pSnap.Ticket >= 1,
+			},
+			{
+				name:   "Roll 5 Tickets",
+				cost:   t.TicketBold.Sprintf("%s5 Tickets", padIcon("🎟️")),
+				desc:   t.AltText.Sprintf("5 Consecutive ticket rolls with guaranteed 3+ bonus for %s", petName),
+				afford: pSnap.Ticket >= 5,
+			},
+		}
+	}
+
+	var casinoRows []string
+	casinoRows = append(casinoRows, t.formatTextCenter(headerLine1, innerWidth))
+	descColor := t.AltText
+	if isAbyssal {
+		descColor = t.Hint
+	}
+	for _, wl := range wrapWords(headerLine2, innerWidth) {
+		casinoRows = append(casinoRows, t.formatTextCenter(descColor.Sprint(wl), innerWidth))
+	}
+	casinoRows = append(casinoRows, "")
+
+	for i, opt := range options {
+		idx := baseIdx + i
+		cursor := "  "
+		if idx == selectedIdx {
+			cursor = cursorColor.Sprint("► ")
+		}
+
+		var actionBadge string
+		if idx == selectedIdx {
+			if opt.afford {
+				actionBadge = t.Highlight.Sprint("[ Enter/→: Roll ]")
+			} else {
+				actionBadge = t.Error.Sprint("[ Insufficient 🎟️ ]")
+			}
+		}
+
+		left := fmt.Sprintf("%s%-18s  %s  %s", cursor, opt.name, opt.cost, opt.desc)
+		spaceCount := max(1, innerWidth-renderer.VisibleLen(left)-renderer.VisibleLen(actionBadge))
+		row := left + strings.Repeat(" ", spaceCount) + actionBadge
+		if renderer.VisibleLen(row) > innerWidth {
+			leftShort := fmt.Sprintf("%s%s (%s)", cursor, opt.name, opt.cost)
+			spaceCount = max(1, innerWidth-renderer.VisibleLen(leftShort)-renderer.VisibleLen(actionBadge))
+			row = leftShort + strings.Repeat(" ", spaceCount) + actionBadge
+		}
+		casinoRows = append(casinoRows, renderer.TruncateVisible(row, innerWidth))
+	}
+
+	return casinoRows
 }
 
 // FormatPetAbyssalMenu renders the Abyssal companion upgrades tab where players can spend
@@ -787,35 +912,52 @@ func (t *Theme) FormatPetAbyssalMenu(
 			rows = append(rows, row)
 		}
 
-		// Exchange Option: Dump all Companion Crystals into Night Crystals (5000:1)
-		rows = append(rows, "", t.PurpleBold.Sprint("── 🔮 Abyssal Smelter Exchange ──"))
+		card := t.FrameBlock("🔮 Pet Abyssal Masteries", rows, boxWidth, len(rows)+2, t.PurpleBold)
+		for _, l := range card {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
+
+		// Smelter Box: Dump 50% of Companion Crystals into Night Crystals (5000:1)
+		sb.WriteByte('\n')
 		smeltIdx := len(pet.AllPetPrestigeUpgradeTypes)
 		cursor := "  "
 		if selectedIdx == smeltIdx {
 			cursor = t.PurpleBold.Sprint("► ")
 		}
-		crystalsToYield := pSnap.CompanionCrystal / 5000
+		crystalDump := pSnap.CompanionCrystal / 2
+		crystalsToYield := crystalDump / 5000
 		canSmelt := crystalsToYield > 0
 
-		smeltLeft := fmt.Sprintf("%s%s Smelt ALL Companion Crystals (5,000 💎 ➔ 1 🔮)", cursor, padIcon("🔮"))
+		smeltLeft := fmt.Sprintf("%s%s Smelt 50%% Companion Crystals (%s 💎 ➔ 🔮)", cursor, padIcon("🔮"), formatCompactNumber(crystalDump))
 		var smeltRight string
 		if canSmelt {
 			smeltRight = t.PurpleBold.Sprintf("Yields +%d 🔮", crystalsToYield)
 			if selectedIdx == smeltIdx {
-				smeltRight += " " + t.Highlight.Sprint("[ Enter: Smelt All ]")
+				smeltRight += " " + t.Highlight.Sprint("[ Enter/→: Smelt ]")
 			}
 		} else {
-			smeltRight = t.Hint.Sprintf("Requires 5,000 💎 (Have %d)", pSnap.CompanionCrystal)
+			smeltRight = t.Hint.Sprintf("Need 10,000 💎 (Have %d)", pSnap.CompanionCrystal)
 			if selectedIdx == smeltIdx {
 				smeltRight += " " + t.Error.Sprint("[ Insufficient 💎 ]")
 			}
 		}
 		spaceCount := max(1, innerWidth-renderer.VisibleLen(smeltLeft)-renderer.VisibleLen(smeltRight))
 		smeltRow := smeltLeft + strings.Repeat(" ", spaceCount) + smeltRight
-		rows = append(rows, renderer.TruncateVisible(smeltRow, innerWidth))
+		smelterRows := []string{
+			t.formatTextCenter(t.Hint.Sprint("Dump 50% of current Companion Crystals at 5,000 💎 : 1 🔮"), innerWidth),
+			"",
+			renderer.TruncateVisible(smeltRow, innerWidth),
+		}
+		smeltCard := t.FrameBlock("🔮 Abyssal Pet Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.PurpleBold)
+		for _, l := range smeltCard {
+			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		}
 
-		card := t.FrameBlock("🔮 Pet Abyssal Masteries", rows, boxWidth, len(rows)+2, t.PurpleBold)
-		for _, l := range card {
+		// Abyssal Pet Casino Box
+		sb.WriteByte('\n')
+		casinoRows := t.buildPetCasinoLines(pSnap, true, selectedIdx, smeltIdx+1, innerWidth)
+		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Pet Casino", padIcon("🔮")), casinoRows, boxWidth, len(casinoRows)+2, t.PurpleBold)
+		for _, l := range casinoCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
 	}

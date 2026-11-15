@@ -1711,6 +1711,68 @@ func TestPrestigeSmelterExchange(t *testing.T) {
 	}
 }
 
+func TestSmeltHalfResources(t *testing.T) {
+	p := NewPlayer("HalfSmelter")
+
+	// 1. Normal Smelter: 50% Iron -> Silver (100:1)
+	p.resources.Iron = 150
+	if ok, _ := p.SmeltHalfIronToSilver(); ok {
+		t.Errorf("Expected SmeltHalfIronToSilver to fail with < 200 Iron")
+	}
+	p.resources.Iron = 500 // 50% = 250 Iron -> 2 Silver, 250 Iron left
+	ok, msg := p.SmeltHalfIronToSilver()
+	if !ok || p.resources.Iron != 250 || p.resources.Silver != 2 {
+		t.Errorf("SmeltHalfIronToSilver failed: ok=%v, Iron=%d, Silver=%d, msg=%s", ok, p.resources.Iron, p.resources.Silver, msg)
+	}
+
+	// 2. Normal Smelter: 50% Silver -> Gold (100:1)
+	if ok, _ := p.SmeltHalfSilverToGold(); ok {
+		t.Errorf("Expected SmeltHalfSilverToGold to fail with < 200 Silver")
+	}
+	p.resources.Silver = 600 // 50% = 300 Silver -> 3 Gold, 300 Silver left
+	ok, msg = p.SmeltHalfSilverToGold()
+	if !ok || p.resources.Silver != 300 || p.resources.Gold != 3 {
+		t.Errorf("SmeltHalfSilverToGold failed: ok=%v, Silver=%d, Gold=%d, msg=%s", ok, p.resources.Silver, p.resources.Gold, msg)
+	}
+
+	// 3. Abyssal Smelter: 50% Iron / Silver / Gold -> Night Crystals
+	p.upgrades = UpgradeLevels{
+		MaxHP: 99, Hit: 99, HitChance: 99, Speed: 99, CritChance: 99, CritDamage: 99,
+		AutoHealer: 99, Lifesteal: 99, DoubleHit: 99, XPBonus: 99, SpellPower: 99, SpellDamage: 99, SpellVamp: 99,
+	}
+	p.resources.Iron = 300_000  // 50% = 150,000 -> 3 Night Crystals (50k:1), 150,000 Iron left
+	p.resources.Silver = 40_000 // 50% = 20,000 -> 2 Night Crystals (10k:1), 20,000 Silver left
+	p.resources.Gold = 250      // 50% = 125 -> 2 Night Crystals (50:1), 125 Gold left
+
+	if c, m := p.SmeltHalfIronToNightCrystals(); c != 3 || p.resources.Iron != 150_000 {
+		t.Errorf("SmeltHalfIronToNightCrystals failed: c=%d, Iron=%d, msg=%s", c, p.resources.Iron, m)
+	}
+	if c, m := p.SmeltHalfSilverToNightCrystals(); c != 2 || p.resources.Silver != 20_000 {
+		t.Errorf("SmeltHalfSilverToNightCrystals failed: c=%d, Silver=%d, msg=%s", c, p.resources.Silver, m)
+	}
+	if c, m := p.SmeltHalfGoldToNightCrystals(); c != 2 || p.resources.Gold != 125 {
+		t.Errorf("SmeltHalfGoldToNightCrystals failed: c=%d, Gold=%d, msg=%s", c, p.resources.Gold, m)
+	}
+	if p.NightCrystals() != 7 {
+		t.Errorf("Expected 7 total Night Crystals from 3 half-smelts, got %d", p.NightCrystals())
+	}
+
+	// 4. Pet Abyssal Smelter: 50% Companion Crystals -> Night Crystals (5,000:1)
+	p.equippedPet = "trusty_mouse"
+	p.pets = map[string]pet.Progress{
+		"trusty_mouse": {
+			Level: 99,
+			Upgrades: pet.Upgrades{
+				Attack: 99, HitChance: 99, CritChance: 99, CritDamage: 99, Speed: 99, DoubleHit: 99, HeroBuff: 99,
+			},
+		},
+	}
+	p.resources.CompanionCrystal = 20_000 // 50% = 10,000 -> 2 Night Crystals, 10,000 CompanionCrystal left
+	if c, m := p.SmeltHalfCompanionCrystalsToNightCrystals(); c != 2 || p.resources.CompanionCrystal != 10_000 {
+		t.Errorf("SmeltHalfCompanionCrystalsToNightCrystals failed: c=%d, CompanionCrystal=%d, msg=%s", c, p.resources.CompanionCrystal, m)
+	}
+}
+
 func TestPrestigeSorceryTranscendence(t *testing.T) {
 	p := NewPlayer("Mage")
 	sc := sorcery.NewCache(sorcery.DefaultSpells())

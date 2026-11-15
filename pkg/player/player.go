@@ -3300,6 +3300,46 @@ func (p *Player) SmeltMaxSilverToGold() (bool, string) {
 	return true, fmt.Sprintf("Smelted %d Silver into %d Gold! (100:1)", silverCost, maxGold)
 }
 
+// SmeltHalfIronToSilver dumps 50% of current Iron into Silver at a 100:1 ratio.
+func (p *Player) SmeltHalfIronToSilver() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	dump := p.resources.Iron / 2
+	silverGain := dump / 100
+	if silverGain <= 0 {
+		return false, fmt.Sprintf("Insufficient Iron! Need at least 200 ⛏️ so 50%% yields 1 Silver (Have %d ⛏️).", p.resources.Iron)
+	}
+
+	p.resources.Iron -= dump
+	p.meta.IronSpent += dump
+	p.resources.Silver += silverGain
+	p.meta.SilverGained += silverGain
+	p.session.SilverGained += silverGain
+
+	return true, fmt.Sprintf("Smelted 50%% Iron (%d ⛏️) into %d 🪙 Silver! (100:1)", dump, silverGain)
+}
+
+// SmeltHalfSilverToGold dumps 50% of current Silver into Gold at a 100:1 ratio.
+func (p *Player) SmeltHalfSilverToGold() (bool, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	dump := p.resources.Silver / 2
+	goldGain := dump / 100
+	if goldGain <= 0 {
+		return false, fmt.Sprintf("Insufficient Silver! Need at least 200 🪙 so 50%% yields 1 Gold (Have %d 🪙).", p.resources.Silver)
+	}
+
+	p.resources.Silver -= dump
+	p.meta.SilverSpent += dump
+	p.resources.Gold += goldGain
+	p.meta.GoldGained += goldGain
+	p.session.GoldGained += goldGain
+
+	return true, fmt.Sprintf("Smelted 50%% Silver (%d 🪙) into %d 🟡 Gold! (100:1)", dump, goldGain)
+}
+
 // HasPrestigeUnlocked checks whether all 12 base upgrades have reached MaxUpgradeLevel (99).
 func (s Snapshot) HasPrestigeUnlocked() bool {
 	return s.Upgrades.TotalPurchased() >= s.Upgrades.MaxPurchasable()
@@ -3473,6 +3513,37 @@ func (p *Player) SmeltAllCompanionCrystalsToNightCrystals() (int64, string) {
 
 	return crystals, fmt.Sprintf("Smelted ALL Companion Crystals (%d 💎) into %d 🔮 Night Crystals! (Exchange Rate: %d:1)",
 		spent, crystals, exchangeRate)
+}
+
+// SmeltHalfCompanionCrystalsToNightCrystals dumps 50% of current Companion Crystals into Night Crystals at a 5,000:1 ratio.
+func (p *Player) SmeltHalfCompanionCrystalsToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.equippedPet == "" {
+		return 0, "No companion equipped! Equip a maxed pet first."
+	}
+	prog := p.pets[p.equippedPet]
+	if !prog.IsMaxed() {
+		return 0, "Abyssal Smelting requires your active companion to be fully maxed (all 7 upgrades at Level 99)!"
+	}
+
+	const exchangeRate = int64(5000)
+	dump := p.resources.CompanionCrystal / 2
+	crystals := dump / exchangeRate
+	if crystals <= 0 {
+		return 0, fmt.Sprintf("Insufficient Companion Crystals: need at least %d 💎 so 50%% yields 1 🔮 (Have %d 💎).",
+			exchangeRate*2, p.resources.CompanionCrystal)
+	}
+
+	p.resources.CompanionCrystal -= dump
+	p.meta.CompanionCrystalsSpent += dump
+	p.resources.NightCrystal += crystals
+	p.meta.NightCrystalsGained += crystals
+	p.session.NightCrystalsGained += crystals
+
+	return crystals, fmt.Sprintf("Smelted 50%% Companion Crystals (%d 💎) into %d 🔮 Night Crystals! (5,000:1)",
+		dump, crystals)
 }
 
 // RedeemPetTicket rolls 1 lucky ticket in the Pet Casino, granting 0-5 pet upgrades (or 10% Abyssal mastery if maxed).
@@ -4116,6 +4187,78 @@ func (p *Player) SmeltAllToNightCrystals() (int64, string) {
 
 	return totalCrystals, fmt.Sprintf("Smelted ALL legacy resources into %d 🔮 Night Crystals! (Drained %d Iron, %d Silver, %d Gold)",
 		totalCrystals, ironSpent, silverSpent, goldSpent)
+}
+
+// SmeltHalfIronToNightCrystals dumps 50% of current Iron into Night Crystals at a 50,000:1 ratio.
+func (p *Player) SmeltHalfIronToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return 0, "Abyssal Smelting requires all 12 base upgrades at Level 99!"
+	}
+
+	dump := p.resources.Iron / 2
+	crystals := dump / 50000
+	if crystals <= 0 {
+		return 0, fmt.Sprintf("Insufficient Iron: need at least 100,000 ⛏️ so 50%% yields 1 🔮 (Have %d ⛏️).", p.resources.Iron)
+	}
+
+	p.resources.Iron -= dump
+	p.meta.IronSpent += dump
+	p.resources.NightCrystal += crystals
+	p.meta.NightCrystalsGained += crystals
+	p.session.NightCrystalsGained += crystals
+
+	return crystals, fmt.Sprintf("Smelted 50%% Iron (%d ⛏️) into %d 🔮 Night Crystals! (50,000:1)", dump, crystals)
+}
+
+// SmeltHalfSilverToNightCrystals dumps 50% of current Silver into Night Crystals at a 10,000:1 ratio.
+func (p *Player) SmeltHalfSilverToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return 0, "Abyssal Smelting requires all 12 base upgrades at Level 99!"
+	}
+
+	dump := p.resources.Silver / 2
+	crystals := dump / 10000
+	if crystals <= 0 {
+		return 0, fmt.Sprintf("Insufficient Silver: need at least 20,000 🪙 so 50%% yields 1 🔮 (Have %d 🪙).", p.resources.Silver)
+	}
+
+	p.resources.Silver -= dump
+	p.meta.SilverSpent += dump
+	p.resources.NightCrystal += crystals
+	p.meta.NightCrystalsGained += crystals
+	p.session.NightCrystalsGained += crystals
+
+	return crystals, fmt.Sprintf("Smelted 50%% Silver (%d 🪙) into %d 🔮 Night Crystals! (10,000:1)", dump, crystals)
+}
+
+// SmeltHalfGoldToNightCrystals dumps 50% of current Gold into Night Crystals at a 50:1 ratio.
+func (p *Player) SmeltHalfGoldToNightCrystals() (int64, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.hasPrestigeUnlockedLocked() {
+		return 0, "Abyssal Smelting requires all 12 base upgrades at Level 99!"
+	}
+
+	dump := p.resources.Gold / 2
+	crystals := dump / 50
+	if crystals <= 0 {
+		return 0, fmt.Sprintf("Insufficient Gold: need at least 100 🟡 so 50%% yields 1 🔮 (Have %d 🟡).", p.resources.Gold)
+	}
+
+	p.resources.Gold -= dump
+	p.meta.GoldSpent += dump
+	p.resources.NightCrystal += crystals
+	p.meta.NightCrystalsGained += crystals
+	p.session.NightCrystalsGained += crystals
+
+	return crystals, fmt.Sprintf("Smelted 50%% Gold (%d 🟡) into %d 🔮 Night Crystals! (50:1)", dump, crystals)
 }
 
 // CreateMaxedTestHero instantiates a fully maximized test player with all 9 upgrades at Level 99,

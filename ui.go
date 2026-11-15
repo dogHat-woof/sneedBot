@@ -1024,16 +1024,14 @@ const (
 	tabUpgrades upgradesTab = iota
 	tabPrestige
 	tabSorcery
-	tabCasino
-	tabSmelter
 )
 
 func nextUpgradesTab(cur upgradesTab, hasPrestige bool) upgradesTab {
 	var order []upgradesTab
 	if hasPrestige {
-		order = []upgradesTab{tabUpgrades, tabPrestige, tabSorcery, tabCasino, tabSmelter}
+		order = []upgradesTab{tabUpgrades, tabPrestige, tabSorcery}
 	} else {
-		order = []upgradesTab{tabUpgrades, tabSorcery, tabCasino, tabSmelter}
+		order = []upgradesTab{tabUpgrades, tabSorcery}
 	}
 	for i, t := range order {
 		if t == cur {
@@ -1049,8 +1047,6 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 		selectedUpgradeIdx  = 0
 		selectedPrestigeIdx = 0
 		selectedSorceryIdx  = 0
-		selectedCasinoIdx   = 0
-		selectedSmelterIdx  = 0
 		activeTab           = tabUpgrades
 	)
 
@@ -1085,10 +1081,6 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			frame = nf.Theme.FormatPrestigeMenu(Version, termWidth, statusMsg, snap, allSpells, selectedPrestigeIdx, termHeight)
 		case tabSorcery:
 			frame = nf.Theme.FormatSorceryMenu(Version, termWidth, statusMsg, snap, allSpells, selectedSorceryIdx, termHeight)
-		case tabCasino:
-			frame = nf.Theme.FormatCasinoMenu(Version, termWidth, statusMsg, snap, selectedCasinoIdx, termHeight)
-		case tabSmelter:
-			frame = nf.Theme.FormatSmelterMenu(Version, termWidth, statusMsg, snap, selectedSmelterIdx, termHeight)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -1151,31 +1143,145 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		switch activeTab {
 		case tabUpgrades:
-			// Permanent Upgrades: navigate with ↑/↓, upgrade with →
+			// Permanent Upgrades + Smelter + Casino: navigate with ↑/↓, act with →
+			maxUpgradeIdx := len(upgradeTypes) + 4 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedUpgradeIdx = min(len(upgradeTypes)-1, selectedUpgradeIdx+1)
+				selectedUpgradeIdx = min(maxUpgradeIdx, selectedUpgradeIdx+1)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
-				ok, msg := nf.Player.BuyUpgrade(upgradeTypes[selectedUpgradeIdx])
-				if ok {
-					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-				} else {
-					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+				baseSmeltIdx := len(upgradeTypes)
+				switch {
+				case selectedUpgradeIdx < baseSmeltIdx:
+					ok, msg := nf.Player.BuyUpgrade(upgradeTypes[selectedUpgradeIdx])
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedUpgradeIdx == baseSmeltIdx:
+					ok, msg := nf.Player.SmeltHalfIronToSilver()
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedUpgradeIdx == baseSmeltIdx+1:
+					ok, msg := nf.Player.SmeltHalfSilverToGold()
+					if ok {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedUpgradeIdx == baseSmeltIdx+2:
+					res, err := nf.Player.RedeemTicket()
+					if err != nil {
+						status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+						return false
+					}
+
+					counts := make(map[string]int)
+					levels := make(map[string]int)
+					var order []string
+					for _, ug := range res.UpgradesGained {
+						if _, seen := counts[ug.Name]; !seen {
+							order = append(order, ug.Name)
+						}
+						counts[ug.Name]++
+						levels[ug.Name] = ug.NewLevel
+					}
+					var parts []string
+					for _, name := range order {
+						cnt := counts[name]
+						lvl := levels[name]
+						if cnt > 1 {
+							parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+						} else {
+							parts = append(parts, fmt.Sprintf("%s +1 (Lvl %d)", name, lvl))
+						}
+					}
+					gainsStr := strings.Join(parts, ", ")
+
+					var bannerText string
+					if res.IsMilestone {
+						bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
+					} else if res.NumUpgrades == 0 {
+						bannerText = "🎟️ Ticket Roll! No upgrades granted — better luck next roll!"
+					} else {
+						bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
+					}
+
+					statusColor := nf.Theme.Success
+					if res.NumUpgrades == 0 {
+						statusColor = nf.Theme.Hint
+					}
+					status.SetWithDuration(statusColor.Sprint(bannerText), 6*time.Second)
+					if nf.Manager != nil {
+						nf.Manager.PushLog(game.LogEvent{
+							Type:      game.LogSystem,
+							SystemMsg: bannerText,
+						})
+					}
+				case selectedUpgradeIdx == baseSmeltIdx+3:
+					results, err := nf.Player.RedeemTickets(5)
+					if err != nil {
+						status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+						return false
+					}
+
+					totalUpgrades := 0
+					counts := make(map[string]int)
+					levels := make(map[string]int)
+					var order []string
+					hadBonus := false
+					for _, res := range results {
+						if res.IsMilestone {
+							hadBonus = true
+						}
+						totalUpgrades += res.NumUpgrades
+						for _, ug := range res.UpgradesGained {
+							if _, seen := counts[ug.Name]; !seen {
+								order = append(order, ug.Name)
+							}
+							counts[ug.Name]++
+							levels[ug.Name] = ug.NewLevel
+						}
+					}
+					var parts []string
+					for _, name := range order {
+						cnt := counts[name]
+						lvl := levels[name]
+						parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
+					}
+					gainsStr := strings.Join(parts, ", ")
+					prefix := fmt.Sprintf("🎟️ 5 Tickets Redeemed! Granted %d Upgrades", totalUpgrades)
+					if hadBonus {
+						prefix += " (★ Milestone Bonus Triggered!)"
+					}
+					bannerText := fmt.Sprintf("%s: %s", prefix, gainsStr)
+
+					status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
+					if nf.Manager != nil {
+						nf.Manager.PushLog(game.LogEvent{
+							Type:      game.LogSystem,
+							SystemMsg: bannerText,
+						})
+					}
 				}
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] upgrade, [Tab] switch tabs, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] upgrade/smelt/roll, [Tab] switch tabs, or [Esc] Back."))
 			return false
 
 		case tabPrestige:
-			// Abyssal Prestige & Transcendence: navigate with ↑/↓, upgrade with →
-			maxPrestigeIdx := len(prestigeTypes) + len(transSpells) - 1
+			// Abyssal Prestige & Transcendence + Smelter + Casino: navigate with ↑/↓, act with →
+			baseSmeltIdx := len(prestigeTypes) + len(transSpells)
+			maxPrestigeIdx := baseSmeltIdx + 5 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedPrestigeIdx = max(0, selectedPrestigeIdx-1)
 				return false
@@ -1185,14 +1291,15 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
-				if selectedPrestigeIdx < len(prestigeTypes) {
+				switch {
+				case selectedPrestigeIdx < len(prestigeTypes):
 					ok, msg := nf.Player.BuyPrestigeUpgrade(prestigeTypes[selectedPrestigeIdx])
 					if ok {
 						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 					} else {
 						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 					}
-				} else {
+				case selectedPrestigeIdx < baseSmeltIdx:
 					spellIdx := selectedPrestigeIdx - len(prestigeTypes)
 					if spellIdx >= 0 && spellIdx < len(transSpells) {
 						sp := transSpells[spellIdx]
@@ -1203,11 +1310,62 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 							status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 						}
 					}
+				case selectedPrestigeIdx == baseSmeltIdx:
+					crystals, msg := nf.Player.SmeltHalfIronToNightCrystals()
+					if crystals > 0 {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedPrestigeIdx == baseSmeltIdx+1:
+					crystals, msg := nf.Player.SmeltHalfSilverToNightCrystals()
+					if crystals > 0 {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedPrestigeIdx == baseSmeltIdx+2:
+					crystals, msg := nf.Player.SmeltHalfGoldToNightCrystals()
+					if crystals > 0 {
+						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
+					} else {
+						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
+					}
+				case selectedPrestigeIdx == baseSmeltIdx+3:
+					res := nf.Player.RollPrestigeTicket()
+					if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
+						status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+					} else if res.Success {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
+						if nf.Manager != nil {
+							nf.Manager.PushLog(game.LogEvent{
+								Type:      game.LogSystem,
+								SystemMsg: "🎟️ " + res.Message,
+							})
+						}
+					} else {
+						status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
+					}
+				case selectedPrestigeIdx == baseSmeltIdx+4:
+					res := nf.Player.RollAllPrestigeTickets()
+					if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
+						status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+					} else if res.Success {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
+						if nf.Manager != nil {
+							nf.Manager.PushLog(game.LogEvent{
+								Type:      game.LogSystem,
+								SystemMsg: "🎟️ " + res.Message,
+							})
+						}
+					} else {
+						status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 5*time.Second)
+					}
 				}
 				return false
 			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] upgrade, [Tab] switch tabs, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] upgrade/smelt/roll, [Tab] switch tabs, or [Esc] Back."))
 			return false
 
 		case tabSorcery:
@@ -1273,202 +1431,6 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			}
 
 			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] upgrade, [Enter] Unlock/Equip, [Tab] switch tabs, or [Esc] Back."))
-			return false
-
-		case tabCasino:
-			// Casino: navigate with ↑/↓, roll with →
-			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
-				selectedCasinoIdx = max(0, selectedCasinoIdx-1)
-				return false
-			}
-			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedCasinoIdx = min(1, selectedCasinoIdx+1)
-				return false
-			}
-
-			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
-				if hasPrestige {
-					if selectedCasinoIdx == 0 {
-						res := nf.Player.RollPrestigeTicket()
-						if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
-							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-						} else if res.Success {
-							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
-							if nf.Manager != nil {
-								nf.Manager.PushLog(game.LogEvent{
-									Type:      game.LogSystem,
-									SystemMsg: "🎟️ " + res.Message,
-								})
-							}
-						} else {
-							status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
-						}
-					} else {
-						res := nf.Player.RollAllPrestigeTickets()
-						if !res.Success && res.NumUpgrades == 0 && res.Message == "No lucky tickets available to roll!" {
-							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-						} else if res.Success {
-							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
-							if nf.Manager != nil {
-								nf.Manager.PushLog(game.LogEvent{
-									Type:      game.LogSystem,
-									SystemMsg: "🎟️ " + res.Message,
-								})
-							}
-						} else {
-							status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 5*time.Second)
-						}
-					}
-				} else {
-					if selectedCasinoIdx == 0 {
-						res, err := nf.Player.RedeemTicket()
-						if err != nil {
-							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-							return false
-						}
-
-						counts := make(map[string]int)
-						levels := make(map[string]int)
-						var order []string
-						for _, ug := range res.UpgradesGained {
-							if _, seen := counts[ug.Name]; !seen {
-								order = append(order, ug.Name)
-							}
-							counts[ug.Name]++
-							levels[ug.Name] = ug.NewLevel
-						}
-						var parts []string
-						for _, name := range order {
-							cnt := counts[name]
-							lvl := levels[name]
-							if cnt > 1 {
-								parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
-							} else {
-								parts = append(parts, fmt.Sprintf("%s +1 (Lvl %d)", name, lvl))
-							}
-						}
-						gainsStr := strings.Join(parts, ", ")
-
-						var bannerText string
-						if res.IsMilestone {
-							bannerText = fmt.Sprintf("★ BONUS ROLL (5th Ticket)! Granted %d Upgrades: %s", res.NumUpgrades, gainsStr)
-						} else if res.NumUpgrades == 0 {
-							bannerText = "🎟️ Ticket Roll! No upgrades granted — better luck next roll!"
-						} else {
-							bannerText = fmt.Sprintf("🎟️ Ticket Roll! Granted %d Upgrade(s): %s", res.NumUpgrades, gainsStr)
-						}
-
-						statusColor := nf.Theme.Success
-						if res.NumUpgrades == 0 {
-							statusColor = nf.Theme.Hint
-						}
-						status.SetWithDuration(statusColor.Sprint(bannerText), 6*time.Second)
-						if nf.Manager != nil {
-							nf.Manager.PushLog(game.LogEvent{
-								Type:      game.LogSystem,
-								SystemMsg: bannerText,
-							})
-						}
-					} else {
-						results, err := nf.Player.RedeemTickets(5)
-						if err != nil {
-							status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
-							return false
-						}
-
-						totalUpgrades := 0
-						counts := make(map[string]int)
-						levels := make(map[string]int)
-						var order []string
-						hadBonus := false
-						for _, res := range results {
-							if res.IsMilestone {
-								hadBonus = true
-							}
-							totalUpgrades += res.NumUpgrades
-							for _, ug := range res.UpgradesGained {
-								if _, seen := counts[ug.Name]; !seen {
-									order = append(order, ug.Name)
-								}
-								counts[ug.Name]++
-								levels[ug.Name] = ug.NewLevel
-							}
-						}
-						var parts []string
-						for _, name := range order {
-							cnt := counts[name]
-							lvl := levels[name]
-							parts = append(parts, fmt.Sprintf("%s +%d (Lvl %d)", name, cnt, lvl))
-						}
-						gainsStr := strings.Join(parts, ", ")
-						prefix := fmt.Sprintf("🎟️ 5 Tickets Redeemed! Granted %d Upgrades", totalUpgrades)
-						if hadBonus {
-							prefix += " (★ Milestone Bonus Triggered!)"
-						}
-						bannerText := fmt.Sprintf("%s: %s", prefix, gainsStr)
-
-						status.SetWithDuration(nf.Theme.Success.Sprint(bannerText), 6*time.Second)
-						if nf.Manager != nil {
-							nf.Manager.PushLog(game.LogEvent{
-								Type:      game.LogSystem,
-								SystemMsg: bannerText,
-							})
-						}
-					}
-				}
-				return false
-			}
-
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] roll, [Tab] switch tabs, or [Esc] Back."))
-			return false
-
-		case tabSmelter:
-			// Smelter Exchange: navigate with ↑/↓, smelt with →
-			maxSmelterIdx := 6
-			if hasPrestige {
-				maxSmelterIdx = 7
-			}
-			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
-				selectedSmelterIdx = max(0, selectedSmelterIdx-1)
-				return false
-			}
-			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedSmelterIdx = min(maxSmelterIdx, selectedSmelterIdx+1)
-				return false
-			}
-
-			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
-				var ok bool
-				var msg string
-				switch selectedSmelterIdx {
-				case 0:
-					ok, msg = nf.Player.SmeltIronToSilver(1)
-				case 1:
-					ok, msg = nf.Player.SmeltIronToSilver(10)
-				case 2:
-					ok, msg = nf.Player.SmeltIronToSilver(100)
-				case 3:
-					ok, msg = nf.Player.SmeltMaxIronToSilver()
-				case 4:
-					ok, msg = nf.Player.SmeltSilverToGold(1)
-				case 5:
-					ok, msg = nf.Player.SmeltSilverToGold(10)
-				case 6:
-					ok, msg = nf.Player.SmeltMaxSilverToGold()
-				case 7:
-					crystals, smeltMsg := nf.Player.SmeltAllToNightCrystals()
-					ok = crystals > 0
-					msg = smeltMsg
-				}
-				if ok {
-					status.Set(nf.Theme.Success.Sprint("✔ " + msg))
-				} else {
-					status.Set(nf.Theme.Error.Sprint("✖ " + msg))
-				}
-				return false
-			}
-
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [→] smelt, [Tab] switch tabs, or [Esc] Back."))
 			return false
 		}
 		return false
@@ -2272,9 +2234,9 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 func nextPetTab(cur ui.PetMenuTab, hasAbyssal bool) ui.PetMenuTab {
 	var order []ui.PetMenuTab
 	if hasAbyssal {
-		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades, ui.TabPetAbyssal, ui.TabPetCasino}
+		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades, ui.TabPetAbyssal}
 	} else {
-		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades, ui.TabPetCasino}
+		order = []ui.PetMenuTab{ui.TabPetRoster, ui.TabPetUpgrades}
 	}
 	for i, t := range order {
 		if t == cur {
@@ -2291,7 +2253,6 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 		selectedPetIdx     = 0
 		selectedUpgradeIdx = 0
 		selectedAbyssalIdx = 0
-		selectedCasinoIdx  = 0
 	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
@@ -2314,8 +2275,6 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			frame = nf.Theme.FormatPetUpgradesMenu(Version, termWidth, statusMsg, snap, selectedUpgradeIdx, termHeight)
 		case ui.TabPetAbyssal:
 			frame = nf.Theme.FormatPetAbyssalMenu(Version, termWidth, statusMsg, snap, selectedAbyssalIdx, termHeight)
-		case ui.TabPetCasino:
-			frame = nf.Theme.FormatPetCasinoMenu(Version, termWidth, statusMsg, snap, selectedCasinoIdx, termHeight)
 		}
 		nf.Renderer.RenderFrame(frame)
 
@@ -2376,103 +2335,91 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			}
 
 		case ui.TabPetUpgrades:
+			maxPetUpgradeIdx := len(pet.AllPetUpgradeTypes) + 2 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedUpgradeIdx = min(len(pet.AllPetUpgradeTypes)-1, selectedUpgradeIdx+1)
+				selectedUpgradeIdx = min(maxPetUpgradeIdx, selectedUpgradeIdx+1)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
-				if selectedUpgradeIdx >= 0 && selectedUpgradeIdx < len(pet.AllPetUpgradeTypes) {
+				baseCasinoIdx := len(pet.AllPetUpgradeTypes)
+				switch {
+				case selectedUpgradeIdx >= 0 && selectedUpgradeIdx < baseCasinoIdx:
 					ok, msg := nf.Player.BuyPetUpgrade(pet.AllPetUpgradeTypes[selectedUpgradeIdx])
 					if ok {
 						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 					} else {
 						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 					}
+				case selectedUpgradeIdx == baseCasinoIdx:
+					res, err := nf.Player.RedeemPetTicket()
+					if err != nil {
+						status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+					} else if res.NumUpgrades > 0 {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
+					} else {
+						status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
+					}
+				case selectedUpgradeIdx == baseCasinoIdx+1:
+					results, err := nf.Player.RedeemPetTickets(5)
+					if err != nil {
+						status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
+					} else {
+						totalUpgrades := 0
+						for _, r := range results {
+							totalUpgrades += r.NumUpgrades
+						}
+						status.SetWithDuration(nf.Theme.Success.Sprintf("★ Rolled 5 tickets! Granted %d companion empowerments.", totalUpgrades), 6*time.Second)
+					}
 				}
 				return false
 			}
 
 		case ui.TabPetAbyssal:
+			maxPetAbyssalIdx := len(pet.AllPetPrestigeUpgradeTypes) + 3 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedAbyssalIdx = max(0, selectedAbyssalIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedAbyssalIdx = min(len(pet.AllPetPrestigeUpgradeTypes), selectedAbyssalIdx+1)
+				selectedAbyssalIdx = min(maxPetAbyssalIdx, selectedAbyssalIdx+1)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
-				if selectedAbyssalIdx < len(pet.AllPetPrestigeUpgradeTypes) {
+				smeltIdx := len(pet.AllPetPrestigeUpgradeTypes)
+				switch {
+				case selectedAbyssalIdx < smeltIdx:
 					ok, msg := nf.Player.BuyPetPrestigeUpgrade(pet.AllPetPrestigeUpgradeTypes[selectedAbyssalIdx])
 					if ok {
 						status.Set(nf.Theme.Success.Sprint("✔ " + msg))
 					} else {
 						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 					}
-				} else if selectedAbyssalIdx == len(pet.AllPetPrestigeUpgradeTypes) {
-					crystals, msg := nf.Player.SmeltAllCompanionCrystalsToNightCrystals()
+				case selectedAbyssalIdx == smeltIdx:
+					crystals, msg := nf.Player.SmeltHalfCompanionCrystalsToNightCrystals()
 					if crystals > 0 {
 						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+msg), 6*time.Second)
 					} else {
 						status.Set(nf.Theme.Error.Sprint("✖ " + msg))
 					}
-				}
-				return false
-			}
-
-		case ui.TabPetCasino:
-			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
-				selectedCasinoIdx = max(0, selectedCasinoIdx-1)
-				return false
-			}
-			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedCasinoIdx = min(1, selectedCasinoIdx+1)
-				return false
-			}
-			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
-				if hasAbyssal {
-					if selectedCasinoIdx == 0 {
-						res, err := nf.Player.RedeemPetTicket()
-						if err != nil {
-							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-						} else if res.Success {
-							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
-						} else {
-							status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 4*time.Second)
-						}
+				case selectedAbyssalIdx == smeltIdx+1:
+					res, err := nf.Player.RedeemPetTicket()
+					if err != nil {
+						status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
+					} else if res.Success {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
 					} else {
-						res := nf.Player.RollAllPetPrestigeTickets()
-						if res.Success {
-							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
-						} else {
-							status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 5*time.Second)
-						}
+						status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 4*time.Second)
 					}
-				} else {
-					if selectedCasinoIdx == 0 {
-						res, err := nf.Player.RedeemPetTicket()
-						if err != nil {
-							status.Set(nf.Theme.Error.Sprint("✖ " + res.Message))
-						} else if res.NumUpgrades > 0 {
-							status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 6*time.Second)
-						} else {
-							status.SetWithDuration(nf.Theme.Hint.Sprint("🎟️ "+res.Message), 4*time.Second)
-						}
+				case selectedAbyssalIdx == smeltIdx+2:
+					res := nf.Player.RollAllPetPrestigeTickets()
+					if res.Success {
+						status.SetWithDuration(nf.Theme.Success.Sprint("★ "+res.Message), 8*time.Second)
 					} else {
-						results, err := nf.Player.RedeemPetTickets(5)
-						if err != nil {
-							status.Set(nf.Theme.Error.Sprint("✖ " + err.Error()))
-						} else {
-							totalUpgrades := 0
-							for _, r := range results {
-								totalUpgrades += r.NumUpgrades
-							}
-							status.SetWithDuration(nf.Theme.Success.Sprintf("★ Rolled 5 tickets! Granted %d companion empowerments.", totalUpgrades), 6*time.Second)
-						}
+						status.SetWithDuration(nf.Theme.Hint.Sprint("🔮 "+res.Message), 5*time.Second)
 					}
 				}
 				return false
