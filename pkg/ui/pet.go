@@ -350,6 +350,15 @@ func (t *Theme) FormatPetMenu(
 	}
 	sb.WriteByte('\n')
 
+	usedTopLines := strings.Count(sb.String(), "\n")
+	availLines := 0
+	if termHeight > 0 {
+		availLines = max(8, termHeight-usedTopLines-6)
+	}
+
+	curPage := 0
+	totalPages := 1
+
 	// 3. Companion Roster Box (Side-by-Side Dual Blocks on Wide Screens, or Stacked Single Card)
 	if useSideBySide {
 		colWidthA := (boxWidth - 2) / 2
@@ -372,35 +381,130 @@ func (t *Theme) FormatPetMenu(
 		}
 
 		cardHeight := max(len(linesA), len(linesB)) + 2
-		cardA := t.FrameBlock("🐾 Pet Companions", linesA, colWidthA, cardHeight, t.PetBold)
-		cardB := t.FrameBlock("🐾 Pet Companions", linesB, colWidthB, cardHeight, t.PetBold)
+		if availLines > 0 && cardHeight > availLines && len(allPets) > 2 {
+			petsPerCol := max(1, (availLines-2)/6)
+			petsPerPage := petsPerCol * 2
+			totalPages = (len(allPets) + petsPerPage - 1) / petsPerPage
+			curPage = min(totalPages-1, max(0, selectedIdx/petsPerPage))
+			var pageStarts []int
+			for p := 0; p < totalPages; p++ {
+				pageStarts = append(pageStarts, p*petsPerPage)
+			}
+			setPaginationState(curPage, totalPages, pageStarts)
+
+			pStart := curPage * petsPerPage
+			pEnd := min(len(allPets), pStart+petsPerPage)
+			pSlice := allPets[pStart:pEnd]
+			pHalf := (len(pSlice) + 1) / 2
+			linesA = nil
+			linesB = nil
+			for i := 0; i < pHalf; i++ {
+				linesA = append(linesA, t.renderPetEntry(pSlice[i], pStart+i, selectedIdx, pSnap, bestiaryPct, colWidthA-4)...)
+				if i < pHalf-1 {
+					linesA = append(linesA, t.Hint.Sprint(strings.Repeat("┈", max(1, colWidthA-4))))
+				}
+			}
+			for i := pHalf; i < len(pSlice); i++ {
+				linesB = append(linesB, t.renderPetEntry(pSlice[i], pStart+i, selectedIdx, pSnap, bestiaryPct, colWidthB-4)...)
+				if i < len(pSlice)-1 {
+					linesB = append(linesB, t.Hint.Sprint(strings.Repeat("┈", max(1, colWidthB-4))))
+				}
+			}
+			cardHeight = max(len(linesA), len(linesB)) + 2
+		} else {
+			setPaginationState(0, 1, []int{0})
+		}
+
+		rosterTitle := "🐾 Pet Companions"
+		if totalPages > 1 {
+			rosterTitle = fmt.Sprintf("🐾 Pet Companions (Page %d/%d)", curPage+1, totalPages)
+		}
+		cardA := t.FrameBlock(rosterTitle, linesA, colWidthA, cardHeight, t.PetBold)
+		cardB := t.FrameBlock(rosterTitle, linesB, colWidthB, cardHeight, t.PetBold)
 
 		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
 			sb.WriteLine(l)
 		}
 	} else {
-		var rosterLines []string
+		petEntries := make([][]string, len(allPets))
 		for i, p := range allPets {
-			rosterLines = append(rosterLines, t.renderPetEntry(p, i, selectedIdx, pSnap, bestiaryPct, boxWidth-4)...)
-			if i < len(allPets)-1 {
-				sepLine := t.Hint.Sprint(strings.Repeat("┈", max(1, boxWidth-4)))
-				rosterLines = append(rosterLines, sepLine)
+			petEntries[i] = t.renderPetEntry(p, i, selectedIdx, pSnap, bestiaryPct, boxWidth-4)
+		}
+
+		type petPageRange struct {
+			start int
+			end   int
+		}
+		var pages []petPageRange
+		var pageStarts []int
+		if availLines <= 0 || len(petEntries) == 0 {
+			pages = []petPageRange{{0, max(0, len(petEntries)-1)}}
+			pageStarts = []int{0}
+		} else {
+			availInner := max(5, availLines-2)
+			i := 0
+			for i < len(petEntries) {
+				start := i
+				curH := len(petEntries[i])
+				i++
+				for i < len(petEntries) {
+					nextH := 1 + len(petEntries[i])
+					if curH+nextH <= availInner {
+						curH += nextH
+						i++
+					} else {
+						break
+					}
+				}
+				pages = append(pages, petPageRange{start, i - 1})
+				pageStarts = append(pageStarts, start)
 			}
 		}
 
-		rosterCard := t.FrameBlock("🐾 Pet Companions", rosterLines, boxWidth, len(rosterLines)+2, t.PetBold)
+		totalPages = len(pages)
+		for pIdx, pr := range pages {
+			if selectedIdx >= pr.start && selectedIdx <= pr.end {
+				curPage = pIdx
+				break
+			}
+			if selectedIdx > pr.end {
+				curPage = pIdx
+			}
+		}
+		setPaginationState(curPage, totalPages, pageStarts)
+
+		var rosterLines []string
+		if len(petEntries) > 0 {
+			pr := pages[curPage]
+			for i := pr.start; i <= pr.end; i++ {
+				rosterLines = append(rosterLines, petEntries[i]...)
+				if i < pr.end {
+					sepLine := t.Hint.Sprint(strings.Repeat("┈", max(1, boxWidth-4)))
+					rosterLines = append(rosterLines, sepLine)
+				}
+			}
+		}
+
+		rosterTitle := "🐾 Pet Companions"
+		if totalPages > 1 {
+			rosterTitle = fmt.Sprintf("🐾 Pet Companions (Page %d/%d)", curPage+1, totalPages)
+		}
+		rosterCard := t.FrameBlock(rosterTitle, rosterLines, boxWidth, len(rosterLines)+2, t.PetBold)
 		for _, l := range rosterCard {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
 	}
 
 	// 4. Controls Footer
+	keys, labels := injectPageKey(petMenuKeys, petMenuLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(petMenuKeys, petMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter] equip/unequip, or [Esc] Back", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select companion, [Enter] to equip/unequip, or [Esc] Back to Logs"), termWidth))
 	}
@@ -452,6 +556,15 @@ func (t *Theme) FormatPetUpgradesMenu(
 	}
 	sb.WriteByte('\n')
 
+	usedTopLines := strings.Count(sb.String(), "\n")
+	availLines := 0
+	if th > 0 {
+		availLines = max(8, th-usedTopLines-6)
+	}
+
+	curPage := 0
+	totalPages := 1
+
 	// 3. Upgrades Body
 	if pSnap.EquippedPet == "" || pSnap.Pet == nil {
 		noPetLines := []string{
@@ -462,16 +575,16 @@ func (t *Theme) FormatPetUpgradesMenu(
 		for _, l := range card {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
+		setPaginationState(0, 1, []int{0})
 	} else {
 		petSnap := pSnap.Pet
 		prog := pSnap.GetPetProgress(pSnap.EquippedPet)
 
-		var upgRows []string
 		hdr := fmt.Sprintf("%s  •  %s",
 			t.PetBold.Sprintf("🐾 %s (Lvl %d)", petSnap.Name, petSnap.Level),
 			t.GoldBold.Sprintf("Empowerments: %d/%d (%.1f%%)", prog.TotalUpgradesPurchased(), prog.MaxUpgrades(), prog.UpgradePct()*100),
 		)
-		upgRows = append(upgRows, t.formatTextCenter(hdr, innerWidth), "")
+		hdrLines := []string{t.formatTextCenter(hdr, innerWidth), ""}
 
 		type petUpgradeItem struct {
 			cursor      string
@@ -583,6 +696,7 @@ func (t *Theme) FormatPetUpgradesMenu(
 		targetCostWidth := max(6, maxCostLen)
 		statColWidth := maxStatLen
 
+		var itemRows []string
 		for _, it := range items {
 			statBadge := padRight(it.statStr, statColWidth)
 			costCol := padRight(it.costBadge, targetCostWidth)
@@ -600,29 +714,51 @@ func (t *Theme) FormatPetUpgradesMenu(
 			if renderer.VisibleLen(row) > innerWidth {
 				row = renderer.TruncateVisible(row, innerWidth)
 			}
-			upgRows = append(upgRows, row)
+			itemRows = append(itemRows, row)
 		}
 
-		card := t.FrameBlock("🐾 Companion Empowerments", upgRows, boxWidth, len(upgRows)+2, t.PetBold)
-		for _, l := range card {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		var blocks []paginatedBlock
+		fullUpgRows := append(append([]string(nil), hdrLines...), itemRows...)
+		if availLines <= 0 || len(fullUpgRows)+2 <= availLines {
+			card := t.FrameBlock("🐾 Companion Empowerments", fullUpgRows, boxWidth, len(fullUpgRows)+2, t.PetBold)
+			blocks = append(blocks, t.centerCardBlock(card, termWidth, 0, len(itemRows)-1))
+		} else {
+			chunkSize := max(4, availLines-4)
+			for start := 0; start < len(itemRows); start += chunkSize {
+				end := min(len(itemRows), start+chunkSize)
+				slice := append(append([]string(nil), hdrLines...), itemRows[start:end]...)
+				card := t.FrameBlock("🐾 Companion Empowerments", slice, boxWidth, len(slice)+2, t.PetBold)
+				blocks = append(blocks, t.centerCardBlock(card, termWidth, start, end-1))
+			}
 		}
 
-		sb.WriteByte('\n')
-		casinoRows := t.buildPetCasinoLines(pSnap, false, selectedIdx, len(pet.AllPetUpgradeTypes), innerWidth)
+		baseCasinoIdx := len(pet.AllPetUpgradeTypes)
+		casinoRows := t.buildPetCasinoLines(pSnap, false, selectedIdx, baseCasinoIdx, innerWidth)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Pet Casino", padIcon("🎰")), casinoRows, boxWidth, len(casinoRows)+2, t.GoldBold)
-		for _, l := range casinoCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		blocks = append(blocks, t.centerCardBlock(casinoCard, termWidth, baseCasinoIdx, baseCasinoIdx+1))
+
+		var activeBlocks []paginatedBlock
+		activeBlocks, curPage, totalPages = paginateBlocks(blocks, selectedIdx, availLines)
+		for bIdx, b := range activeBlocks {
+			if bIdx > 0 {
+				sb.WriteByte('\n')
+			}
+			for _, l := range b.lines {
+				sb.WriteLine(l)
+			}
 		}
 	}
 
 	// 4. Controls Footer
+	keys, labels := injectPageKey(petUpgradeKeys, petUpgradeLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(petUpgradeKeys, petUpgradeLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter/→] buy/roll, or [Tab] Switch Tabs", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select empowerment/casino, [Enter/→] to buy/roll, or [Tab] Switch Tabs"), termWidth))
 	}
@@ -816,6 +952,15 @@ func (t *Theme) FormatPetAbyssalMenu(
 	}
 	sb.WriteByte('\n')
 
+	usedTopLines := strings.Count(sb.String(), "\n")
+	availLines := 0
+	if th > 0 {
+		availLines = max(8, th-usedTopLines-6)
+	}
+
+	curPage := 0
+	totalPages := 1
+
 	// 3. Abyssal Masteries Body
 	if pSnap.EquippedPet == "" || pSnap.Pet == nil || !pSnap.IsEquippedPetMaxed() {
 		noPetLines := []string{
@@ -826,16 +971,16 @@ func (t *Theme) FormatPetAbyssalMenu(
 		for _, l := range card {
 			sb.WriteLine(t.formatTextCenter(l, termWidth))
 		}
+		setPaginationState(0, 1, []int{0})
 	} else {
 		petSnap := pSnap.Pet
 		prog := pSnap.GetPetProgress(pSnap.EquippedPet)
 
-		var rows []string
 		hdr := fmt.Sprintf("%s  •  %s",
 			t.PurpleBold.Sprintf("🔮 %s", petSnap.Name),
 			t.GoldBold.Sprint("Endless Abyssal Mastery"),
 		)
-		rows = append(rows, t.formatTextCenter(hdr, innerWidth), "")
+		hdrLines := []string{t.formatTextCenter(hdr, innerWidth), ""}
 
 		type petPrestigeItem struct {
 			cursor      string
@@ -918,6 +1063,7 @@ func (t *Theme) FormatPetAbyssalMenu(
 		targetPresCostWidth := max(6, maxPresCostLen)
 		presStatColWidth := maxPresStatLen
 
+		var itemRows []string
 		for _, it := range presItems {
 			statBadge := padRight(it.statStr, presStatColWidth)
 			costCol := padRight(it.costBadge, targetPresCostWidth)
@@ -935,16 +1081,25 @@ func (t *Theme) FormatPetAbyssalMenu(
 			if renderer.VisibleLen(row) > innerWidth {
 				row = renderer.TruncateVisible(row, innerWidth)
 			}
-			rows = append(rows, row)
+			itemRows = append(itemRows, row)
 		}
 
-		card := t.FrameBlock("🔮 Pet Abyssal Masteries", rows, boxWidth, len(rows)+2, t.PurpleBold)
-		for _, l := range card {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		var blocks []paginatedBlock
+		fullRows := append(append([]string(nil), hdrLines...), itemRows...)
+		if availLines <= 0 || len(fullRows)+2 <= availLines {
+			card := t.FrameBlock("🔮 Pet Abyssal Masteries", fullRows, boxWidth, len(fullRows)+2, t.PurpleBold)
+			blocks = append(blocks, t.centerCardBlock(card, termWidth, 0, len(itemRows)-1))
+		} else {
+			chunkSize := max(3, availLines-4)
+			for start := 0; start < len(itemRows); start += chunkSize {
+				end := min(len(itemRows), start+chunkSize)
+				slice := append(append([]string(nil), hdrLines...), itemRows[start:end]...)
+				card := t.FrameBlock("🔮 Pet Abyssal Masteries", slice, boxWidth, len(slice)+2, t.PurpleBold)
+				blocks = append(blocks, t.centerCardBlock(card, termWidth, start, end-1))
+			}
 		}
 
 		// Smelter Box: Dump 50% of Companion Crystals into Night Crystals (5000:1)
-		sb.WriteByte('\n')
 		smeltIdx := len(pet.AllPetPrestigeUpgradeTypes)
 		cursor := "  "
 		if selectedIdx == smeltIdx {
@@ -975,26 +1130,35 @@ func (t *Theme) FormatPetAbyssalMenu(
 			renderer.TruncateVisible(smeltRow, innerWidth),
 		}
 		smeltCard := t.FrameBlock("🔮 Abyssal Pet Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.PurpleBold)
-		for _, l := range smeltCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
-		}
+		blocks = append(blocks, t.centerCardBlock(smeltCard, termWidth, smeltIdx, smeltIdx))
 
 		// Abyssal Pet Casino Box
-		sb.WriteByte('\n')
 		casinoRows := t.buildPetCasinoLines(pSnap, true, selectedIdx, smeltIdx+1, innerWidth)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Pet Casino", padIcon("🔮")), casinoRows, boxWidth, len(casinoRows)+2, t.PurpleBold)
-		for _, l := range casinoCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		blocks = append(blocks, t.centerCardBlock(casinoCard, termWidth, smeltIdx+1, smeltIdx+2))
+
+		var activeBlocks []paginatedBlock
+		activeBlocks, curPage, totalPages = paginateBlocks(blocks, selectedIdx, availLines)
+		for bIdx, b := range activeBlocks {
+			if bIdx > 0 {
+				sb.WriteByte('\n')
+			}
+			for _, l := range b.lines {
+				sb.WriteLine(l)
+			}
 		}
 	}
 
 	// 4. Controls Footer
+	keys, labels := injectPageKey(petAbyssalKeys, petAbyssalLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(petAbyssalKeys, petAbyssalLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter/→] buy/smelt/roll, or [Tab] Switch Tabs", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery or smelter, [Enter/→] to buy/convert, or [Tab] Switch Tabs"), termWidth))
 	}

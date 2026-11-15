@@ -1162,7 +1162,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 
 		switch activeTab {
 		case tabUpgrades:
-			// Permanent Upgrades + Smelter + Casino: navigate with ↑/↓, act with →
+			// Permanent Upgrades + Smelter + Casino: navigate with ↑/↓, page with N/P, act with →
 			maxUpgradeIdx := len(upgradeTypes) + 4 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedUpgradeIdx = max(0, selectedUpgradeIdx-1)
@@ -1170,6 +1170,14 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
 				selectedUpgradeIdx = min(maxUpgradeIdx, selectedUpgradeIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedUpgradeIdx = nf.Theme.StepPage(selectedUpgradeIdx, 1, maxUpgradeIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedUpgradeIdx = nf.Theme.StepPage(selectedUpgradeIdx, -1, maxUpgradeIdx)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
@@ -1298,7 +1306,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return false
 
 		case tabPrestige:
-			// Abyssal Prestige & Transcendence + Smelter + Casino: navigate with ↑/↓, act with →
+			// Abyssal Prestige & Transcendence + Smelter + Casino: navigate with ↑/↓, page with N/P, act with →
 			baseSmeltIdx := len(prestigeTypes) + len(transSpells)
 			maxPrestigeIdx := baseSmeltIdx + 5 - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
@@ -1307,6 +1315,14 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
 				selectedPrestigeIdx = min(maxPrestigeIdx, selectedPrestigeIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedPrestigeIdx = nf.Theme.StepPage(selectedPrestigeIdx, 1, maxPrestigeIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedPrestigeIdx = nf.Theme.StepPage(selectedPrestigeIdx, -1, maxPrestigeIdx)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" {
@@ -1388,13 +1404,22 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return false
 
 		case tabSorcery:
-			// Sorcery Spellbook: navigate with ↑/↓, upgrade with →, unlock/equip/unequip with Enter
+			// Sorcery Spellbook: navigate with ↑/↓, page with N/P, upgrade with →, unlock/equip/unequip with Enter
+			maxSorceryIdx := len(allSpells) - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedSorceryIdx = max(0, selectedSorceryIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedSorceryIdx = min(len(allSpells)-1, selectedSorceryIdx+1)
+				selectedSorceryIdx = min(maxSorceryIdx, selectedSorceryIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedSorceryIdx = nf.Theme.StepPage(selectedSorceryIdx, 1, maxSorceryIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedSorceryIdx = nf.Theme.StepPage(selectedSorceryIdx, -1, maxSorceryIdx)
 				return false
 			}
 
@@ -2323,12 +2348,21 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 
 		switch activeTab {
 		case ui.TabPetRoster:
+			maxPetIdx := len(allPets) - 1
 			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
 				selectedPetIdx = max(0, selectedPetIdx-1)
 				return false
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
-				selectedPetIdx = min(len(allPets)-1, selectedPetIdx+1)
+				selectedPetIdx = min(maxPetIdx, selectedPetIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedPetIdx = nf.Theme.StepPage(selectedPetIdx, 1, maxPetIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedPetIdx = nf.Theme.StepPage(selectedPetIdx, -1, maxPetIdx)
 				return false
 			}
 			if rawInput == "\r" || rawInput == "\n" {
@@ -2361,6 +2395,14 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
 				selectedUpgradeIdx = min(maxPetUpgradeIdx, selectedUpgradeIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedUpgradeIdx = nf.Theme.StepPage(selectedUpgradeIdx, 1, maxPetUpgradeIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedUpgradeIdx = nf.Theme.StepPage(selectedUpgradeIdx, -1, maxPetUpgradeIdx)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {
@@ -2405,6 +2447,14 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 			}
 			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
 				selectedAbyssalIdx = min(maxPetAbyssalIdx, selectedAbyssalIdx+1)
+				return false
+			}
+			if strings.EqualFold(rawInput, "n") || rawInput == ">" || rawInput == "." {
+				selectedAbyssalIdx = nf.Theme.StepPage(selectedAbyssalIdx, 1, maxPetAbyssalIdx)
+				return false
+			}
+			if strings.EqualFold(rawInput, "p") || rawInput == "<" || rawInput == "," {
+				selectedAbyssalIdx = nf.Theme.StepPage(selectedAbyssalIdx, -1, maxPetAbyssalIdx)
 				return false
 			}
 			if rawInput == "\x1b[C" || rawInput == "\x1bOC" || rawInput == "\r" || rawInput == "\n" || strings.EqualFold(rawInput, "d") {

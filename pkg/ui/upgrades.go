@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fatih/color"
@@ -548,7 +549,133 @@ var (
 	casinoMenuLabels   = []string{"Tabs", "Select", "Roll", "Back to Logs", "Quit"}
 	smelterMenuKeys    = []string{"Tab", "↑/↓", "→", "Esc", "qa"}
 	smelterMenuLabels  = []string{"Tabs", "Select", "Smelt", "Back to Logs", "Quit"}
+
+	paginationMu         sync.RWMutex
+	lastPageStarts       []int
+	lastCurPage          int
+	lastTotalPages       int
 )
+
+// paginatedBlock represents a discrete visual box or row-chunk covering selectable indices [startIdx, endIdx].
+type paginatedBlock struct {
+	lines    []string
+	startIdx int
+	endIdx   int
+}
+
+func (t *Theme) centerCardBlock(card []string, termWidth, startIdx, endIdx int) paginatedBlock {
+	centered := make([]string, len(card))
+	for i, l := range card {
+		centered[i] = t.formatTextCenter(l, termWidth)
+	}
+	return paginatedBlock{
+		lines:    centered,
+		startIdx: startIdx,
+		endIdx:   endIdx,
+	}
+}
+
+func setPaginationState(curPage, totalPages int, pageStarts []int) {
+	paginationMu.Lock()
+	defer paginationMu.Unlock()
+	lastCurPage = curPage
+	lastTotalPages = totalPages
+	lastPageStarts = append([]int(nil), pageStarts...)
+}
+
+// StepPage jumps selectedIdx to the first item of the next (+1) or previous (-1) page
+// based on the most recently rendered menu's pagination layout.
+func (t *Theme) StepPage(selectedIdx, deltaPage, maxIdx int) int {
+	paginationMu.RLock()
+	starts := append([]int(nil), lastPageStarts...)
+	cp := lastCurPage
+	tp := lastTotalPages
+	paginationMu.RUnlock()
+
+	if tp <= 1 || len(starts) <= 1 {
+		return selectedIdx
+	}
+	targetPage := max(0, min(len(starts)-1, cp+deltaPage))
+	if targetPage == cp {
+		return selectedIdx
+	}
+	return max(0, min(maxIdx, starts[targetPage]))
+}
+
+// paginateBlocks groups consecutive blocks into pages that fit within availLines
+// (always placing at least 1 block on each page as the minimum floor), and returns the page containing selectedIdx.
+func paginateBlocks(blocks []paginatedBlock, selectedIdx, availLines int) (activeBlocks []paginatedBlock, curPage, totalPages int) {
+	if len(blocks) == 0 {
+		setPaginationState(0, 1, []int{0})
+		return nil, 0, 1
+	}
+	if availLines <= 0 {
+		setPaginationState(0, 1, []int{max(0, blocks[0].startIdx)})
+		return blocks, 0, 1
+	}
+
+	var pages [][]paginatedBlock
+	var pageStarts []int
+	i := 0
+	for i < len(blocks) {
+		cur := []paginatedBlock{blocks[i]}
+		curH := len(blocks[i].lines)
+		pStart := max(0, blocks[i].startIdx)
+		i++
+		for i < len(blocks) {
+			nextH := 1 + len(blocks[i].lines) // 1 blank line between stacked boxes
+			if curH+nextH <= availLines {
+				cur = append(cur, blocks[i])
+				curH += nextH
+				i++
+			} else {
+				break
+			}
+		}
+		pages = append(pages, cur)
+		pageStarts = append(pageStarts, pStart)
+	}
+
+	totalPages = len(pages)
+	curPage = 0
+	for pIdx, pBlocks := range pages {
+		minIdx := pBlocks[0].startIdx
+		maxIdx := pBlocks[len(pBlocks)-1].endIdx
+		if selectedIdx >= minIdx && selectedIdx <= maxIdx {
+			curPage = pIdx
+			break
+		}
+		if selectedIdx > maxIdx {
+			curPage = pIdx
+		}
+	}
+
+	setPaginationState(curPage, totalPages, pageStarts)
+	return pages[curPage], curPage, totalPages
+}
+
+func injectPageKey(keys, labels []string, curPage, totalPages int) ([]string, []string) {
+	if totalPages <= 1 {
+		return keys, labels
+	}
+	outKeys := make([]string, 0, len(keys)+1)
+	outLabels := make([]string, 0, len(labels)+1)
+	inserted := false
+	for i := range keys {
+		outKeys = append(outKeys, keys[i])
+		outLabels = append(outLabels, labels[i])
+		if !inserted && keys[i] == "↑/↓" {
+			outKeys = append(outKeys, "N/P")
+			outLabels = append(outLabels, fmt.Sprintf("Page %d/%d", curPage+1, totalPages))
+			inserted = true
+		}
+	}
+	if !inserted {
+		outKeys = append(outKeys, "N/P")
+		outLabels = append(outLabels, fmt.Sprintf("Page %d/%d", curPage+1, totalPages))
+	}
+	return outKeys, outLabels
+}
 
 // renderUpgradeRow formats an individual permanent upgrade line with cursor, level, stat, cost, and buy button.
 func (t *Theme) renderUpgradeRow(it UpgradeDisplayItem, i, selectedIdx int, pSnap player.Snapshot, innerWidth, maxStatLen int, optLayout ...UpgradeCostLayout) string {
@@ -783,13 +910,20 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		}
 	}
 
+	usedTopLines := strings.Count(sb.String(), "\n")
+	availLines := 0
+	if termHeight > 0 {
+		availLines = max(6, termHeight-usedTopLines-6)
+	}
+
+	var blocks []paginatedBlock
 	if useSideBySide {
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
 		targetInner := min(colWidthA-4, colWidthB-4)
 		layout := t.ComputeCostLayout(items, targetInner, maxStatLen)
 
-		half := (len(items) + 1) / 2 // Items 1-6 on Left, 7-11 on Right
+		half := (len(items) + 1) / 2 // Items 1-6 on Left, 7-12 on Right
 		var rowsA, rowsB []string
 		for i := 0; i < half; i++ {
 			rowsA = append(rowsA, t.renderUpgradeRow(items[i], i, selectedIdx, pSnap, colWidthA-4, maxStatLen, layout))
@@ -801,21 +935,22 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
 		cardA := t.FrameBlock("🔨 Core Attributes", rowsA, colWidthA, cardHeight, t.GoldBold)
 		cardB := t.FrameBlock("⚡ Combat Masteries", rowsB, colWidthB, cardHeight, t.GoldBold)
+		blocks = append(blocks, paginatedBlock{
+			lines:    t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth),
+			startIdx: 0,
+			endIdx:   len(items) - 1,
+		})
 
-		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
-			sb.WriteLine(l)
-		}
-
-		sb.WriteByte('\n')
 		smelterRows := t.buildNormalSmelterLines(pSnap, selectedIdx, len(items), colWidthA-4)
 		casinoRows := t.buildNormalCasinoLines(pSnap, selectedIdx, len(items)+2, colWidthB-4)
 		subHeight := max(len(smelterRows), len(casinoRows)) + 2
 		smeltCard := t.FrameBlock("🔥 The Smelter", smelterRows, colWidthA, subHeight, t.RedBold)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Casino", padIcon("🎰")), casinoRows, colWidthB, subHeight, t.GoldBold)
-
-		for _, l := range t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth) {
-			sb.WriteLine(l)
-		}
+		blocks = append(blocks, paginatedBlock{
+			lines:    t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth),
+			startIdx: len(items),
+			endIdx:   len(items) + 3,
+		})
 	} else {
 		layout := t.ComputeCostLayout(items, innerWidth, maxStatLen)
 		var upgradeRows []string
@@ -823,32 +958,47 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 			upgradeRows = append(upgradeRows, t.renderUpgradeRow(it, i, selectedIdx, pSnap, innerWidth, maxStatLen, layout))
 		}
 
-		upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
-		for _, l := range upgradeCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		if availLines <= 0 || len(upgradeRows)+2 <= availLines {
+			upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", upgradeRows, boxWidth, len(upgradeRows)+2, t.GoldBold)
+			blocks = append(blocks, t.centerCardBlock(upgradeCard, termWidth, 0, len(items)-1))
+		} else {
+			chunkSize := max(4, availLines-2)
+			for start := 0; start < len(upgradeRows); start += chunkSize {
+				end := min(len(upgradeRows), start+chunkSize)
+				slice := upgradeRows[start:end]
+				upgradeCard := t.FrameBlock("🔨 Permanent Upgrades", slice, boxWidth, len(slice)+2, t.GoldBold)
+				blocks = append(blocks, t.centerCardBlock(upgradeCard, termWidth, start, end-1))
+			}
 		}
 
-		sb.WriteByte('\n')
 		smelterRows := t.buildNormalSmelterLines(pSnap, selectedIdx, len(items), innerWidth)
 		smeltCard := t.FrameBlock("🔥 The Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.RedBold)
-		for _, l := range smeltCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
-		}
+		blocks = append(blocks, t.centerCardBlock(smeltCard, termWidth, len(items), len(items)+1))
 
-		sb.WriteByte('\n')
 		casinoRows := t.buildNormalCasinoLines(pSnap, selectedIdx, len(items)+2, innerWidth)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Lucky Casino", padIcon("🎰")), casinoRows, boxWidth, len(casinoRows)+2, t.GoldBold)
-		for _, l := range casinoCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		blocks = append(blocks, t.centerCardBlock(casinoCard, termWidth, len(items)+2, len(items)+3))
+	}
+
+	activeBlocks, curPage, totalPages := paginateBlocks(blocks, selectedIdx, availLines)
+	for bIdx, b := range activeBlocks {
+		if bIdx > 0 {
+			sb.WriteByte('\n')
+		}
+		for _, l := range b.lines {
+			sb.WriteLine(l)
 		}
 	}
 
+	keys, labels := injectPageKey(upgradeMenuKeys, upgradeMenuLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(upgradeMenuKeys, upgradeMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] buy/smelt/roll, or [Tab] switch tabs", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select upgrade/smelter/casino, [→] to buy/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
 	}
@@ -1173,8 +1323,10 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	}
 	sb.WriteByte('\n')
 
-	// 2. Spell Rows
-	var spellRows []string
+	usedTopLines := strings.Count(sb.String(), "\n")
+
+	// 2. Spell Rows (grouped per spell for height-aware pagination)
+	spellEntries := make([][]string, len(allSpells))
 	for i, sp := range allSpells {
 		cursor := "  "
 		if i == selectedIdx {
@@ -1320,24 +1472,85 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 
 		// Line 2+: Indented cooldown and effect description with responsive comma/word wrapping
 		effectLines := t.formatSpellEffectLines(snapItem.Interval, effectDesc, innerWidth)
-		spellRows = append(spellRows, line1)
-		spellRows = append(spellRows, effectLines...)
-		if i < len(allSpells)-1 {
-			spellRows = append(spellRows, "")
+		entry := make([]string, 0, 1+len(effectLines))
+		entry = append(entry, line1)
+		entry = append(entry, effectLines...)
+		spellEntries[i] = entry
+	}
+
+	type spellPageRange struct {
+		start int
+		end   int
+	}
+	var pages []spellPageRange
+	var pageStarts []int
+	if termHeight <= 0 || len(spellEntries) == 0 {
+		pages = []spellPageRange{{0, max(0, len(spellEntries)-1)}}
+		pageStarts = []int{0}
+	} else {
+		availCardLines := max(7, termHeight-usedTopLines-6)
+		availInner := max(5, availCardLines-2) // minimum 5 inner lines (at least 2 spells per page)
+		i := 0
+		for i < len(spellEntries) {
+			start := i
+			curH := len(spellEntries[i])
+			i++
+			for i < len(spellEntries) {
+				nextH := 1 + len(spellEntries[i])
+				if curH+nextH <= availInner {
+					curH += nextH
+					i++
+				} else {
+					break
+				}
+			}
+			pages = append(pages, spellPageRange{start, i - 1})
+			pageStarts = append(pageStarts, start)
 		}
 	}
 
-	spellCard := t.FrameBlock("📖 Elemental Spellbook", spellRows, boxWidth, len(spellRows)+2, t.LavenderBold)
+	totalPages := len(pages)
+	curPage := 0
+	for pIdx, pr := range pages {
+		if selectedIdx >= pr.start && selectedIdx <= pr.end {
+			curPage = pIdx
+			break
+		}
+		if selectedIdx > pr.end {
+			curPage = pIdx
+		}
+	}
+	setPaginationState(curPage, totalPages, pageStarts)
+
+	var spellRows []string
+	if len(spellEntries) > 0 {
+		pr := pages[curPage]
+		for i := pr.start; i <= pr.end; i++ {
+			spellRows = append(spellRows, spellEntries[i]...)
+			if i < pr.end {
+				spellRows = append(spellRows, "")
+			}
+		}
+	}
+
+	spellTitle := "📖 Elemental Spellbook"
+	if totalPages > 1 {
+		spellTitle = fmt.Sprintf("📖 Elemental Spellbook (Page %d/%d)", curPage+1, totalPages)
+	}
+	spellCard := t.FrameBlock(spellTitle, spellRows, boxWidth, len(spellRows)+2, t.LavenderBold)
 	for _, l := range spellCard {
 		sb.WriteLine(t.formatTextCenter(l, termWidth))
 	}
 
+	keys, labels := injectPageKey(sorceryMenuKeys, sorceryMenuLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(sorceryMenuKeys, sorceryMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] upgrade, [Enter] unlock/equip, or [Tab] tabs", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select spell, [→] to upgrade, [Enter] to unlock/equip, [Tab] to switch tabs, or [Esc] Back"), termWidth))
 	}
@@ -2123,6 +2336,13 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 	baseSmelterIdx := len(items) + len(transSpells)
 	baseCasinoIdx := baseSmelterIdx + 3
 
+	usedTopLines := strings.Count(sb.String(), "\n")
+	availLines := 0
+	if termHeight > 0 {
+		availLines = max(6, termHeight-usedTopLines-6)
+	}
+
+	var blocks []paginatedBlock
 	if useSideBySide {
 		colWidthA := (boxWidth - 2) / 2
 		colWidthB := boxWidth - 2 - colWidthA
@@ -2140,59 +2360,87 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 		cardHeight := max(len(rowsA), len(rowsB)) + 2
 		cardA := t.FrameBlock("🔮 Abyssal Masteries", rowsA, colWidthA, cardHeight, t.PurpleBold)
 		cardB := t.FrameBlock("⚡ Sorcery Transcendence (Past 99)", rowsB, colWidthB, cardHeight, t.PurpleBold)
+		blocks = append(blocks, paginatedBlock{
+			lines:    t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth),
+			startIdx: 0,
+			endIdx:   max(0, baseSmelterIdx-1),
+		})
 
-		for _, l := range t.renderSideBySideCards(cardA, cardB, colWidthA, colWidthB, termWidth) {
-			sb.WriteLine(l)
-		}
-
-		sb.WriteByte('\n')
 		smelterRows := t.buildAbyssalSmelterLines(pSnap, selectedIdx, baseSmelterIdx, colWidthA-4)
 		casinoRows := t.buildAbyssalCasinoLines(pSnap, selectedIdx, baseCasinoIdx, colWidthB-4)
 		subHeight := max(len(smelterRows), len(casinoRows)) + 2
 		smeltCard := t.FrameBlock("🔮 Abyssal Smelter", smelterRows, colWidthA, subHeight, t.PurpleBold)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Casino", padIcon("🔮")), casinoRows, colWidthB, subHeight, t.PurpleBold)
-
-		for _, l := range t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth) {
-			sb.WriteLine(l)
-		}
+		blocks = append(blocks, paginatedBlock{
+			lines:    t.renderSideBySideCards(smeltCard, casinoCard, colWidthA, colWidthB, termWidth),
+			startIdx: baseSmelterIdx,
+			endIdx:   baseCasinoIdx + 1,
+		})
 	} else {
-		var rows []string
-		rows = append(rows, t.PurpleBold.Sprint("── 🔮 Abyssal Masteries ──"))
+		var combinedRows []string
+		combinedRows = append(combinedRows, t.PurpleBold.Sprint("── 🔮 Abyssal Masteries ──"))
+		var masteryRows []string
 		for i, it := range items {
-			rows = append(rows, renderPrestigeRow(it, i, boxWidth-4))
+			r := renderPrestigeRow(it, i, boxWidth-4)
+			combinedRows = append(combinedRows, r)
+			masteryRows = append(masteryRows, r)
 		}
-		rows = append(rows, "")
-		rows = append(rows, t.PurpleBold.Sprint("── ⚡ Sorcery Transcendence (Past 99) ──"))
+		combinedRows = append(combinedRows, "")
+		combinedRows = append(combinedRows, t.PurpleBold.Sprint("── ⚡ Sorcery Transcendence (Past 99) ──"))
+		var spellTransRows []string
 		for i, sp := range transSpells {
-			rows = append(rows, renderSpellTransRow(sp, i, boxWidth-4))
+			r := renderSpellTransRow(sp, i, boxWidth-4)
+			combinedRows = append(combinedRows, r)
+			spellTransRows = append(spellTransRows, r)
 		}
 
-		card := t.FrameBlock("🔮 Abyssal Prestige & Transcendence", rows, boxWidth, len(rows)+2, t.PurpleBold)
-		for _, l := range card {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		if availLines <= 0 || len(combinedRows)+2 <= availLines {
+			card := t.FrameBlock("🔮 Abyssal Prestige & Transcendence", combinedRows, boxWidth, len(combinedRows)+2, t.PurpleBold)
+			blocks = append(blocks, t.centerCardBlock(card, termWidth, 0, max(0, baseSmelterIdx-1)))
+		} else {
+			chunkSize := max(4, availLines-2)
+			for start := 0; start < len(masteryRows); start += chunkSize {
+				end := min(len(masteryRows), start+chunkSize)
+				slice := masteryRows[start:end]
+				card := t.FrameBlock("🔮 Abyssal Masteries", slice, boxWidth, len(slice)+2, t.PurpleBold)
+				blocks = append(blocks, t.centerCardBlock(card, termWidth, start, end-1))
+			}
+			for start := 0; start < len(spellTransRows); start += chunkSize {
+				end := min(len(spellTransRows), start+chunkSize)
+				slice := spellTransRows[start:end]
+				card := t.FrameBlock("⚡ Sorcery Transcendence (Past 99)", slice, boxWidth, len(slice)+2, t.PurpleBold)
+				blocks = append(blocks, t.centerCardBlock(card, termWidth, len(items)+start, len(items)+end-1))
+			}
 		}
 
-		sb.WriteByte('\n')
 		smelterRows := t.buildAbyssalSmelterLines(pSnap, selectedIdx, baseSmelterIdx, boxWidth-4)
 		smeltCard := t.FrameBlock("🔮 Abyssal Smelter", smelterRows, boxWidth, len(smelterRows)+2, t.PurpleBold)
-		for _, l := range smeltCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
-		}
+		blocks = append(blocks, t.centerCardBlock(smeltCard, termWidth, baseSmelterIdx, baseSmelterIdx+2))
 
-		sb.WriteByte('\n')
 		casinoRows := t.buildAbyssalCasinoLines(pSnap, selectedIdx, baseCasinoIdx, boxWidth-4)
 		casinoCard := t.FrameBlock(fmt.Sprintf("%sThe Abyssal Casino", padIcon("🔮")), casinoRows, boxWidth, len(casinoRows)+2, t.PurpleBold)
-		for _, l := range casinoCard {
-			sb.WriteLine(t.formatTextCenter(l, termWidth))
+		blocks = append(blocks, t.centerCardBlock(casinoCard, termWidth, baseCasinoIdx, baseCasinoIdx+1))
+	}
+
+	activeBlocks, curPage, totalPages := paginateBlocks(blocks, selectedIdx, availLines)
+	for bIdx, b := range activeBlocks {
+		if bIdx > 0 {
+			sb.WriteByte('\n')
+		}
+		for _, l := range b.lines {
+			sb.WriteLine(l)
 		}
 	}
 
+	keys, labels := injectPageKey(prestigeMenuKeys, prestigeMenuLabels, curPage, totalPages)
 	sb.WriteLine(t.formatDelim(termWidth))
-	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(prestigeMenuKeys, prestigeMenuLabels, termWidth), termWidth))
+	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
 	if statusMsg != "" {
 		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
+	} else if totalPages > 1 {
+		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] upgrade/smelt/roll, or [Tab] switch tabs", curPage+1, totalPages), termWidth))
 	} else {
 		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery/spell/smelter/casino, [→] to upgrade/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
 	}

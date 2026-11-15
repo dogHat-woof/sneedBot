@@ -4879,7 +4879,7 @@ func TestFormatSorceryMenu(t *testing.T) {
 	p.AddGemsByElement(sorcery.Earth, 50)
 	snap := p.Snapshot()
 
-	frame := thm.FormatSorceryMenu("v1.0.0", 80, "", snap, allSpells, 0, 35)
+	frame := thm.FormatSorceryMenu("v1.0.0", 80, "", snap, allSpells, 0, 60)
 
 	if !strings.Contains(frame, "Elemental Gem Pouch & Focus") {
 		t.Errorf("Expected Gem Pouch card in frame")
@@ -6112,7 +6112,7 @@ func TestFormatPrestigeMenuAndCasinoTheming(t *testing.T) {
 	expectedSpeedCost := renderer.FormatCompactNumber(player.CalculatePrestigeUpgradeCost(9))
 
 	for _, w := range []int{76, 80, 90, 100, 104, 110, 120} {
-		frame := thm.FormatPrestigeMenu("v1.0.0", w, "", snap, allSpells, 12, 40)
+		frame := thm.FormatPrestigeMenu("v1.0.0", w, "", snap, allSpells, 12, 60)
 
 		// 1. Ensure Attack Speed crystal cost (136) is never cut off to "13"
 		if !strings.Contains(frame, expectedSpeedCost) {
@@ -6466,6 +6466,105 @@ func TestSorcerySpellbookUnifiedCostsAndCombustionUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestHeightAwarePaginationAcrossUpgradeAndSpellMenus(t *testing.T) {
+	thm := NewTheme("pastel")
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	allSpells := sc.All()
+	pc, err := pet.LoadFromFS(resources.Seeds, "seeds/pet.json")
+	if err != nil {
+		t.Fatalf("Failed to load pet seeds: %v", err)
+	}
+	allPets := pc.All()
+
+	p := player.CreateMaxedTestHero("PageTester")
+	p.SetSorceryCache(sc)
+	p.SetPetCache(pc)
+	snap := p.Snapshot()
+
+	countLines := func(frame string) int {
+		trimmed := strings.TrimRight(frame, "\n")
+		if trimmed == "" {
+			return 0
+		}
+		return len(strings.Split(trimmed, "\n"))
+	}
+
+	// 1. Sorcery Spellbook at 87x50 (user screenshot dimensions)
+	sorceryP1 := thm.FormatSorceryMenu("v1.0.0", 87, "", snap, allSpells, 0, 50)
+	if lines := countLines(sorceryP1); lines > 50 {
+		t.Errorf("Sorcery menu at 87x50 exceeded terminal height: %d > 50\n%s", lines, sorceryP1)
+	}
+	if !strings.Contains(sorceryP1, "Elemental Spellbook (Page 1/2)") {
+		t.Errorf("Expected 'Elemental Spellbook (Page 1/2)' on 87x50 Page 1, got:\n%s", sorceryP1)
+	}
+	if !strings.Contains(sorceryP1, "Page 1/2 [N/P]") || !strings.Contains(sorceryP1, "Back to Logs [Esc]") {
+		t.Errorf("Expected bottom bar with 'Page 1/2 [N/P]' and 'Back to Logs [Esc]' on 87x50 Page 1:\n%s", sorceryP1)
+	}
+
+	nextSpellIdx := thm.StepPage(0, 1, len(allSpells)-1)
+	if nextSpellIdx <= 0 {
+		t.Fatalf("Expected StepPage(0, 1) to advance to Page 2, got %d", nextSpellIdx)
+	}
+	sorceryP2 := thm.FormatSorceryMenu("v1.0.0", 87, "", snap, allSpells, nextSpellIdx, 50)
+	if lines := countLines(sorceryP2); lines > 50 {
+		t.Errorf("Sorcery menu Page 2 at 87x50 exceeded terminal height: %d > 50\n%s", lines, sorceryP2)
+	}
+	if !strings.Contains(sorceryP2, "Feral Tempest") || !strings.Contains(sorceryP2, "Elemental Spellbook (Page 2/2)") {
+		t.Errorf("Expected 'Feral Tempest' and 'Elemental Spellbook (Page 2/2)' on Page 2:\n%s", sorceryP2)
+	}
+
+	// 2. Permanent Upgrades Menu at 80x35 and compact 80x26 (row-chunking floor)
+	upg35 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, 0, 35)
+	if lines := countLines(upg35); lines > 35 {
+		t.Errorf("FormatUpgradesMenu at 80x35 exceeded terminal height: %d > 35\n%s", lines, upg35)
+	}
+	if !strings.Contains(upg35, "[N/P]") || !strings.Contains(upg35, "Back to Logs [Esc]") {
+		t.Errorf("Expected pagination indicator and bottom bar in FormatUpgradesMenu at 80x35:\n%s", upg35)
+	}
+	smeltIdx := thm.StepPage(0, 1, 15)
+	upg35P2 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, smeltIdx, 35)
+	if !strings.Contains(upg35P2, "The Smelter") || !strings.Contains(upg35P2, "The Lucky Casino") {
+		t.Errorf("Expected Page 2 of FormatUpgradesMenu at 80x35 to show The Smelter and The Lucky Casino:\n%s", upg35P2)
+	}
+
+	upg26 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, 0, 26)
+	if lines := countLines(upg26); lines > 26 {
+		t.Errorf("FormatUpgradesMenu at 80x26 exceeded terminal height: %d > 26\n%s", lines, upg26)
+	}
+	if !strings.Contains(upg26, "Max Health") || strings.Contains(upg26, "Spell Vamp") {
+		t.Errorf("Expected row-sliced Permanent Upgrades card at 80x26 (Max Health on Page 1, Spell Vamp on Page 2), got:\n%s", upg26)
+	}
+	upg26P2Idx := thm.StepPage(0, 1, 15)
+	upg26P2 := thm.FormatUpgradesMenu("v1.0.0", 80, "", snap, upg26P2Idx, 26)
+	if !strings.Contains(upg26P2, "Spell Vamp") {
+		t.Errorf("Expected Page 2 of FormatUpgradesMenu at 80x26 to show Spell Vamp, got:\n%s", upg26P2)
+	}
+
+	// 3. Abyssal Prestige Menu at 87x50 and 80x35
+	pres50 := thm.FormatPrestigeMenu("v1.0.0", 87, "", snap, allSpells, 0, 50)
+	if lines := countLines(pres50); lines > 50 {
+		t.Errorf("FormatPrestigeMenu at 87x50 exceeded terminal height: %d > 50\n%s", lines, pres50)
+	}
+	if !strings.Contains(pres50, "[N/P]") || !strings.Contains(pres50, "Back to Logs [Esc]") {
+		t.Errorf("Expected pagination controls and bottom bar in FormatPrestigeMenu at 87x50:\n%s", pres50)
+	}
+
+	// 4. Pet Roster, Pet Upgrades, and Pet Abyssal at 80x35
+	petRoster35 := thm.FormatPetMenu("v1.0.0", 80, "", snap, allPets, 100.0, 0, 35)
+	if lines := countLines(petRoster35); lines > 35 {
+		t.Errorf("FormatPetMenu at 80x35 exceeded terminal height: %d > 35\n%s", lines, petRoster35)
+	}
+	petUpg35 := thm.FormatPetUpgradesMenu("v1.0.0", 80, "", snap, 0, 35)
+	if lines := countLines(petUpg35); lines > 35 {
+		t.Errorf("FormatPetUpgradesMenu at 80x35 exceeded terminal height: %d > 35\n%s", lines, petUpg35)
+	}
+	petAbyssal35 := thm.FormatPetAbyssalMenu("v1.0.0", 80, "", snap, 0, 35)
+	if lines := countLines(petAbyssal35); lines > 35 {
+		t.Errorf("FormatPetAbyssalMenu at 80x35 exceeded terminal height: %d > 35\n%s", lines, petAbyssal35)
+	}
+}
+
 
 
 
