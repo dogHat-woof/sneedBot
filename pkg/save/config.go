@@ -168,6 +168,102 @@ func ExpandPath(path string) string {
 	return filepath.Clean(path)
 }
 
+// AutocompleteDirPath performs shell-style tab completion for directory paths.
+// It returns the completed path string and any matching directory names (with trailing '/')
+// when multiple candidates exist.
+func AutocompleteDirPath(input string) (string, []string) {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return "~/", nil
+	}
+	if trimmed == "~" {
+		return "~/", nil
+	}
+
+	hasTilde := strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, "~\\")
+	trailingSep := strings.HasSuffix(trimmed, "/") || strings.HasSuffix(trimmed, string(filepath.Separator))
+
+	expanded := ExpandPath(trimmed)
+	var parentDir, prefix string
+	if trailingSep {
+		parentDir = expanded
+		prefix = ""
+	} else {
+		parentDir = filepath.Dir(expanded)
+		prefix = filepath.Base(expanded)
+	}
+
+	entries, err := os.ReadDir(parentDir)
+	if err != nil {
+		return input, nil
+	}
+
+	showHidden := strings.HasPrefix(prefix, ".")
+	var exactMatches, ciMatches []string
+	lowerPrefix := strings.ToLower(prefix)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !showHidden && strings.HasPrefix(name, ".") {
+			continue
+		}
+		if strings.HasPrefix(name, prefix) {
+			exactMatches = append(exactMatches, name)
+		} else if strings.HasPrefix(strings.ToLower(name), lowerPrefix) {
+			ciMatches = append(ciMatches, name)
+		}
+	}
+
+	matches := exactMatches
+	if len(matches) == 0 {
+		matches = ciMatches
+	}
+	if len(matches) == 0 {
+		return input, nil
+	}
+
+	formatResult := func(absPath string, addSep bool) string {
+		res := absPath
+		if hasTilde {
+			res = CollapseHomePath(absPath)
+		}
+		if addSep && !strings.HasSuffix(res, string(filepath.Separator)) && !strings.HasSuffix(res, "/") {
+			res += string(filepath.Separator)
+		}
+		return res
+	}
+
+	if len(matches) == 1 {
+		completed := formatResult(filepath.Join(parentDir, matches[0]), true)
+		return completed, []string{matches[0] + "/"}
+	}
+
+	// Longest common prefix across all matches
+	lcp := matches[0]
+	for _, m := range matches[1:] {
+		maxLen := min(len(lcp), len(m))
+		i := 0
+		for i < maxLen && lcp[i] == m[i] {
+			i++
+		}
+		lcp = lcp[:i]
+	}
+
+	displayMatches := make([]string, len(matches))
+	for i, m := range matches {
+		displayMatches[i] = m + "/"
+	}
+
+	if len(lcp) > len(prefix) {
+		completed := formatResult(filepath.Join(parentDir, lcp), false)
+		return completed, displayMatches
+	}
+
+	return input, displayMatches
+}
+
 // ValidateAndPrepareSaveDir ensures the directory exists and is writable.
 func ValidateAndPrepareSaveDir(dir string) error {
 	expanded := ExpandPath(dir)

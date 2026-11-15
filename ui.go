@@ -605,6 +605,25 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
+			// Tab autocomplete support
+			if rawInput == "\t" {
+				completed, matches := save.AutocompleteDirPath(nameInputBuffer)
+				nameInputBuffer = completed
+				nf.setInputBuffer(nameInputBuffer)
+				if len(matches) > 1 {
+					shown := matches
+					suffix := ""
+					if len(shown) > 6 {
+						shown = shown[:6]
+						suffix = ", ..."
+					}
+					status.SetWithDuration(nf.Theme.Hint.Sprintf("Enter new save directory: %s  [%s%s]", nameInputBuffer, strings.Join(shown, " "), suffix), 0)
+				} else {
+					status.SetWithDuration(nf.Theme.Hint.Sprintf("Enter new save directory: %s", nameInputBuffer), 0)
+				}
+				return false
+			}
+
 			// Backspace support (\x7f or \b)
 			if strings.Contains(rawInput, "\x7f") || strings.Contains(rawInput, "\b") {
 				if len(nameInputBuffer) > 0 {

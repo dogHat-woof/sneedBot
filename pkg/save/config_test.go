@@ -199,3 +199,33 @@ func TestGetAppDirBinaryRelativeResolution(t *testing.T) {
 		t.Errorf("ExpandPath(\"saves\") = %q; want %q", resolved, expectedSaveDir)
 	}
 }
+
+func TestAutocompleteDirPath(t *testing.T) {
+	tempDir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(tempDir, "alpha_one"), 0o755)
+	_ = os.MkdirAll(filepath.Join(tempDir, "alpha_two"), 0o755)
+	_ = os.MkdirAll(filepath.Join(tempDir, "beta"), 0o755)
+	_ = os.WriteFile(filepath.Join(tempDir, "beta_file.txt"), []byte("hi"), 0o644)
+
+	// 1. Empty or ~ completes to ~/
+	if c, _ := AutocompleteDirPath(""); c != "~/" {
+		t.Errorf("AutocompleteDirPath(\"\") = %q; want \"~/\"", c)
+	}
+	if c, _ := AutocompleteDirPath("~"); c != "~/" {
+		t.Errorf("AutocompleteDirPath(\"~\") = %q; want \"~/\"", c)
+	}
+
+	// 2. Unique match ignores files and adds trailing separator
+	completed, matches := AutocompleteDirPath(filepath.Join(tempDir, "be"))
+	wantBeta := filepath.Join(tempDir, "beta") + string(filepath.Separator)
+	if completed != wantBeta || len(matches) != 1 || matches[0] != "beta/" {
+		t.Errorf("AutocompleteDirPath(\"be\") = (%q, %v); want (%q, [beta/])", completed, matches, wantBeta)
+	}
+
+	// 3. Multiple matches completes longest common prefix and returns all candidates
+	completed2, matches2 := AutocompleteDirPath(filepath.Join(tempDir, "al"))
+	wantLCP := filepath.Join(tempDir, "alpha_")
+	if completed2 != wantLCP || len(matches2) != 2 {
+		t.Errorf("AutocompleteDirPath(\"al\") = (%q, %v); want (%q, 2 matches)", completed2, matches2, wantLCP)
+	}
+}
