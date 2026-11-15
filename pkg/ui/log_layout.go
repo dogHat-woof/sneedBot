@@ -361,36 +361,24 @@ func (t *Theme) RenderLocationBlock(innerWidth int, pSnap player.Snapshot) []str
 	if pity < 0 {
 		pity = 0
 	}
-	pityCap := player.BossPityThreshold
 	dangerIcon := "🟢"
-	dangerLabel := "Low"
-	dangerColor := t.GreenBold
 	if pity >= 200 {
 		dangerIcon = "🔴"
-		dangerColor = t.RedBold
-		if pity >= pityCap {
-			dangerLabel = "MAX"
-		} else {
-			dangerLabel = "High"
-		}
 	} else if pity >= 100 {
 		dangerIcon = "🟡"
-		dangerLabel = "Mid"
-		dangerColor = t.YellowBold
 	}
 
-	pityVal := dangerColor.Sprintf("%d/%d", pity, pityCap)
-	pityLabelVal := dangerColor.Sprintf("%s %d/%d", dangerLabel, pity, pityCap)
 	pctVal := int(zmPct * 100)
 
 	// Pick the richest Line 3 format that fits cleanly within innerWidth
 	compactBar := t.renderProgressBar(zmPct, max(3, min(6, barWidth)), t.GoldBold, t.Grey)
 	tinyBar := t.renderProgressBar(zmPct, 3, t.GoldBold, t.Grey)
 	candidates := []string{
-		fmt.Sprintf("Prog: [%s] %d/%d (%d%%) • Danger: %s %s", zmGauge, int64(zm.XP), reqXP, pctVal, dangerIcon, pityLabelVal),
-		fmt.Sprintf("Prog: [%s] %s/%s • Danger: %s %s", compactBar, renderer.FormatCompactNumber(int64(zm.XP)), renderer.FormatCompactNumber(reqXP), dangerIcon, pityVal),
-		fmt.Sprintf("Prog: [%s] %d%% • Danger: %s %s", tinyBar, pctVal, dangerIcon, pityVal),
-		fmt.Sprintf("Prog: [%s] %d%% • %s %s", tinyBar, pctVal, dangerIcon, pityVal),
+		fmt.Sprintf("Prog: [%s] %d/%d (%d%%) • Danger: %s", zmGauge, int64(zm.XP), reqXP, pctVal, dangerIcon),
+		fmt.Sprintf("Prog: [%s] %s/%s (%d%%) • Danger: %s", compactBar, renderer.FormatCompactNumber(int64(zm.XP)), renderer.FormatCompactNumber(reqXP), pctVal, dangerIcon),
+		fmt.Sprintf("Prog: [%s] %s/%s • Danger: %s", compactBar, renderer.FormatCompactNumber(int64(zm.XP)), renderer.FormatCompactNumber(reqXP), dangerIcon),
+		fmt.Sprintf("Prog: [%s] %d%% • Danger: %s", tinyBar, pctVal, dangerIcon),
+		fmt.Sprintf("Prog: [%s] %d%% • %s", tinyBar, pctVal, dangerIcon),
 	}
 	line3 := candidates[len(candidates)-1]
 	for _, cand := range candidates {

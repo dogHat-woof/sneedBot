@@ -3673,7 +3673,7 @@ func TestRenderLocationBlock(t *testing.T) {
 	}
 
 	// Boss Pity Danger indicator thresholds (Green < 100, Yellow 100-199, Red >= 200)
-	checkDanger := func(pity int64, wantIcon, wantSub string) {
+	checkDanger := func(pity int64, wantIcon string) {
 		t.Helper()
 		s := p.Snapshot()
 		zp := s.GetZoneProgress(s.CurrentZone)
@@ -3684,18 +3684,21 @@ func TestRenderLocationBlock(t *testing.T) {
 			if len(out) != 3 {
 				t.Fatalf("Width %d: expected 3 lines, got %d", w, len(out))
 			}
-			if !strings.Contains(out[2], wantIcon) || !strings.Contains(out[2], wantSub) {
-				t.Errorf("Width %d (pity=%d): expected %s and %q in line 2, got: %q", w, pity, wantIcon, wantSub, out[2])
+			if !strings.Contains(out[2], wantIcon) {
+				t.Errorf("Width %d (pity=%d): expected %s in line 2, got: %q", w, pity, wantIcon, out[2])
+			}
+			if strings.Contains(out[2], "/250") {
+				t.Errorf("Width %d (pity=%d): did not expect numerical '/250' in line 2, got: %q", w, pity, out[2])
 			}
 			if vis := renderer.VisibleLen(out[2]); vis > w {
 				t.Errorf("Width %d (pity=%d): line 2 visible length %d exceeds %d: %q", w, pity, vis, w, out[2])
 			}
 		}
 	}
-	checkDanger(25, "🟢", "25/250")
-	checkDanger(140, "🟡", "140/250")
-	checkDanger(220, "🔴", "220/250")
-	checkDanger(250, "🔴", "250/250")
+	checkDanger(25, "🟢")
+	checkDanger(140, "🟡")
+	checkDanger(220, "🔴")
+	checkDanger(250, "🔴")
 }
 
 func TestRenderAchievementsBlock(t *testing.T) {
