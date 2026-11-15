@@ -661,17 +661,20 @@ func (t *Theme) buildPetCasinoLines(pSnap player.Snapshot, isAbyssal bool, selec
 		)
 		headerLine2 = fmt.Sprintf("10%% chance per ticket grants 1 random Abyssal Mastery for %s; 90%% chance yields nothing.", petName)
 		allCostStr := t.TicketBold.Sprintf("%sAll (%d) Tickets", padIcon("🎟️"), pSnap.Ticket)
+		if innerWidth < 64 {
+			allCostStr = t.TicketBold.Sprintf("%sAll (%d)", padIcon("🎟️"), pSnap.Ticket)
+		}
 		options = []casinoOption{
 			{
 				name:   "Roll 1 Ticket",
 				cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
-				desc:   t.AltText.Sprintf("10%% Abyssal Mastery for %s / 90%% Fizzle", petName),
+				desc:   t.AltText.Sprint("10% Mastery / 90% Fizzle"),
 				afford: pSnap.Ticket >= 1,
 			},
 			{
 				name:   "Roll ALL Tickets",
 				cost:   allCostStr,
-				desc:   t.AltText.Sprintf("Roll all tickets at 10%% odds for %s Masteries", petName),
+				desc:   t.AltText.Sprint("Roll all tickets at 10% odds"),
 				afford: pSnap.Ticket >= 1,
 			},
 		}
@@ -695,13 +698,13 @@ func (t *Theme) buildPetCasinoLines(pSnap player.Snapshot, isAbyssal bool, selec
 			{
 				name:   "Roll 1 Ticket",
 				cost:   t.TicketBold.Sprintf("%s1 Ticket", padIcon("🎟️")),
-				desc:   t.AltText.Sprintf("0-5 %s Upgrades (5 is rare)", petName),
+				desc:   t.AltText.Sprint("0-5 Upgrades (5 is rare)"),
 				afford: pSnap.Ticket >= 1,
 			},
 			{
 				name:   "Roll 5 Tickets",
 				cost:   t.TicketBold.Sprintf("%s5 Tickets", padIcon("🎟️")),
-				desc:   t.AltText.Sprintf("5 Consecutive ticket rolls with guaranteed 3+ bonus for %s", petName),
+				desc:   t.AltText.Sprint("5 Rolls (★ 3+ Bonus)"),
 				afford: pSnap.Ticket >= 5,
 			},
 		}
@@ -718,6 +721,13 @@ func (t *Theme) buildPetCasinoLines(pSnap player.Snapshot, isAbyssal bool, selec
 	}
 	casinoRows = append(casinoRows, "")
 
+	maxCostLen := 0
+	for _, opt := range options {
+		if l := renderer.VisibleLen(opt.cost); l > maxCostLen {
+			maxCostLen = l
+		}
+	}
+
 	for i, opt := range options {
 		idx := baseIdx + i
 		cursor := "  "
@@ -725,24 +735,40 @@ func (t *Theme) buildPetCasinoLines(pSnap player.Snapshot, isAbyssal bool, selec
 			cursor = cursorColor.Sprint("► ")
 		}
 
+		nameStr := padRight(opt.name, 16)
+		costStr := padRight(opt.cost, maxCostLen)
+
 		var actionBadge string
-		if idx == selectedIdx {
-			if opt.afford {
-				actionBadge = t.Highlight.Sprint("[ Enter/→: Roll ]")
+		if opt.afford {
+			if idx == selectedIdx {
+				actionBadge = t.Highlight.Sprint("[ Roll → ]")
 			} else {
-				actionBadge = t.Error.Sprint("[ Insufficient 🎟️ ]")
+				actionBadge = t.GreenBold.Sprint("[ Roll → ]")
 			}
+		} else {
+			actionBadge = t.Hint.Sprint("[ Roll → ]")
 		}
 
-		left := fmt.Sprintf("%s%-18s  %s  %s", cursor, opt.name, opt.cost, opt.desc)
-		spaceCount := max(1, innerWidth-renderer.VisibleLen(left)-renderer.VisibleLen(actionBadge))
-		row := left + strings.Repeat(" ", spaceCount) + actionBadge
-		if renderer.VisibleLen(row) > innerWidth {
-			leftShort := fmt.Sprintf("%s%s (%s)", cursor, opt.name, opt.cost)
-			spaceCount = max(1, innerWidth-renderer.VisibleLen(leftShort)-renderer.VisibleLen(actionBadge))
-			row = leftShort + strings.Repeat(" ", spaceCount) + actionBadge
+		leftFull := fmt.Sprintf("%s%s %s %s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, costStr, t.Pipe, opt.desc)
+		leftCompact := fmt.Sprintf("%s%s %s %s", cursor, t.TextBold.Sprint(nameStr), t.Pipe, costStr)
+
+		actLen := renderer.VisibleLen(actionBadge)
+		var left string
+		if renderer.VisibleLen(leftFull)+2+actLen <= innerWidth {
+			left = leftFull
+		} else {
+			left = leftCompact
 		}
-		casinoRows = append(casinoRows, renderer.TruncateVisible(row, innerWidth))
+
+		used := renderer.VisibleLen(left)
+		if used+2+actLen <= innerWidth {
+			spaces := getSpaces(innerWidth - used - actLen)
+			casinoRows = append(casinoRows, left+spaces+actionBadge)
+		} else if used <= innerWidth {
+			casinoRows = append(casinoRows, left)
+		} else {
+			casinoRows = append(casinoRows, renderer.TruncateVisible(left, innerWidth))
+		}
 	}
 
 	return casinoRows
