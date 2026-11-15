@@ -101,7 +101,11 @@ func GetAppDir() string {
 		}
 		dir := filepath.Dir(exe)
 		// Check if running from a temporary build folder (e.g. go run or go test)
-		if !strings.Contains(dir, "go-build") && !strings.HasPrefix(dir, os.TempDir()) {
+		tmpDir := os.TempDir()
+		if resolvedTmp, err := filepath.EvalSymlinks(tmpDir); err == nil {
+			tmpDir = resolvedTmp
+		}
+		if !strings.Contains(dir, "go-build") && !strings.HasPrefix(dir, tmpDir) && !strings.HasPrefix(dir, os.TempDir()) {
 			return dir
 		}
 	}
@@ -112,8 +116,13 @@ func GetAppDir() string {
 	return "."
 }
 
-// DefaultSaveDir returns the canonical default save directory located in the application folder.
+// DefaultSaveDir returns the canonical default save directory (~/.local/sneedBot/saves),
+// falling back to the application folder if the home directory cannot be determined.
 func DefaultSaveDir() string {
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" {
+		return filepath.Join(home, ".local", "sneedBot", DefaultSaveSubdir)
+	}
 	return filepath.Join(GetAppDir(), DefaultSaveSubdir)
 }
 

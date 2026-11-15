@@ -175,15 +175,20 @@ func TestResolveSaveDirHierarchy(t *testing.T) {
 func TestGetAppDirBinaryRelativeResolution(t *testing.T) {
 	// Scenario: Binary is located at /one/two/sneedBot.
 	// User runs from /one as `./two/sneedBot`.
-	// Relative path `./saves` or `saves` or default must resolve to `/one/two/saves`.
+	// Relative path `./saves` or `saves` must resolve to `/one/two/saves`.
 	fakeAppDir := filepath.Join(string(filepath.Separator), "one", "two")
 	SetAppDirOverride(fakeAppDir)
 	defer SetAppDirOverride("")
 
 	expectedSaveDir := filepath.Join(fakeAppDir, "saves")
 
-	if defaultDir := DefaultSaveDir(); defaultDir != expectedSaveDir {
-		t.Errorf("DefaultSaveDir() = %q; want %q", defaultDir, expectedSaveDir)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("Failed getting home dir: %v", err)
+	}
+	expectedDefaultDir := filepath.Join(home, ".local", "sneedBot", "saves")
+	if defaultDir := DefaultSaveDir(); defaultDir != expectedDefaultDir {
+		t.Errorf("DefaultSaveDir() = %q; want %q", defaultDir, expectedDefaultDir)
 	}
 
 	if resolved := ExpandPath("./saves"); resolved != expectedSaveDir {

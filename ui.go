@@ -647,7 +647,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			if targetDir == "" {
-				targetDir = "./saves"
+				targetDir = save.DefaultSaveDir()
 			}
 
 			expanded := save.ExpandPath(targetDir)
