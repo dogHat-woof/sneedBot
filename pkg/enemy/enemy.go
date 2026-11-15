@@ -238,10 +238,23 @@ func (e *Enemy) Rarity() Rarity {
 
 // IsTreasureRat returns true if the enemy template represents a rare mythic treasure rat.
 func (e *Enemy) IsTreasureRat() bool {
-	if e == nil {
+	if e == nil || e.IsBoss {
 		return false
 	}
 	return e.Rarity() == RarityMythic || strings.HasPrefix(e.ID, "treasure_rat") || e.Name == "Treasure Rat"
+}
+
+// IsRareOrAbove returns true if the enemy is Rare, Epic, Mythic, a Treasure Rat, or a Boss,
+// qualifying it for Zone Mastery rare encounter spawn weight scaling.
+func (e *Enemy) IsRareOrAbove() bool {
+	if e == nil {
+		return false
+	}
+	if e.IsBoss || e.IsTreasureRat() {
+		return true
+	}
+	r := e.Rarity()
+	return r == RarityRare || r == RarityEpic || r == RarityMythic
 }
 
 // HasSpell returns true if the enemy template has configured damage/DoT spell abilities.
@@ -267,7 +280,19 @@ func (s Snapshot) Rarity() Rarity {
 
 // IsTreasureRat returns true if the enemy snapshot represents a rare mythic treasure rat.
 func (s Snapshot) IsTreasureRat() bool {
+	if s.IsBoss {
+		return false
+	}
 	return s.Rarity() == RarityMythic || strings.HasPrefix(s.ID, "treasure_rat") || s.Name == "Treasure Rat"
+}
+
+// IsRareOrAbove returns true if the enemy snapshot is Rare, Epic, Mythic, a Treasure Rat, or a Boss.
+func (s Snapshot) IsRareOrAbove() bool {
+	if s.IsBoss || s.IsTreasureRat() {
+		return true
+	}
+	r := s.Rarity()
+	return r == RarityRare || r == RarityEpic || r == RarityMythic
 }
 
 // HasSpell returns true if the enemy snapshot has configured damage/DoT spell abilities.

@@ -334,9 +334,13 @@ func (m *Manager) StartAutoCombat(ctx context.Context) {
 				return
 			}
 
-			// Choose weighted random enemy from zone pool respecting spawn chances and zone mastery rat multiplier
+			// Choose weighted random enemy from zone pool respecting spawn chances, zone mastery rare/boss multiplier, and 250-encounter boss pity guarantee
 			ratMult := m.Player.ZoneRatMultiplier(currentZone)
-			template := SelectWeightedEnemyWithMultiplier(pool, ratMult)
+			pityCount := m.Player.BossPityCount(currentZone)
+			template := SelectEncounterEnemy(pool, ratMult, pityCount)
+			if currentZone != zone.EnigmaticAbysm && template != nil {
+				m.Player.RecordZoneEncounter(currentZone, template.IsBossEnemy())
+			}
 			enemyInst := template.NewInstance()
 			if currentZone == zone.EnigmaticAbysm {
 				enemyInst.ApplyAbysmScaling(m.Player.AbysmStreak())
@@ -582,12 +586,33 @@ func (m *Manager) Wait() {
 	m.wg.Wait()
 }
 
+// SelectEncounterEnemy picks an enemy from the pool, guaranteeing a zone boss if bossPityCount >= player.BossPityThreshold (250),
+// and otherwise applying the zone mastery rare/boss/treasure rat spawn multiplier (up to 3.0x).
+func SelectEncounterEnemy(pool []*enemy.Enemy, rareMultiplier float64, bossPityCount int64) *enemy.Enemy {
+	if len(pool) == 0 {
+		return nil
+	}
+	if bossPityCount >= player.BossPityThreshold {
+		var bosses []*enemy.Enemy
+		for _, e := range pool {
+			if e != nil && e.IsBossEnemy() {
+				bosses = append(bosses, e)
+			}
+		}
+		if len(bosses) > 0 {
+			return SelectWeightedEnemyWithMultiplier(bosses, rareMultiplier)
+		}
+	}
+	return SelectWeightedEnemyWithMultiplier(pool, rareMultiplier)
+}
+
 // SelectWeightedEnemy picks an enemy from the pool respecting their base spawn weights.
 func SelectWeightedEnemy(pool []*enemy.Enemy) *enemy.Enemy {
 	return SelectWeightedEnemyWithMultiplier(pool, 1.0)
 }
 
-// SelectWeightedEnemyWithMultiplier picks an enemy from the pool, applying a multiplier (up to 3.0x) to treasure rat encounter chances.
+// SelectWeightedEnemyWithMultiplier picks an enemy from the pool, applying a multiplier (up to 3.0x)
+// to Rare, Epic, Mythic, Treasure Rat, and Boss encounter weights.
 func SelectWeightedEnemyWithMultiplier(pool []*enemy.Enemy, ratMultiplier float64) *enemy.Enemy {
 	if len(pool) == 0 {
 		return nil
@@ -604,7 +629,7 @@ func SelectWeightedEnemyWithMultiplier(pool []*enemy.Enemy, ratMultiplier float6
 		if w <= 0 {
 			w = 100.0
 		}
-		if e.IsTreasureRat() {
+		if e.IsRareOrAbove() {
 			w *= ratMultiplier
 		}
 		totalWeight += w
@@ -619,7 +644,7 @@ func SelectWeightedEnemyWithMultiplier(pool []*enemy.Enemy, ratMultiplier float6
 		if w <= 0 {
 			w = 100.0
 		}
-		if e.IsTreasureRat() {
+		if e.IsRareOrAbove() {
 			w *= ratMultiplier
 		}
 		running += w

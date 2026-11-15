@@ -62,7 +62,7 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 
 	if prog.Level >= player.MaxZoneLevel {
 		masterBadge := t.Gold.Sprint("★ Mastered (Lvl 99)")
-		buffText := t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult)
+		buffText := t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rare/Rats)", bonusPct, ratMult)
 		singleLine := fmt.Sprintf("    %s  %s", masterBadge, buffText)
 		if renderer.VisibleLen(singleLine) <= contentWidth {
 			lines = append(lines, singleLine)
@@ -80,7 +80,7 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 			t.Hint.Sprint("XP:"),
 			t.XP.Sprintf("%.0f/%.0f (%.1f%%)", prog.XP, reqXP, pct),
 			t.Hint.Sprint("Buff:"),
-			t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
+			t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rare/Rats)", bonusPct, ratMult),
 		)
 
 		if renderer.VisibleLen(singleLine) <= contentWidth {
@@ -104,7 +104,7 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 
 			line2 := fmt.Sprintf("      %s %s",
 				t.Hint.Sprint("Buffs:"),
-				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rats)", bonusPct, ratMult),
+				t.Success.Sprintf("+%.1f%% XP & Drops (%.2fx Rare/Rats)", bonusPct, ratMult),
 			)
 			lines = append(lines, line1, line2)
 		}

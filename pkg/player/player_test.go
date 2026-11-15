@@ -716,6 +716,20 @@ func TestZoneProgressPersistence(t *testing.T) {
 	if p2Forest.Level != origForest.Level || p2Forest.XP != origForest.XP {
 		t.Errorf("Forest mismatch after restore: expected %+v, got %+v", origForest, p2Forest)
 	}
+
+	// Verify BossPityCount increments on non-bosses, persists in SaveData, and resets to 0 on boss encounter
+	for i := int64(1); i <= 5; i++ {
+		if got := p.RecordZoneEncounter(zone.ProsperingGrounds, false); got != i {
+			t.Fatalf("Expected BossPityCount %d, got %d", i, got)
+		}
+	}
+	pSaved := NewPlayerFromSave(p.SaveData())
+	if pSaved.BossPityCount(zone.ProsperingGrounds) != 5 {
+		t.Errorf("Expected persisted BossPityCount 5, got %d", pSaved.BossPityCount(zone.ProsperingGrounds))
+	}
+	if got := pSaved.RecordZoneEncounter(zone.ProsperingGrounds, true); got != 0 {
+		t.Errorf("Expected BossPityCount to reset to 0 on boss encounter, got %d", got)
+	}
 }
 
 func TestTicketRedemption(t *testing.T) {

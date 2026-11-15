@@ -732,10 +732,11 @@ type SessionStats struct {
 	PetDefeats          int64     `json:"pet_defeats,omitempty"`
 }
 
-// ZoneProgress tracks player mastery level and accumulated XP within a specific zone.
+// ZoneProgress tracks player mastery level, accumulated XP, and consecutive non-boss encounters within a specific zone.
 type ZoneProgress struct {
-	Level int64   `json:"level"`
-	XP    float64 `json:"xp"`
+	Level         int64   `json:"level"`
+	XP            float64 `json:"xp"`
+	BossPityCount int64   `json:"boss_pity_count,omitempty"`
 }
 
 // MaxZoneLevel defines the maximum achievable mastery level for any zone.
@@ -744,8 +745,11 @@ const MaxZoneLevel int64 = 99
 // MaxZoneBonusPercent is the maximum percentage bonus granted to XP and resource drops (20%).
 const MaxZoneBonusPercent float64 = 0.20
 
-// MaxZoneRatMultiplier is the maximum spawn chance multiplier for Treasure Rats at max zone mastery (3.0x).
+// MaxZoneRatMultiplier is the maximum spawn chance multiplier for Rare/Boss/Rat enemies at max zone mastery (3.0x).
 const MaxZoneRatMultiplier float64 = 3.0
+
+// BossPityThreshold is the number of consecutive non-boss encounters in a zone before a boss spawn is guaranteed.
+const BossPityThreshold int64 = 250
 
 // RequiredZoneXP returns the XP required for a zone to advance from level to level+1.
 // Scales smoothly where lower levels require modest XP and higher levels require significantly more.
@@ -2067,9 +2071,36 @@ func (p *Player) ZoneBonus(id zone.ID) float64 {
 	return ZoneBonusPercent(p.GetZoneProgress(id).Level)
 }
 
-// ZoneRatMultiplier returns the treasure rat encounter chance multiplier (1.0 to 3.0) for the given zone.
+// ZoneRatMultiplier returns the rare/boss/treasure rat encounter chance multiplier (1.0 to 3.0) for the given zone.
 func (p *Player) ZoneRatMultiplier(id zone.ID) float64 {
 	return ZoneRatMultiplier(p.GetZoneProgress(id).Level)
+}
+
+// BossPityCount returns the number of consecutive non-boss encounters in the given zone.
+func (p *Player) BossPityCount(id zone.ID) int64 {
+	return p.GetZoneProgress(id).BossPityCount
+}
+
+// RecordZoneEncounter updates the consecutive non-boss encounter counter for a zone.
+// If isBoss is true, the counter resets to 0; otherwise it increments by 1.
+func (p *Player) RecordZoneEncounter(zID zone.ID, isBoss bool) int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.zoneProgress == nil {
+		p.zoneProgress = make(map[zone.ID]ZoneProgress)
+	}
+	prog := p.zoneProgress[zID]
+	if prog.Level <= 0 {
+		prog.Level = 1
+	}
+	if isBoss {
+		prog.BossPityCount = 0
+	} else {
+		prog.BossPityCount++
+	}
+	p.zoneProgress[zID] = prog
+	return prog.BossPityCount
 }
 
 // AddZoneXP awards base XP to the specified zone, leveling it up if threshold is reached.

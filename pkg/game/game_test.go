@@ -826,5 +826,45 @@ func TestAutoSaveStatusTracking(t *testing.T) {
 	wg.Wait()
 }
 
+func TestSelectEncounterEnemyBossPityAndRareMultiplier(t *testing.T) {
+	common := &enemy.Enemy{Identity: enemy.Identity{ID: "common_mob", Name: "Common Mob"}, BaseStats: enemy.BaseStats{Weight: 100}}
+	rare := &enemy.Enemy{Identity: enemy.Identity{ID: "rare_mob", Name: "Rare Mob"}, BaseStats: enemy.BaseStats{Weight: 25}}
+	boss := &enemy.Enemy{Identity: enemy.Identity{ID: "boss_mob", Name: "Zone Boss"}, BaseStats: enemy.BaseStats{Weight: 4, IsBoss: true}}
+	pool := []*enemy.Enemy{common, rare, boss}
+
+	// 1. Boss must not be classified as Treasure Rat, but both Rare and Boss must qualify as RareOrAbove
+	if boss.IsTreasureRat() {
+		t.Errorf("Expected boss IsTreasureRat() to be false")
+	}
+	if !boss.IsRareOrAbove() || !rare.IsRareOrAbove() || common.IsRareOrAbove() {
+		t.Errorf("Unexpected IsRareOrAbove classifications: boss=%v, rare=%v, common=%v",
+			boss.IsRareOrAbove(), rare.IsRareOrAbove(), common.IsRareOrAbove())
+	}
+
+	// 2. At 250+ consecutive non-boss encounters, boss spawn is 100% guaranteed
+	for range 100 {
+		picked := SelectEncounterEnemy(pool, 1.0, player.BossPityThreshold)
+		if picked == nil || !picked.IsBossEnemy() {
+			t.Fatalf("Expected guaranteed boss at pity threshold %d, got %+v", player.BossPityThreshold, picked)
+		}
+	}
+
+	// 3. Rare & Boss enemies receive the Zone Mastery multiplier (3.0x vs 1.0x)
+	const trials = 10000
+	var rareBossBase, rareBossMax int
+	for range trials {
+		if SelectEncounterEnemy(pool, 1.0, 0).IsRareOrAbove() {
+			rareBossBase++
+		}
+		if SelectEncounterEnemy(pool, 3.0, 0).IsRareOrAbove() {
+			rareBossMax++
+		}
+	}
+	if rareBossMax <= int(float64(rareBossBase)*1.8) {
+		t.Errorf("Expected 3.0x mastery multiplier to significantly boost rare/boss encounters: base=%d, max=%d", rareBossBase, rareBossMax)
+	}
+}
+
+
 
 
