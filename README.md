@@ -53,8 +53,12 @@ Enter the tabbed **Upgrades Menu** and press `[Tab]` to open the **Sorcery Spell
   - Each spell possesses an initial cooldown that scales down smoothly with every level upgrade towards its minimum cooldown floor.
   - In combat, the spellcast ticker dynamically resets to the updated cooldown the instant an upgrade is purchased.
 - **Elemental Gem Economy**:
-  - Slain monsters drop elemental gems (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`) at low rates, with higher drop rates on elite enemies and Treasure Rats.
-  - World zones possess thematic affinities for specific gem schools (e.g. Verdant regions favor Earth; dungeons and caverns favor Fire/Earth; coastal/sunken regions favor Water; peaks favor Wind).
+  - Slain monsters drop elemental gems (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`) at low rates, with higher drop rates on bosses and Treasure Rats.
+  - Each world zone strongly favors **1 or 2** elemental gem schools (~82% of drops) while off-element gems are much rarer:
+    - **Prospering Grounds** (`🪨`), **Whispering Grasslands** (`🌪️`), **Dark Forest** (`🪨`), **Gladiator Arena** (`🔥`), **Coral Jungle** (`💧`)
+    - **Sunken Dungeon** (`💧 🪨`), **Cosmos Canyon** (`🌪️ 🔥`), **Polar Desert** (`💧 🌪️`), **Susurrous Cave** (`🔥 🌪️`)
+    - **Enigmatic Abysm** (`🪨 🔥 💧 🌪️` — prestige endgame zone where bosses favor their own elemental school)
+  - The Zones Menu (`[Z]`) displays each zone's prevalent gem emoji(s) right next to its name for clear gem farming.
   - Use gathered gems to unlock spells (costs 25–75 gems) and upgrade them up to Level 99.
 - **Modern Responsive Spellbook UI**:
   - Enriched spell rows displaying level completion (`Lvl  0/99` when locked, `Lvl  1/99` when active), status badges (`[ LOCKED ]`, `[ EQUIPPED ]`, `[ READY ]`), active cooldowns (`Cooldown: 16.0s`), and intelligent comma- and word-wrapped multi-line effect summaries that never cut off on narrow displays.
@@ -78,7 +82,7 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
   - Required XP scales smoothly where lower levels require modest XP and higher levels require significantly more.
   - Real-time progress (Mastery Level, Current / Required XP, and active Buff %) is visible on every zone card in the Zones Menu (`[Z]`) and tracked under Player Records in the Stats Menu (`[S]`).
   - Zone level ups emit celebratory combat log announcements (`🌟 ZONE LEVEL UP: <Zone> reached Level <N> (+X.X% XP & Resources)!`).
-- **Zone Gem Affinities**: Zones naturally feature higher drop affinities for themed elemental gems.
+- **Zone Gem Affinities & Boss Pity**: Zones feature prevalent gem emoji indicators (`🪨`, `🔥`, `💧`, `🌪️`) next to their names in `[Z]`, Zone Mastery scales rare/boss spawn weights, and a 250-encounter boss pity guarantee ensures steady progression.
 - **Active Zone Display & Transitions**: The active zone is displayed front and center on the Game Home dashboard and zone changes trigger announcement events (`Entering <Zone>...`) streamed in combat logs.
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
@@ -156,7 +160,8 @@ Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elem
   Modern framed box design with selection cursor `►`, keyboard navigation (`↑`/`↓`, `→` / `1`–`9`), and dynamic column tiering that guarantees cost requirements and buy buttons never cut off on narrow terminal widths.
 
 ### 🐾 Pet Companion System
-Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to manage and equip combat battle companions:
+Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to equip companions, upgrade companion stats (`[Tab]`), and roll Companion Tickets:
+- **Companion Stat Upgrades (`[P]` Tab 2)**: Spend **Companion Crystals (`💎`)** dropped by defeated foes to permanently empower 7 core companion stats up to Level 99, plus roll tickets in the embedded Pet Casino.
 - **Autonomous Battle Attacks**: Equipped pets fight alongside the player on their own independent attack ticker with weaker strikes and longer attack intervals. Pets do not attack while the player is defeated/downed.
 - **Companion Progression (Levels 1–99)**: Defeating enemies awards companion XP to the equipped pet alongside the player. Leveling up increases pet attack damage (`HitPerLevel`), emitting celebratory combat announcements (`🐾 PET LEVEL UP: <Pet> reached Level <N>!`).
 - **Passive Hero Buffs**: Equipping a pet companion dynamically confers passive bonuses directly to player stats (e.g. Accuracy, Critical Strike Chance, Critical Damage, and Double Hit Chance).
@@ -186,7 +191,7 @@ Press `[V]` from the battle logs or covert top monitor to open the **Clash Visua
 Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 3 tabs:
 - **Color Themes (Tab 1 / `[C]`)**:
   - Choose between 8 expertly crafted 21-color themes with real-time visual swatches and instant palette switching.
-  - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), and tab switching (`F` for Filters, `B` for Blocks).
+  - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), **Animated Color Wave** toggling (`A` — controls the iterating color wave across menu headers, dividers, and the `"Waiting for input..."` idle prompt, persisted per character), and tab switching (`F` for Filters, `B` for Blocks).
   - Terminal-height-aware compact view automatically condenses descriptions on screens smaller than 34 lines.
 - **Live Log Filters (Tab 2 / `[F]`)**:
   - Granular control over the live combat log stream. Toggle individual event categories on/off (`1`–`7`) or reset all to defaults (`8`):
@@ -244,7 +249,8 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
 
 ### 💾 Safe Atomic Persistence & Tamper Protection
 - **Naturally Growing Save Slots**: Displays 3 initial save slots and naturally expands as more characters are created, with live previews and character deletion.
-- **Customizable Save Directory**: Configure your save directory on first start, target cloud-synced folders (e.g. OneDrive, Dropbox) via `--save-dir <path>` or `-s <path>`, or switch directories dynamically in the character selection menu (`[O] Dir`).
+- **Animated `sneedBot` Logo & Idle Prompt**: The `sneedBot` ASCII logo on the main Character Select screen and the bottom `"Waiting for input..."` prompt across menus feature a smooth iterating color wave (toggleable in-game via `[C]` -> `[A]`).
+- **Customizable Save Directory**: Saves default to `~/.local/sneedBot/saves`, with Tab path autocomplete when switching directories (`[O] Dir`) and CLI flag support (`--save-dir <path>` / `-s <path>`).
 - **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
 - **Tamper-Evident HMAC Checksums**: Protects save files against manual text edits (altering gold, silver, levels, or stats) using salted HMAC-SHA256 verification on load and scan.
 - **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds. Save status timestamp is continuously tracked in Player Records.

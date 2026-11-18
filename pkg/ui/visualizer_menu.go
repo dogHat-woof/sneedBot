@@ -141,11 +141,7 @@ func (t *Theme) FormatVisualizerMenu(
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(visualizerMenuKeys, visualizerMenuLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [M] Visual Mode, [G] Glyph Style, [S] Wave Speed, [R] Reset, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")

@@ -59,7 +59,16 @@ func (nf *Sneed) setInputBuffer(buf string) {
 }
 
 func (nf *Sneed) setTheme(themeName string) {
+	prevColorWaveDisabled := false
+	if nf.Theme != nil {
+		prevColorWaveDisabled = nf.Theme.ColorWaveDisabled
+	}
 	nf.Theme = ui.NewTheme(themeName)
+	if nf.Player != nil {
+		nf.Theme.ColorWaveDisabled = !nf.Player.IsColorWaveEnabled()
+	} else {
+		nf.Theme.ColorWaveDisabled = prevColorWaveDisabled
+	}
 	if nf.Visualizer != nil {
 		nf.Theme.Visualizer = nf.Visualizer
 		nf.Theme.ApplyVisualizerTheme(nf.Visualizer)

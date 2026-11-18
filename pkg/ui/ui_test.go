@@ -2541,10 +2541,11 @@ func TestFormatUpgradesMenuWidthAwareStatusNotification(t *testing.T) {
 		t.Errorf("Expected both header and details lines in upgrades menu frame, foundHeader=%v, foundDetails=%v", foundHeader, foundDetails)
 	}
 
-	// Frame without status banner has hint line
+	// Frame without status banner shows waiting-for-input indicator
 	frameNoStatus := thm.FormatUpgradesMenu("v1.0.0", 80, "", p.Snapshot())
-	if !strings.Contains(frameNoStatus, "Use [↑/↓] to select upgrade/smelter/casino") {
-		t.Errorf("Expected hint line in menu when statusMsg is empty")
+	cleanNoStatus := ansiPattern.ReplaceAllString(frameNoStatus, "")
+	if !strings.Contains(cleanNoStatus, "Waiting for input...") {
+		t.Errorf("Expected 'Waiting for input...' indicator in menu when statusMsg is empty, got:\n%s", cleanNoStatus)
 	}
 }
 
@@ -6645,6 +6646,64 @@ func TestFormatZoneMenuGemEmojis(t *testing.T) {
 		if w := renderer.VisibleLen(line); w > 60 {
 			t.Errorf("Narrow zone menu line %d exceeded width 60 (%d): %q", i, w, line)
 		}
+	}
+}
+
+func TestFormatWaitingForInputIteratesColor(t *testing.T) {
+	prevNoColor := color.NoColor
+	color.NoColor = false
+	defer func() { color.NoColor = prevNoColor }()
+
+	thm := NewTheme("pastel")
+	t0 := time.UnixMilli(0)
+	t1 := time.UnixMilli(150)
+
+	s0 := thm.FormatWaitingForInput(80, t0)
+	s1 := thm.FormatWaitingForInput(80, t1)
+
+	clean0 := ansiPattern.ReplaceAllString(s0, "")
+	clean1 := ansiPattern.ReplaceAllString(s1, "")
+	if !strings.Contains(clean0, "Waiting for input...") || !strings.Contains(clean1, "Waiting for input...") {
+		t.Errorf("Expected 'Waiting for input...' text in both frames, got %q and %q", clean0, clean1)
+	}
+	if renderer.VisibleLen(s0) != 80 {
+		t.Errorf("Expected centered width 80, got %d", renderer.VisibleLen(s0))
+	}
+	if s0 == s1 {
+		t.Errorf("Expected iterating color wave to produce different ANSI output across 150ms ticks")
+	}
+
+	// FormatBottomStatus shows status message when non-empty and waiting indicator when empty
+	statusOut := thm.FormatBottomStatus("Saved!", 80)
+	if !strings.Contains(ansiPattern.ReplaceAllString(statusOut, ""), "Saved!") {
+		t.Errorf("Expected status message in FormatBottomStatus, got %q", statusOut)
+	}
+	idleOut := thm.FormatBottomStatus("", 80)
+	if !strings.Contains(ansiPattern.ReplaceAllString(idleOut, ""), "Waiting for input...") {
+		t.Errorf("Expected waiting indicator in FormatBottomStatus when idle, got %q", idleOut)
+	}
+
+	// Toggling ColorWaveDisabled disables animation for both WaitingForInput and FormatRainbow/logo
+	thm.ColorWaveDisabled = true
+	disabled0 := thm.FormatWaitingForInput(80, t0)
+	disabled1 := thm.FormatWaitingForInput(80, t1)
+	if disabled0 != disabled1 {
+		t.Errorf("Expected static output when ColorWaveDisabled is true, got %q != %q", disabled0, disabled1)
+	}
+	if thm.colorWavePhase(t1) != 0 {
+		t.Errorf("Expected colorWavePhase to be 0 when ColorWaveDisabled is true, got %d", thm.colorWavePhase(t1))
+	}
+
+	// Config Tab 1 displays the Animated Color Wave toggle state
+	p := player.NewPlayer("ConfigTester")
+	cfgOn := thm.FormatConfigMenu("v1.0.0", 80, 1, "", "pastel", player.DefaultLogFilterConfig(), p.Snapshot())
+	if !strings.Contains(ansiPattern.ReplaceAllString(cfgOn, ""), "Animated Color Wave: [● ON]") {
+		t.Errorf("Expected Animated Color Wave ON indicator in Config Tab 1:\n%s", ansiPattern.ReplaceAllString(cfgOn, ""))
+	}
+	p.SetColorWaveEnabled(false)
+	cfgOff := thm.FormatConfigMenu("v1.0.0", 80, 1, "", "pastel", player.DefaultLogFilterConfig(), p.Snapshot())
+	if !strings.Contains(ansiPattern.ReplaceAllString(cfgOff, ""), "Animated Color Wave: [○ OFF]") {
+		t.Errorf("Expected Animated Color Wave OFF indicator in Config Tab 1:\n%s", ansiPattern.ReplaceAllString(cfgOff, ""))
 	}
 }
 

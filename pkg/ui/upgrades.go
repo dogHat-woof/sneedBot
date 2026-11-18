@@ -995,13 +995,7 @@ func (t *Theme) FormatUpgradesMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] buy/smelt/roll, or [Tab] switch tabs", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select upgrade/smelter/casino, [→] to buy/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -1547,13 +1541,7 @@ func (t *Theme) FormatSorceryMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] upgrade, [Enter] unlock/equip, or [Tab] tabs", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select spell, [→] to upgrade, [Enter] to unlock/equip, [Tab] to switch tabs, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -1754,11 +1742,7 @@ func (t *Theme) FormatCasinoMenu(version string, termWidth int, statusMsg string
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(casinoMenuKeys, casinoMenuLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select roll option, [→] to roll tickets, [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -1939,11 +1923,7 @@ func (t *Theme) FormatSmelterMenu(version string, termWidth int, statusMsg strin
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(smelterMenuKeys, smelterMenuLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select recipe, [→] to smelt, [Tab] to switch tabs, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -2437,13 +2417,7 @@ func (t *Theme) FormatPrestigeMenu(version string, termWidth int, statusMsg stri
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [→] upgrade/smelt/roll, or [Tab] switch tabs", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery/spell/smelter/casino, [→] to upgrade/smelt/roll, [Tab] to switch tabs, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")

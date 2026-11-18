@@ -375,13 +375,7 @@ func (t *Theme) FormatBestiaryMenu(version string, termWidth, termHeight, page i
 	}
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -904,13 +898,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 		}
 		sb.WriteLine(t.formatDelim(termWidth))
 
-		if statusMsg != "" {
-			sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-		} else if totalPages > 1 {
-			sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, [N/P] turn pages, or [Esc] Back to Logs"), termWidth))
-		} else {
-			sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Tab / 1-4] switch tabs, or [Esc] Back to Logs"), termWidth))
-		}
+		sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 		if !compactHeader || termHeight >= 28 {
 			sb.WriteByte('\n')
 		}
@@ -1096,13 +1084,7 @@ func (t *Theme) FormatPlayerStatsMenu(version string, termWidth, termHeight, pag
 	}
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1333,13 +1315,7 @@ func (t *Theme) FormatAchievementsMenu(version string, termWidth, termHeight, pa
 	}
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1656,13 +1632,7 @@ func (t *Theme) FormatPlayerAttributesMenu(version string, termWidth, termHeight
 	}
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] or [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}
@@ -1785,11 +1755,7 @@ func (t *Theme) FormatPrestigeStatsMenu(version string, termWidth, termHeight, p
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(statsTabKeys1Page, statsTabLabels1Page, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	if !compactHeader || termHeight >= 28 {
 		sb.WriteByte('\n')
 	}

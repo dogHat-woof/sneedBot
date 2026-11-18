@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"sneeder/pkg/enemy"
 	"sneeder/pkg/game"
@@ -21,6 +22,7 @@ type layoutCacheKey struct {
 	theme string
 	kind  string
 	width int
+	phase int
 }
 
 var (
@@ -267,12 +269,8 @@ func (t *Theme) FormatSubmenuTopBar(version string, termWidth int, pSnap player.
 	return sb.String()
 }
 
-// FormatRainbow formats a string character-by-character using the theme's bold colors
-func (t *Theme) FormatRainbow(input string) string {
-	if input == "" {
-		return ""
-	}
-	pastels := [9]*color.Color{
+func (t *Theme) rainbowPalette() [9]*color.Color {
+	return [9]*color.Color{
 		t.LightBlueBold,
 		t.BlueBold,
 		t.GreenBold,
@@ -283,21 +281,53 @@ func (t *Theme) FormatRainbow(input string) string {
 		t.OrangeBold,
 		t.LightYellowBold,
 	}
+}
 
+func (t *Theme) colorWavePhase(now ...time.Time) int {
+	if t.ColorWaveDisabled {
+		return 0
+	}
+	ts := time.Now()
+	if len(now) > 0 {
+		ts = now[0]
+	}
+	phase := int(ts.UnixMilli()/150) % 9
+	if phase < 0 {
+		phase += 9
+	}
+	return phase
+}
+
+func (t *Theme) applyColorWave(input string, phase int, skipSpaces bool) string {
+	if input == "" {
+		return ""
+	}
+	pastels := t.rainbowPalette()
 	var sb strings.Builder
 	sb.Grow(len(input) * 15)
 	idx := 0
 	for _, r := range input {
-		c := pastels[idx%9]
+		if skipSpaces && r == ' ' {
+			sb.WriteByte(' ')
+			continue
+		}
+		cIdx := ((idx - phase) % len(pastels) + len(pastels)) % len(pastels)
+		sb.WriteString(pastels[cIdx].Sprint(string(r)))
 		idx++
-		sb.WriteString(c.Sprint(string(r)))
 	}
 	return sb.String()
 }
 
+// FormatRainbow formats a string character-by-character using the theme's bold colors.
+// When ColorWaveDisabled is false, the colors animate smoothly over time.
+func (t *Theme) FormatRainbow(input string) string {
+	return t.applyColorWave(input, t.colorWavePhase(), false)
+}
+
 // formatASCIIBlockCenter centers a multi-line ASCII art title as a single rigid unit
 func (t *Theme) formatASCIIBlockCenter(art string, menuWidth int) string {
-	key := layoutCacheKey{theme: t.Name, kind: art, width: menuWidth}
+	phase := t.colorWavePhase()
+	key := layoutCacheKey{theme: t.Name, kind: art, width: menuWidth, phase: phase}
 	layoutCacheMu.RLock()
 	if val, ok := layoutCache[key]; ok {
 		layoutCacheMu.RUnlock()
@@ -353,7 +383,8 @@ func (t *Theme) formatDelim(length int) string {
 		return strings.Repeat(" ", length)
 	}
 
-	key := layoutCacheKey{theme: t.Name, kind: "delim", width: length}
+	phase := t.colorWavePhase()
+	key := layoutCacheKey{theme: t.Name, kind: "delim", width: length, phase: phase}
 	layoutCacheMu.RLock()
 	if val, ok := layoutCache[key]; ok {
 		layoutCacheMu.RUnlock()
@@ -645,6 +676,26 @@ func (t *Theme) FormatStatusMessage(msg string, termWidth int) string {
 	}
 	wrapped := t.WrapStatusMessage(msg, termWidth)
 	return t.formatTextCenter(wrapped, termWidth)
+}
+
+// FormatWaitingForInput renders a centered "Waiting for input..." indicator
+// with a smooth time-based iterating color wave across its characters when enabled,
+// or a static hint line when ColorWaveDisabled is true.
+func (t *Theme) FormatWaitingForInput(termWidth int, now ...time.Time) string {
+	const label = "Waiting for input..."
+	if t.ColorWaveDisabled {
+		return t.formatTextCenter(t.Hint.Sprint(label), termWidth)
+	}
+	return t.formatTextCenter(t.applyColorWave(label, t.colorWavePhase(now...), true), termWidth)
+}
+
+// FormatBottomStatus renders statusMsg centered if non-empty, or the
+// color-cycling "Waiting for input..." indicator when idle.
+func (t *Theme) FormatBottomStatus(statusMsg string, termWidth int) string {
+	if statusMsg != "" {
+		return t.FormatStatusMessage(statusMsg, termWidth)
+	}
+	return t.FormatWaitingForInput(termWidth)
 }
 
 // renderSideBySideCards takes two sets of framed card lines and stitches them side by side

@@ -58,8 +58,8 @@ var (
 	configFilterKeys   = []string{"Tab", "↑/↓", "Enter", "R", "Esc", "qa"}
 	configFilterLabels = []string{"Tabs", "Select", "Toggle", "Reset", "Back", "Quit"}
 
-	configThemeKeys   = []string{"Tab", "↑/↓", "Enter", "C", "Esc", "qa"}
-	configThemeLabels = []string{"Tabs", "Select", "Apply", "Cycle", "Back", "Quit"}
+	configThemeKeys   = []string{"Tab", "↑/↓", "Enter", "C", "A", "Esc", "qa"}
+	configThemeLabels = []string{"Tabs", "Select", "Apply", "Cycle", "Wave", "Back", "Quit"}
 
 	configBlocksKeys   = []string{"Tab", "↑/↓", "Enter", "W", "U/D", "M", "R", "Esc", "qa"}
 	configBlocksLabels = []string{"Tabs", "Select", "Toggle", "Width", "Move", "Layout", "Reset", "Back", "Quit"}
@@ -209,11 +209,7 @@ func (t *Theme) FormatLogFiltersMenu(version string, termWidth int, statusMsg st
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configFilterKeys, configFilterLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] to select, [Enter] to toggle/reset, [R] to reset all, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -323,6 +319,19 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 		sb.WriteByte('\n')
 	}
 
+	// Color Wave animation toggle status line
+	waveBadge := t.Success.Sprint("[● ON]")
+	if !pSnap.IsColorWaveEnabled() {
+		waveBadge = t.Hint.Sprint("[○ OFF]")
+	}
+	waveLine := fmt.Sprintf("%s %s  %s",
+		t.AltTextBold.Sprint("Animated Color Wave:"),
+		waveBadge,
+		t.Hint.Sprint("[A] Toggle across all menus & input prompt"),
+	)
+	sb.WriteLine(t.formatTextCenter(waveLine, termWidth))
+	sb.WriteByte('\n')
+
 	// Live theme preview in a matching framed card
 	sampleTitle := t.AltTextBold.Sprint("Sample Preview: ")
 	sampleBadges := strings.Join([]string{
@@ -359,11 +368,7 @@ func (t *Theme) FormatConfigThemeTab(version string, termWidth int, statusMsg st
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configThemeKeys, configThemeLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓] to select theme, [Enter] to apply, [C] to cycle, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -731,11 +736,7 @@ func (t *Theme) FormatConfigBlocksTab(version string, termWidth int, statusMsg s
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(configBlocksKeys, configBlocksLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [Tab] to switch tabs, [↑/↓/←/→] to select, [Enter] to toggle, [W] width, [U/D] move, [M] layout, or [Esc] Back"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")

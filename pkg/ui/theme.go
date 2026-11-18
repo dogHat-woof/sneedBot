@@ -410,9 +410,10 @@ type Theme struct {
 	Tilde        string
 	InputBuffer  string
 	Visualizer   *visualizer.Visualizer
-	EnemyCache   *enemy.Cache
-	ActiveEnemy  *enemy.Snapshot
-	RecentLog    string
+	EnemyCache        *enemy.Cache
+	ActiveEnemy       *enemy.Snapshot
+	RecentLog         string
+	ColorWaveDisabled bool
 	SaveDir      string
 
 	// Rarities

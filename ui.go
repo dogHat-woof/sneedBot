@@ -287,6 +287,9 @@ const (
 
 // renderCharacterSelectionMenu displays save slots and handles routing of selection, creation, deleting, and directory configuration
 func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
+	if nf.Theme != nil {
+		nf.Theme.ColorWaveDisabled = false
+	}
 	var (
 		status          statusBanner
 		currentState    = stateSelect
@@ -411,6 +414,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				}
 				if loadedPlayer.GetTheme() != "" {
 					nf.setTheme(loadedPlayer.GetTheme())
+					nf.Theme.ColorWaveDisabled = !loadedPlayer.IsColorWaveEnabled()
 				}
 				if loadedPlayer.GetEmojiWidth() > 0 {
 					renderer.SetEmojiWidth(loadedPlayer.GetEmojiWidth())
@@ -745,7 +749,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		}
 
 		return false
-	}, 500*time.Millisecond)
+	}, 150*time.Millisecond)
 
 	return quitWholeGame
 }
@@ -1478,7 +1482,7 @@ func (nf *Sneed) renderUpgradesMenu() (nextView gameView, quitGame bool) {
 			return false
 		}
 		return false
-	}, 500*time.Millisecond) // Tick every 500ms so background resource gains refresh live
+	}, 150*time.Millisecond) // Tick every 150ms for smooth bottom indicator & live resource gains
 
 	return nextView, quitGame
 }
@@ -1565,7 +1569,7 @@ func (nf *Sneed) renderZoneMenu() (nextView gameView, quitGame bool) {
 
 		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [Enter] travel, or [Esc] Back to Logs."))
 		return false
-	}, 500*time.Millisecond) // Tick every 500ms so background XP/level changes update available zones live
+	}, 150*time.Millisecond) // Tick every 150ms for smooth bottom indicator & live zone updates
 
 	return nextView, quitGame
 }
@@ -1679,7 +1683,7 @@ func (nf *Sneed) renderStatsMenu() (nextView gameView, quitGame bool) {
 			}
 		}
 		return false
-	}, 500*time.Millisecond)
+	}, 150*time.Millisecond)
 
 	return nextView, quitGame
 }
@@ -2054,8 +2058,22 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 				status.Set(nf.Theme.Success.Sprintf("✔ Theme cycled to %s!", ui.ThemeDisplayName(next)))
 				return false
 			}
+			if strings.EqualFold(choice, "a") {
+				if nf.Player == nil {
+					status.Set(nf.Theme.Error.Sprint("No active player loaded."))
+					return false
+				}
+				enabled := nf.Player.ToggleColorWave()
+				nf.Theme.ColorWaveDisabled = !enabled
+				if enabled {
+					status.Set(nf.Theme.Success.Sprint("✔ Animated Color Wave enabled across all menus."))
+				} else {
+					status.Set(nf.Theme.Notify.Sprint("✔ Animated Color Wave disabled (static colors)."))
+				}
+				return false
+			}
 
-			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [Tab] switch tabs, [↑/↓] select, [Enter] apply, [C] cycle, or [Esc] Back."))
+			status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [Tab] switch tabs, [↑/↓] select, [Enter] apply, [C] cycle, [A] wave, or [Esc] Back."))
 			return false
 		}
 
@@ -2192,7 +2210,7 @@ func (nf *Sneed) renderThemeMenu() (nextView gameView, quitGame bool) {
 			status.Set(nf.Theme.Error.Sprint("Invalid selection. Press [Enter] to toggle, [W] width, [U/D] to move, [M] for layout mode, or [Esc] Back to Logs."))
 			return false
 		}
-	}, 500*time.Millisecond)
+	}, 150*time.Millisecond)
 
 	return nextView, quitGame
 }
@@ -2266,7 +2284,7 @@ func (nf *Sneed) renderHelpMenu() (nextView gameView, quitGame bool) {
 			status.Set(nf.Theme.Hint.Sprint("Press [Esc] Back to Logs."))
 		}
 		return false
-	}, 500*time.Millisecond)
+	}, 150*time.Millisecond)
 
 	return nextView, quitGame
 }
@@ -2511,7 +2529,7 @@ func (nf *Sneed) renderPetMenu() (nextView gameView, quitGame bool) {
 
 		status.Set(nf.Theme.Error.Sprint("Invalid selection. Use [↑/↓] select, [Enter] action, or [Esc] Back to Logs."))
 		return false
-	}, 500*time.Millisecond) // Tick every 500ms so pet XP updates live
+	}, 150*time.Millisecond) // Tick every 150ms for smooth bottom indicator & live pet XP updates
 
 	return nextView, quitGame
 }

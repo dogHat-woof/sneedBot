@@ -205,13 +205,7 @@ func (t *Theme) buildHelpFooter(termWidth int, totalPages int, statusMsg string)
 	}
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [N/P] to turn pages, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 	return sb.String()
 }

@@ -2512,4 +2512,32 @@ func TestBeastmasterAchievement(t *testing.T) {
 	}
 }
 
+func TestPlayerColorWaveToggle(t *testing.T) {
+	p := NewPlayer("WaveHero")
+	if !p.IsColorWaveEnabled() || !p.Snapshot().IsColorWaveEnabled() {
+		t.Errorf("Expected ColorWave to be enabled by default")
+	}
+
+	if enabled := p.ToggleColorWave(); enabled {
+		t.Errorf("Expected first ToggleColorWave to return false, got true")
+	}
+	if p.IsColorWaveEnabled() || p.Snapshot().IsColorWaveEnabled() {
+		t.Errorf("Expected ColorWave to be disabled after toggle")
+	}
+
+	// Verify persistence through SaveData -> NewPlayerFromSave
+	saveData := p.SaveData()
+	if !saveData.Base.DisableColorWave {
+		t.Errorf("Expected SaveData.Base.DisableColorWave to be true")
+	}
+	p2 := NewPlayerFromSave(saveData)
+	if p2.IsColorWaveEnabled() {
+		t.Errorf("Expected restored player to preserve disabled ColorWave setting")
+	}
+
+	if enabled := p2.ToggleColorWave(); !enabled {
+		t.Errorf("Expected second ToggleColorWave to return true, got false")
+	}
+}
+
 

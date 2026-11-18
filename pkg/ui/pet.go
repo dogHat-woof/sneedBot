@@ -501,13 +501,7 @@ func (t *Theme) FormatPetMenu(
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter] equip/unequip, or [Esc] Back", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select companion, [Enter] to equip/unequip, or [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -755,13 +749,7 @@ func (t *Theme) FormatPetUpgradesMenu(
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter/→] buy/roll, or [Tab] Switch Tabs", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select empowerment/casino, [Enter/→] to buy/roll, or [Tab] Switch Tabs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -1155,13 +1143,7 @@ func (t *Theme) FormatPetAbyssalMenu(
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if totalPages > 1 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprintf("Page %d/%d • Use [↑/↓] select, [N/P] next/prev page, [Enter/→] buy/smelt/roll, or [Tab] Switch Tabs", curPage+1, totalPages), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select mastery or smelter, [Enter/→] to buy/convert, or [Tab] Switch Tabs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
@@ -1334,11 +1316,7 @@ func (t *Theme) FormatPetCasinoMenu(
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(petCasinoKeys, petCasinoLabels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select roll, [Enter/→] to roll tickets, or [Tab] Switch Tabs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")

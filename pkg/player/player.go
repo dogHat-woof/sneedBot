@@ -246,9 +246,10 @@ type BaseStats struct {
 	Name         string           `json:"name"`
 	BaseInterval time.Duration    `json:"base_interval"`
 	CurrentZone  zone.ID          `json:"current_zone"`
-	Theme        string           `json:"theme,omitempty"`
-	EmojiWidth   int              `json:"emoji_width,omitempty"` // 0: Auto, 1: 1-cell (IDE), 2: 2-cell (Terminal)
-	LogFilters   *LogFilterConfig `json:"log_filters,omitempty"`
+	Theme            string           `json:"theme,omitempty"`
+	EmojiWidth       int              `json:"emoji_width,omitempty"` // 0: Auto, 1: 1-cell (IDE), 2: 2-cell (Terminal)
+	DisableColorWave bool             `json:"disable_color_wave,omitempty"`
+	LogFilters       *LogFilterConfig `json:"log_filters,omitempty"`
 	LogViewer    *LogViewerConfig `json:"log_viewer,omitempty"`
 }
 
@@ -1464,6 +1465,33 @@ func (p *Player) GetEmojiWidth() int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.base.EmojiWidth
+}
+
+// IsColorWaveEnabled reports whether the animated color wave effect is enabled.
+func (p *Player) IsColorWaveEnabled() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return !p.base.DisableColorWave
+}
+
+// SetColorWaveEnabled updates the persisted animated color wave preference.
+func (p *Player) SetColorWaveEnabled(enabled bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.base.DisableColorWave = !enabled
+}
+
+// ToggleColorWave flips the animated color wave preference and returns the new enabled state.
+func (p *Player) ToggleColorWave() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.base.DisableColorWave = !p.base.DisableColorWave
+	return !p.base.DisableColorWave
+}
+
+// IsColorWaveEnabled reports whether the animated color wave effect is enabled in this snapshot.
+func (s Snapshot) IsColorWaveEnabled() bool {
+	return !s.DisableColorWave
 }
 
 // SetEmojiWidth safely updates the player's persisted emoji width preference

@@ -230,13 +230,7 @@ func (t *Theme) FormatZoneMenu(version string, termWidth int, statusMsg string, 
 	sb.WriteLine(t.formatTextCenter(t.menuRowFormatter(keys, labels, termWidth), termWidth))
 	sb.WriteLine(t.formatDelim(termWidth))
 
-	if statusMsg != "" {
-		sb.WriteLine(t.FormatStatusMessage(statusMsg, termWidth))
-	} else if numZones > 0 {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Use [↑/↓] to select zone, [Enter] to travel, or [Esc] Back to Logs"), termWidth))
-	} else {
-		sb.WriteLine(t.formatTextCenter(t.Hint.Sprint("Press [Esc] Back to Logs"), termWidth))
-	}
+	sb.WriteLine(t.FormatBottomStatus(statusMsg, termWidth))
 	sb.WriteByte('\n')
 
 	return strings.TrimRight(sb.String(), "\r\n")
