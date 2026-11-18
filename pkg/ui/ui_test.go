@@ -6593,6 +6593,61 @@ func TestHeightAwarePaginationAcrossUpgradeAndSpellMenus(t *testing.T) {
 	}
 }
 
+func TestFormatZoneMenuGemEmojis(t *testing.T) {
+	thm := NewTheme("pastel")
+	p := player.NewPlayerFromSave(player.SaveData{
+		Base:  player.BaseStats{Name: "GemFarmer", CurrentZone: zone.EnigmaticAbysm},
+		Stats: player.CombatStats{Level: 99, MaxHP: 1000, HP: 1000},
+	})
+	snap := p.Snapshot()
+	zones := zone.AllZones
+
+	menu := thm.FormatZoneMenu("v1.0.0", 120, "", snap, zones, 9)
+	clean := ansiPattern.ReplaceAllString(menu, "")
+
+	expectedChecks := []struct {
+		zoneName string
+		emojis   []string
+	}{
+		{"Prospering Grounds", []string{"🪨"}},
+		{"Whispering Grasslands", []string{"🌪️"}},
+		{"Dark Forest", []string{"🪨"}},
+		{"Sunken Dungeon", []string{"💧", "🪨"}},
+		{"Gladiator Arena", []string{"🔥"}},
+		{"Cosmos Canyon", []string{"🌪️", "🔥"}},
+		{"Polar Desert", []string{"💧", "🌪️"}},
+		{"Coral Jungle", []string{"💧"}},
+		{"Susurrous Cave", []string{"🔥", "🌪️"}},
+		{"Enigmatic Abysm", []string{"🪨", "🔥", "💧", "🌪️"}},
+	}
+
+	lines := strings.Split(clean, "\n")
+	for _, chk := range expectedChecks {
+		found := false
+		for _, line := range lines {
+			if strings.Contains(line, chk.zoneName) {
+				found = true
+				for _, emoji := range chk.emojis {
+					if !strings.Contains(line, emoji) {
+						t.Errorf("Expected zone line %q to contain gem emoji %q", line, emoji)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("Expected to find zone %q in menu", chk.zoneName)
+		}
+	}
+
+	// Verify no line overflows width even on narrow 60-col terminal with Enigmatic Abysm selected
+	narrow := thm.FormatZoneMenu("v1.0.0", 60, "", snap, zones, 9)
+	for i, line := range strings.Split(narrow, "\n") {
+		if w := renderer.VisibleLen(line); w > 60 {
+			t.Errorf("Narrow zone menu line %d exceeded width 60 (%d): %q", i, w, line)
+		}
+	}
+}
+
 
 
 

@@ -182,3 +182,19 @@ func TestGetZoneInfo(t *testing.T) {
 		t.Errorf("Expected false for Unknown zone info")
 	}
 }
+
+func TestZoneGemSchools(t *testing.T) {
+	for _, z := range AllZones {
+		schools := z.ID.GemSchools()
+		if z.ID == EnigmaticAbysm {
+			if len(schools) != 4 {
+				t.Errorf("EnigmaticAbysm.GemSchools() len = %d, want 4", len(schools))
+			}
+		} else if len(schools) < 1 || len(schools) > 2 {
+			t.Errorf("%s.GemSchools() len = %d, want 1 or 2", z.Name, len(schools))
+		}
+		if z.ID.PrimaryGemSchool() != schools[0] {
+			t.Errorf("%s.PrimaryGemSchool() = %v, want %v", z.Name, z.ID.PrimaryGemSchool(), schools[0])
+		}
+	}
+}

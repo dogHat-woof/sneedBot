@@ -321,31 +321,40 @@ func GetZoneInfo(id ID) (ZoneInfo, bool) {
 	return ZoneInfo{}, false
 }
 
-// PrimaryGemSchool returns the elemental sorcery school favored by this zone's ambient energies.
-// Enemies defeated in this region have a significantly higher chance of yielding gems of this school.
-func (z ID) PrimaryGemSchool() sorcery.Element {
+// GemSchools returns the 1 or 2 elemental sorcery schools most prevalent in this zone.
+// Enigmatic Abysm spans all four elemental schools.
+func (z ID) GemSchools() []sorcery.Element {
 	switch z {
 	case ProsperingGrounds:
-		return sorcery.Earth
+		return []sorcery.Element{sorcery.Earth}
 	case Grasslands:
-		return sorcery.Wind
+		return []sorcery.Element{sorcery.Wind}
 	case Forest:
-		return sorcery.Earth
+		return []sorcery.Element{sorcery.Earth}
 	case Dungeon:
-		return sorcery.Water
+		return []sorcery.Element{sorcery.Water, sorcery.Earth}
 	case Arena:
-		return sorcery.Fire
+		return []sorcery.Element{sorcery.Fire}
 	case CosmosCanyon:
-		return sorcery.Wind
+		return []sorcery.Element{sorcery.Wind, sorcery.Fire}
 	case PolarDesert:
-		return sorcery.Water
+		return []sorcery.Element{sorcery.Water, sorcery.Wind}
 	case CoralJungle:
-		return sorcery.Water
+		return []sorcery.Element{sorcery.Water}
 	case SusurrousCave:
-		return sorcery.Fire
+		return []sorcery.Element{sorcery.Fire, sorcery.Wind}
 	case EnigmaticAbysm:
-		return sorcery.Water
+		return []sorcery.Element{sorcery.Earth, sorcery.Fire, sorcery.Water, sorcery.Wind}
 	default:
-		return sorcery.Earth
+		return []sorcery.Element{sorcery.Earth}
 	}
+}
+
+// PrimaryGemSchool returns the primary elemental sorcery school favored by this zone's ambient energies.
+func (z ID) PrimaryGemSchool() sorcery.Element {
+	schools := z.GemSchools()
+	if len(schools) > 0 {
+		return schools[0]
+	}
+	return sorcery.Earth
 }

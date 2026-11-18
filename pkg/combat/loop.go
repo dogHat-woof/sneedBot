@@ -850,41 +850,35 @@ func (s *Session) handleEnemyDefeat(ctx context.Context, pSnap player.Snapshot, 
 
 	// 5. Elemental Gems Drop Calculation
 	var gemsAwarded player.Gems
-	primarySchool := curZone.PrimaryGemSchool()
+	favoredSchools := curZone.GemSchools()
 
 	if curZone == zone.EnigmaticAbysm {
 		gemCount := int64(2 + rand.IntN(4))
-		rndSchool := sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
-		awardGem(&gemsAwarded, rndSchool, gemCount)
+		awardGem(&gemsAwarded, rollZoneGemSchool(curZone, eSnap.SpellSchool), gemCount)
 	} else if eSnap.IsTreasureRat() {
-		// Treasure rats drop many gems: 15 to 30 gems total
+		// Treasure rats drop many gems: 15 to 30 gems total, heavily weighted toward the zone's prevalent schools.
 		totalRatGems := 15 + rand.IntN(16)
-		primaryCount := totalRatGems / 2
-		remaining := totalRatGems - primaryCount
-		awardGem(&gemsAwarded, primarySchool, int64(primaryCount))
+		favoredCount := (totalRatGems * 7) / 10
+		remaining := totalRatGems - favoredCount
+		for i := 0; i < favoredCount; i++ {
+			school := favoredSchools[rand.IntN(len(favoredSchools))]
+			awardGem(&gemsAwarded, school, 1)
+		}
 		for i := 0; i < remaining; i++ {
-			rndSchool := sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
-			awardGem(&gemsAwarded, rndSchool, 1)
+			awardGem(&gemsAwarded, rollZoneGemSchool(curZone, eSnap.SpellSchool), 1)
 		}
 	} else if eSnap.IsBossEnemy() {
-		// Bosses drop 6 to 12 gems of their zone's school
+		// Bosses drop 6 to 12 gems of their zone's prevalent school (or their own elemental school if favored).
 		bossGems := int64(6 + rand.IntN(7))
-		awardGem(&gemsAwarded, primarySchool, bossGems)
-	} else if rand.Float64() < 0.40 {
-		// Standard enemies: low rate (~40% chance), only a few gems (1-3)
-		count := int64(1 + rand.IntN(3))
-		if rand.Float64() < 0.65 {
-			awardGem(&gemsAwarded, primarySchool, count)
-		} else {
-			otherElements := make([]sorcery.Element, 0, len(sorcery.AllElements)-1)
-			for _, el := range sorcery.AllElements {
-				if el != primarySchool {
-					otherElements = append(otherElements, el)
-				}
-			}
-			rndSchool := otherElements[rand.IntN(len(otherElements))]
-			awardGem(&gemsAwarded, rndSchool, count)
+		bossSchool := favoredSchools[rand.IntN(len(favoredSchools))]
+		if enemyEl, ok := parseSpellSchool(eSnap.SpellSchool); ok && containsElement(favoredSchools, enemyEl) {
+			bossSchool = enemyEl
 		}
+		awardGem(&gemsAwarded, bossSchool, bossGems)
+	} else if rand.Float64() < 0.40 {
+		// Standard enemies: 40% drop rate, 1-3 gems strongly favoring the zone's 1-2 prevalent schools.
+		count := int64(1 + rand.IntN(3))
+		awardGem(&gemsAwarded, rollZoneGemSchool(curZone, eSnap.SpellSchool), count)
 	}
 
 	if gemsAwarded.Total() > 0 {
@@ -1161,4 +1155,70 @@ func (s *Session) sendEvent(ctx context.Context, hitCtx *HitContext) bool {
 	case s.Events <- evt:
 		return true
 	}
+}
+
+func parseSpellSchool(raw string) (sorcery.Element, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "earth":
+		return sorcery.Earth, true
+	case "fire":
+		return sorcery.Fire, true
+	case "water":
+		return sorcery.Water, true
+	case "wind":
+		return sorcery.Wind, true
+	default:
+		return "", false
+	}
+}
+
+func containsElement(list []sorcery.Element, target sorcery.Element) bool {
+	for _, el := range list {
+		if el == target {
+			return true
+		}
+	}
+	return false
+}
+
+// rollZoneGemSchool selects an elemental gem school for a drop in curZone.
+// Zones with 1 or 2 prevalent schools yield those ~82% of the time, making off-element
+// gems much rarer (~6% each in 1-gem zones, ~9% each in 2-gem zones).
+// In Enigmatic Abysm, bosses strongly favor their own elemental school (80%).
+func rollZoneGemSchool(curZone zone.ID, enemySpellSchool string) sorcery.Element {
+	if curZone == zone.EnigmaticAbysm {
+		if el, ok := parseSpellSchool(enemySpellSchool); ok {
+			if rand.Float64() < 0.80 {
+				return el
+			}
+			var others []sorcery.Element
+			for _, candidate := range sorcery.AllElements {
+				if candidate != el {
+					others = append(others, candidate)
+				}
+			}
+			return others[rand.IntN(len(others))]
+		}
+		return sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
+	}
+
+	favored := curZone.GemSchools()
+	if len(favored) == 0 {
+		return sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
+	}
+
+	if rand.Float64() < 0.82 {
+		return favored[rand.IntN(len(favored))]
+	}
+
+	var rare []sorcery.Element
+	for _, el := range sorcery.AllElements {
+		if !containsElement(favored, el) {
+			rare = append(rare, el)
+		}
+	}
+	if len(rare) == 0 {
+		return sorcery.AllElements[rand.IntN(len(sorcery.AllElements))]
+	}
+	return rare[rand.IntN(len(rare))]
 }

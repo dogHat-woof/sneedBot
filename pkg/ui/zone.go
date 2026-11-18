@@ -9,8 +9,29 @@ import (
 
 	"sneeder/pkg/player"
 	"sneeder/pkg/renderer"
+	"sneeder/pkg/sorcery"
 	"sneeder/pkg/zone"
 )
+
+// formatZoneGemBadge formats the prevalent spell gem emoji(s) for a zone's title line.
+func formatZoneGemBadge(schools []sorcery.Element, hasTrailing bool) string {
+	if len(schools) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteByte(' ')
+	for idx, el := range schools {
+		icon := el.Icon()
+		if idx < len(schools)-1 {
+			sb.WriteString(padIcon(icon))
+		} else if hasTrailing && renderer.EmojiWidth() > 1 && renderer.VisibleLen(icon) == 1 {
+			sb.WriteString(icon + " ")
+		} else {
+			sb.WriteString(icon)
+		}
+	}
+	return sb.String()
+}
 
 // renderZoneEntry formats a single zone's title, description, and mastery progress for card display.
 func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap player.Snapshot, contentWidth int) []string {
@@ -39,10 +60,19 @@ func (t *Theme) renderZoneEntry(z zone.ZoneInfo, i, selectedIdx int, pSnap playe
 		}
 	}
 
-	titleLine := fmt.Sprintf("%s%s%s%s%s", cursor, nameBadge, lvlBadge, activeBadge, actionTag)
-	if renderer.VisibleLen(titleLine) > contentWidth && i == selectedIdx && z.ID != pSnap.CurrentZone {
-		actionTag = " " + t.LightBlueBold.Sprint("[ Travel ]")
-		titleLine = fmt.Sprintf("%s%s%s%s%s", cursor, nameBadge, lvlBadge, activeBadge, actionTag)
+	hasTrailing := lvlBadge != "" || activeBadge != "" || actionTag != ""
+	gemBadge := formatZoneGemBadge(z.ID.GemSchools(), hasTrailing)
+
+	titleLine := fmt.Sprintf("%s%s%s%s%s%s", cursor, nameBadge, gemBadge, lvlBadge, activeBadge, actionTag)
+	if renderer.VisibleLen(titleLine) > contentWidth && i == selectedIdx {
+		if z.ID != pSnap.CurrentZone {
+			actionTag = " " + t.LightBlueBold.Sprint("[ Travel ]")
+		} else if activeBadge != "" {
+			activeBadge = ""
+			hasTrailing = lvlBadge != "" || actionTag != ""
+			gemBadge = formatZoneGemBadge(z.ID.GemSchools(), hasTrailing)
+		}
+		titleLine = fmt.Sprintf("%s%s%s%s%s%s", cursor, nameBadge, gemBadge, lvlBadge, activeBadge, actionTag)
 	}
 	lines = append(lines, titleLine)
 

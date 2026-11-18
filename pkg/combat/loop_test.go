@@ -1353,6 +1353,51 @@ func TestCombatGemDropsAndRatBonus(t *testing.T) {
 	}
 }
 
+func TestRollZoneGemSchoolDistribution(t *testing.T) {
+	const trials = 2000
+
+	// 1. Single-gem zone: Arena -> Fire
+	counts := make(map[sorcery.Element]int)
+	for i := 0; i < trials; i++ {
+		counts[rollZoneGemSchool(zone.Arena, "")]++
+	}
+	if float64(counts[sorcery.Fire])/trials < 0.75 {
+		t.Errorf("Expected Arena Fire gem drop rate >= 75%%, got %.2f%% (%+v)", float64(counts[sorcery.Fire])*100/trials, counts)
+	}
+	for _, el := range []sorcery.Element{sorcery.Earth, sorcery.Water, sorcery.Wind} {
+		if float64(counts[el])/trials > 0.12 {
+			t.Errorf("Expected Arena %s gem drop rate <= 12%%, got %.2f%%", el, float64(counts[el])*100/trials)
+		}
+	}
+
+	// 2. Dual-gem zone: Dungeon -> Water & Earth
+	counts = make(map[sorcery.Element]int)
+	for i := 0; i < trials; i++ {
+		counts[rollZoneGemSchool(zone.Dungeon, "")]++
+	}
+	favoredTotal := counts[sorcery.Water] + counts[sorcery.Earth]
+	if float64(favoredTotal)/trials < 0.75 {
+		t.Errorf("Expected Dungeon Water+Earth gem drop rate >= 75%%, got %.2f%% (%+v)", float64(favoredTotal)*100/trials, counts)
+	}
+	if float64(counts[sorcery.Water])/trials < 0.30 || float64(counts[sorcery.Earth])/trials < 0.30 {
+		t.Errorf("Expected Dungeon Water and Earth each >= 30%%, got %+v", counts)
+	}
+	for _, el := range []sorcery.Element{sorcery.Fire, sorcery.Wind} {
+		if float64(counts[el])/trials > 0.15 {
+			t.Errorf("Expected Dungeon %s gem drop rate <= 15%%, got %.2f%%", el, float64(counts[el])*100/trials)
+		}
+	}
+
+	// 3. Enigmatic Abysm boss favors its own SpellSchool
+	counts = make(map[sorcery.Element]int)
+	for i := 0; i < trials; i++ {
+		counts[rollZoneGemSchool(zone.EnigmaticAbysm, "fire")]++
+	}
+	if float64(counts[sorcery.Fire])/trials < 0.70 {
+		t.Errorf("Expected Enigmatic Abysm fire boss to drop Fire >= 70%%, got %.2f%% (%+v)", float64(counts[sorcery.Fire])*100/trials, counts)
+	}
+}
+
 func TestVerdantGrowthCooldownPersistsAcrossMonstersAndBuffDelaysCooldown(t *testing.T) {
 	p := player.NewPlayer("DruidHero")
 	saveData := p.SaveData()
