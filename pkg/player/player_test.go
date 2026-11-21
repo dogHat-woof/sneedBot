@@ -193,10 +193,52 @@ func TestCalculateUpgradeCost(t *testing.T) {
 		t.Errorf("Lvl 50 cost mismatch: %+v", c50)
 	}
 
-	// Tier 5 (Level 75): offset = 1 -> Iron = 10000 + 200 = 10200, Silver = 17500 + 300 + 12 = 17812, Gold = 21000 + 420 + 18 = 21438, Ticket = 1
+	// Tier 4 (Level 75): offset = 26 -> Iron = 10140, Silver = 17536, Gold = 20628, Ticket = 0
 	c75 := CalculateUpgradeCost(75)
-	if c75.Iron != 10200 || c75.Silver != 17812 || c75.Gold != 21438 || c75.Ticket != 1 {
+	if c75.Iron != 10140 || c75.Silver != 17536 || c75.Gold != 20628 || c75.Ticket != 0 {
 		t.Errorf("Lvl 75 cost mismatch: %+v", c75)
+	}
+
+	// Tier 4 end (Level 78): offset = 29 -> Iron = 10560, Silver = 19066, Gold = 22608, Ticket = 0
+	c78 := CalculateUpgradeCost(78)
+	if c78.Iron != 10560 || c78.Silver != 19066 || c78.Gold != 22608 || c78.Ticket != 0 {
+		t.Errorf("Lvl 78 cost mismatch: %+v", c78)
+	}
+
+	// Tier 5 start (Level 79, final 20%): exponential scaling, no Tickets
+	c79 := CalculateUpgradeCost(79)
+	if c79.Iron != 11616 || c79.Silver != 21354 || c79.Gold != 25773 || c79.Ticket != 0 {
+		t.Errorf("Lvl 79 cost mismatch: %+v", c79)
+	}
+
+	// Tier 5 peak (Level 98 -> 99): exponential scaling, no Tickets
+	c98 := CalculateUpgradeCost(98)
+	if c98.Iron != 71042 || c98.Silver != 183916 || c98.Gold != 310713 || c98.Ticket != 0 {
+		t.Errorf("Lvl 98 cost mismatch: %+v", c98)
+	}
+
+	// Verify strict monotonicity, Iron < Silver < Gold (lvl 50+), and Ticket == 0 across all levels 0..98
+	var prev UpgradeCost
+	for lvl := 0; lvl < MaxUpgradeLevel; lvl++ {
+		c := CalculateUpgradeCost(lvl)
+		if c.Ticket != 0 {
+			t.Fatalf("Expected 0 tickets at lvl %d, got %d", lvl, c.Ticket)
+		}
+		if c.Iron <= prev.Iron {
+			t.Fatalf("Iron cost did not increase at lvl %d: %d -> %d", lvl, prev.Iron, c.Iron)
+		}
+		if lvl >= 10 && c.Silver <= prev.Silver {
+			t.Fatalf("Silver cost did not increase at lvl %d: %d -> %d", lvl, prev.Silver, c.Silver)
+		}
+		if lvl >= 50 {
+			if c.Gold <= prev.Gold {
+				t.Fatalf("Gold cost did not increase at lvl %d: %d -> %d", lvl, prev.Gold, c.Gold)
+			}
+			if !(c.Iron < c.Silver && c.Silver < c.Gold) {
+				t.Fatalf("Expected Iron < Silver < Gold at lvl %d, got %+v", lvl, c)
+			}
+		}
+		prev = c
 	}
 
 	// Cap (Level 99): Should return empty/zero cost
@@ -295,18 +337,17 @@ func TestBuyUpgrade(t *testing.T) {
 		t.Errorf("Expected UpgradeLevels.Get(UpgradeDoubleHit) == 1, got %d", p.upgrades.Get(UpgradeDoubleHit))
 	}
 
-	// 11. Level 99 DoubleHit cap test (must cap at exactly 15%)
+	// 11. Level 99 DoubleHit cap test (must cap at exactly 15%) - requires no Tickets
 	saveDataDouble := p.SaveData()
 	saveDataDouble.Upgrades.DoubleHit = 98
 	almostMaxPlayer := NewPlayerFromSave(saveDataDouble)
-	almostMaxPlayer.AddIron(100000)
-	almostMaxPlayer.AddSilver(100000)
-	almostMaxPlayer.AddGold(100000)
-	almostMaxPlayer.AddTicket(100)
+	almostMaxPlayer.AddIron(500000)
+	almostMaxPlayer.AddSilver(500000)
+	almostMaxPlayer.AddGold(500000)
 
-	ok, _ = almostMaxPlayer.BuyUpgrade(UpgradeDoubleHit)
+	ok, msg = almostMaxPlayer.BuyUpgrade(UpgradeDoubleHit)
 	if !ok {
-		t.Fatalf("Expected level 99 purchase to succeed")
+		t.Fatalf("Expected level 99 purchase to succeed without tickets: %s", msg)
 	}
 	snap99 := almostMaxPlayer.Snapshot()
 	if snap99.Upgrades.DoubleHit != 99 {

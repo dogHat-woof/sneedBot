@@ -127,13 +127,13 @@ Defeating enemies and progressing levels awards currencies and gems paced across
 - ⛏️ **Iron**: Essential raw material gathered primarily in early zones (Prospering Grounds, Whispering Grasslands) to fund foundational character upgrades (Levels 0–9).
 - 🪙 **Silver**: Scaled battle currency introduced in mid-tier zones that drops steadily as players advance into tougher encounters.
 - 👑 **Gold**: Valuable rare currency obtained from challenging elite foes in dangerous zones (e.g. Gladiator Arena, Cosmos Canyon).
-- 🎟️ **Tickets**: Prestige tokens awarded upon character level ups, used for high-tier upgrades and bonus ticket rolls.
+- 🎟️ **Tickets**: Prestige tokens awarded upon character level ups, used for bonus ticket rolls in the Lucky Casino and Pet Casino.
 - 💎 **Elemental Gems** (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`): Elemental catalysts dropped by monsters and Treasure Rats used to unlock and upgrade sorcery spells in the spellbook.
 
 ### 📈 Permanent Upgrades & Sorcery Menu (`[U]`)
 Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elemental sorcery via two tabs (`[Tab]` to switch):
 - **Tab 1: Permanent Upgrades**:
-  Spend Iron, Silver, Gold, and Tickets on 9 core character enhancements:
+  Spend Iron, Silver, and Gold on core character enhancements:
 
   | # | Upgrade | Base Stat | Scaling per Level | Cap |
   |---|---------|-----------|-------------------|-----|
@@ -154,8 +154,8 @@ Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elem
   - **Tier 1 (Lvl 0–9)**: Pure Iron curve (`5` to `194` Iron).
   - **Tier 2 (Lvl 10–24)**: High Iron + initial Silver (`238` Iron, `5` Silver $\to$ `1,400` Iron, `33` Silver).
   - **Tier 3 (Lvl 25–49)**: Heavy Iron + scaling Silver (`1,565` Iron, `50` Silver $\to$ `6,125` Iron, `1,490` Silver).
-  - **Tier 4 (Lvl 50–74)**: Silver-dominant + Gold required (`7,100` Iron, `1,654` Silver, `1` Gold $\dots$).
-  - **Tier 5 (Lvl 75–98)**: Endgame Prestige (`10,150` Iron, `6,160` Silver, `10` Gold, `1` Ticket $\dots$).
+  - **Tier 4 (Lvl 50–78)**: Iron < Silver < Gold scaling (`6,640` Iron, `8,986` Silver, `9,728` Gold $\to$ `10,560` Iron, `19,066` Silver, `22,608` Gold).
+  - **Tier 5 (Lvl 79–98, Final 20%)**: Exponential endgame curve (`11,616` Iron, `21,354` Silver, `25,773` Gold $\to$ `71,042` Iron, `183,916` Silver, `310,713` Gold — no Tickets required).
 - **Responsive Box Layout**:
   Modern framed box design with selection cursor `►`, keyboard navigation (`↑`/`↓`, `→` / `1`–`9`), and dynamic column tiering that guarantees cost requirements and buy buttons never cut off on narrow terminal widths.
 

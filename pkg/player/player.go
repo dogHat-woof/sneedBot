@@ -530,8 +530,8 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 			Iron:   1500 + offset*60 + offset*offset*5,
 			Silver: 1900 + offset*90 + offset*offset*7,
 		}
-	case level < 75:
-		// Tier 4: Iron < Silver < Gold (6,640 -> 10,000 Iron | 8,986 -> 17,050 Silver | 9,728 -> 20,000 Gold)
+	case level < 79:
+		// Tier 4: Iron < Silver < Gold (6,640 -> 10,560 Iron | 8,986 -> 19,066 Silver | 9,728 -> 22,608 Gold)
 		offset := L - 49
 		return UpgradeCost{
 			Iron:   6500 + offset*140,
@@ -539,13 +539,13 @@ func CalculateUpgradeCost(level int) UpgradeCost {
 			Gold:   9500 + offset*220 + offset*offset*8,
 		}
 	default:
-		// Tier 5: Endgame (10,200 -> 14,800 Iron | 17,812 -> 31,612 Silver | 21,438 -> 41,448 Gold + Tickets)
-		offset := L - 74
+		// Tier 5 (Final 20%, Lvl 79-98 -> 80-99): Exponential Iron/Silver/Gold curve, no Tickets
+		// (11,616 -> 71,042 Iron | 21,354 -> 183,916 Silver | 25,773 -> 310,713 Gold)
+		offset := float64(L - 78)
 		return UpgradeCost{
-			Iron:   10000 + offset*200,
-			Silver: 17500 + offset*300 + offset*offset*12,
-			Gold:   21000 + offset*420 + offset*offset*18,
-			Ticket: 1 + offset/6,
+			Iron:   int64(math.Round(10560.0 * math.Pow(1.10, offset))),
+			Silver: int64(math.Round(19066.0 * math.Pow(1.12, offset))),
+			Gold:   int64(math.Round(22608.0 * math.Pow(1.14, offset))),
 		}
 	}
 }

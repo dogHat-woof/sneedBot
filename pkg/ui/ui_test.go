@@ -4177,15 +4177,16 @@ func TestFormatUpgradesMenuLongRequirementsNoCutoff(t *testing.T) {
 		}
 	}
 
-	// Test with endgame Tier 5 upgrade (Iron + Silver + Gold + Ticket)
+	// Test with endgame Tier 5 upgrade (exponential Iron + Silver + Gold, no Ticket)
 	pEnd := player.NewPlayer("EndgameTester")
-	for i := 0; i < 75; i++ {
-		pEnd.BuyUpgrade(player.UpgradeHit) // Level 75 next (Tier 5: 4 currencies)
+	pEnd.AddIron(20_000_000)
+	pEnd.AddSilver(20_000_000)
+	pEnd.AddGold(20_000_000)
+	for i := 0; i < 98; i++ {
+		if ok, msg := pEnd.BuyUpgrade(player.UpgradeHit); !ok {
+			t.Fatalf("Failed to buy UpgradeHit to level %d: %s", i+1, msg)
+		}
 	}
-	pEnd.AddIron(50000)
-	pEnd.AddSilver(20000)
-	pEnd.AddGold(100)
-	pEnd.AddTicket(50)
 	snapEnd := pEnd.Snapshot()
 
 	for _, w := range []int{76, 80, 88, 105} {
