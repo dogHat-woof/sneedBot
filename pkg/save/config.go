@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -116,14 +117,25 @@ func GetAppDir() string {
 	return "."
 }
 
-// DefaultSaveDir returns the canonical default save directory (~/.local/sneedBot/saves),
-// falling back to the application folder if the home directory cannot be determined.
-func DefaultSaveDir() string {
-	home, err := os.UserHomeDir()
-	if err == nil && home != "" {
+func defaultSaveDirForOS(goos, home string) string {
+	if home != "" {
+		if goos == "darwin" || goos == "linux" {
+			return filepath.Join(home, ".local", "share", "sneedBot", DefaultSaveSubdir)
+		}
 		return filepath.Join(home, ".local", "sneedBot", DefaultSaveSubdir)
 	}
 	return filepath.Join(GetAppDir(), DefaultSaveSubdir)
+}
+
+// DefaultSaveDir returns the canonical default save directory
+// (~/.local/share/sneedBot/saves on macOS and Linux, ~/.local/sneedBot/saves elsewhere),
+// falling back to the application folder if the home directory cannot be determined.
+func DefaultSaveDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	return defaultSaveDirForOS(runtime.GOOS, home)
 }
 
 // CollapseHomePath replaces the user's home directory prefix with ~ for clean, compact display.

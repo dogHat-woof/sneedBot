@@ -398,3 +398,76 @@ func TestSaveAndLoadSorceryState(t *testing.T) {
 	}
 }
 
+func TestScanSaveSlotsExtendedAnalysis(t *testing.T) {
+	tempDir := t.TempDir()
+	mgr := NewManager(tempDir)
+
+	// Slot 1: Fresh hero with custom stats, pet, and sorcery
+	sc := sorcery.NewCache(sorcery.DefaultSpells())
+	p := player.NewPlayer("AnalystHero")
+	p.SetSorceryCache(sc)
+	p.AddIron(1200)
+	p.AddSilver(350)
+	p.AddGold(42)
+	p.AddTicket(3)
+	p.AddGemsByElement(sorcery.Earth, 60)
+	_, _ = p.UnlockSorcery("earth_verdant_growth")
+	p.RecordEnemyDefeat("goblin_scout")
+	p.AddPlayTime(95 * time.Minute)
+	if err := mgr.SaveAtomic(1, p); err != nil {
+		t.Fatalf("SaveAtomic slot 1 failed: %v", err)
+	}
+
+	// Slot 2: Maxed Test Hero (prestige unlocked, full progression)
+	maxHero := player.CreateMaxedTestHero("Transcended Sneed")
+	if err := mgr.SaveAtomic(2, maxHero); err != nil {
+		t.Fatalf("SaveAtomic slot 2 failed: %v", err)
+	}
+
+	slots := mgr.ScanSaveSlots()
+	if len(slots) < 3 {
+		t.Fatalf("Expected at least 3 slots, got %d", len(slots))
+	}
+
+	s1 := slots[0]
+	if !s1.Exists || s1.Name != "AnalystHero" {
+		t.Fatalf("Slot 1 unexpected: %+v", s1)
+	}
+	if s1.CurrentZoneName != "Prospering Grounds" {
+		t.Errorf("Expected Slot 1 CurrentZoneName = Prospering Grounds, got %q", s1.CurrentZoneName)
+	}
+	if s1.ZonesUnlocked < 1 || s1.ZonesTotal < 1 {
+		t.Errorf("Expected positive zone counts, got %d/%d", s1.ZonesUnlocked, s1.ZonesTotal)
+	}
+	if s1.MaxHP <= 0 || s1.Hit <= 0 || s1.Interval <= 0 {
+		t.Errorf("Expected positive combat stats, got HP=%d Hit=%d Interval=%v", s1.MaxHP, s1.Hit, s1.Interval)
+	}
+	if s1.Iron != 1200 || s1.Silver != 350 || s1.Gold != 42 || s1.Ticket != 3 {
+		t.Errorf("Resource mismatch: Iron=%d Silver=%d Gold=%d Ticket=%d", s1.Iron, s1.Silver, s1.Gold, s1.Ticket)
+	}
+	if s1.EquippedSorceryName == "" || s1.EquippedSorceryLevel != 1 {
+		t.Errorf("Expected equipped sorcery details, got name=%q lvl=%d", s1.EquippedSorceryName, s1.EquippedSorceryLevel)
+	}
+	if s1.BestiaryDiscovered < 1 || s1.BestiaryTotal == 0 {
+		t.Errorf("Expected bestiary stats, got %d/%d", s1.BestiaryDiscovered, s1.BestiaryTotal)
+	}
+	if s1.UpgradesMax == 0 || s1.AchievementsMaxRanks == 0 {
+		t.Errorf("Expected non-zero max upgrade/achievement totals, got upgMax=%d achMax=%d", s1.UpgradesMax, s1.AchievementsMaxRanks)
+	}
+	if s1.LastSaved.IsZero() {
+		t.Errorf("Expected LastSaved timestamp to be populated")
+	}
+
+	s2 := slots[1]
+	if !s2.Exists || !s2.PrestigeUnlocked {
+		t.Errorf("Expected Slot 2 Maxed Test Hero to have PrestigeUnlocked=true, got %+v", s2)
+	}
+	if s2.UpgradesPct < 99.0 {
+		t.Errorf("Expected Slot 2 maxed upgrades pct >= 99%%, got %.1f%%", s2.UpgradesPct)
+	}
+	if s2.EquippedPetName == "" {
+		t.Errorf("Expected Slot 2 to have equipped pet name populated")
+	}
+}
+
+

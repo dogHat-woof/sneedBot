@@ -250,7 +250,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
 ### 💾 Safe Atomic Persistence & Tamper Protection
 - **Naturally Growing Save Slots**: Displays 3 initial save slots and naturally expands as more characters are created, with live previews and character deletion.
 - **Animated `sneedBot` Logo & Idle Prompt**: The `sneedBot` ASCII logo on the main Character Select screen and the bottom `"Waiting for input..."` prompt across menus feature a smooth iterating color wave (toggleable in-game via `[C]` -> `[A]`).
-- **Customizable Save Directory**: Saves default to `~/.local/sneedBot/saves`, with Tab path autocomplete when switching directories (`[O] Dir`) and CLI flag support (`--save-dir <path>` / `-s <path>`).
+- **Customizable Save Directory**: Saves default to `~/.local/share/sneedBot/saves` on macOS and Linux, with Tab path autocomplete when switching directories (`[O] Dir`) and CLI flag support (`--save-dir <path>` / `-s <path>`).
 - **Zero-Corruption Atomic Writes**: Writes through temporary files (`.tmp` $\to$ `.bak` $\to$ `.json`) with clean shutdown hooks.
 - **Tamper-Evident HMAC Checksums**: Protects save files against manual text edits (altering gold, silver, levels, or stats) using salted HMAC-SHA256 verification on load and scan.
 - **Background Autosave**: Automatically persists character state and accumulated playtime every 5 seconds. Save status timestamp is continuously tracked in Player Records.

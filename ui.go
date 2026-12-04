@@ -293,12 +293,18 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 	var (
 		status          statusBanner
 		currentState    = stateSelect
+		selectedSlotIdx = 0
 		pendingSlot     int
 		nameInputBuffer string
 	)
 
 	nf.runMenuLoop(func(termWidth, termHeight int, rawInput string) bool {
 		slots := nf.Save.ScanSaveSlots()
+		if len(slots) == 0 {
+			selectedSlotIdx = 0
+		} else {
+			selectedSlotIdx = max(0, min(len(slots)-1, selectedSlotIdx))
+		}
 
 		statusMsg := status.Get()
 		isCreating := currentState == stateCreate
@@ -311,7 +317,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 		if nf.Save != nil {
 			nf.Theme.SaveDir = nf.Save.SaveDir
 		}
-		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg, isCreating || isSettingDir, isSettingDir)
+		frame := nf.Theme.FormatCharacterSelectionMenu(slots, Version, termWidth, statusMsg, selectedSlotIdx, termHeight, isCreating || isSettingDir, isSettingDir)
 		nf.Renderer.RenderFrame(frame)
 
 		if rawInput == "" {
@@ -324,53 +330,12 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			return true
 		}
 
-		switch currentState {
-
-		// MODE 0: Main Slot Selection
-		case stateSelect:
-			if choice == "q" {
-				status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
+		activateSlot := func(idInput int) bool {
+			if idInput < 1 || idInput > len(slots) {
+				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Use [↑/↓] select, [Enter] or 1-%d to play, [T]est Hero, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
 				return false
 			}
-
-			if strings.EqualFold(choice, "t") {
-				currentState = stateTestHeroPromptSlot
-				status.SetWithDuration(nf.Theme.Hint.Sprintf("Generate Maxed Test Hero in which slot? (1-%d, or 'c' to cancel):", len(slots)), 0)
-				return false
-			}
-
-			if strings.EqualFold(choice, "d") {
-				currentState = stateDeletePromptSlot
-				status.SetWithDuration(nf.Theme.Hint.Sprintf("Which save slot do you want to delete? (1-%d, or 'c' to cancel):", len(slots)), 0)
-				return false
-			}
-
-			if strings.EqualFold(choice, "o") {
-				currentState = stateSetSaveDir
-				nameInputBuffer = ""
-				nf.clearInputBuffer()
-				status.SetWithDuration(nf.Theme.Hint.Sprintf("Current save directory: %s | Enter new path (or 'c' to cancel):", nf.Save.SaveDir), 0)
-				return false
-			}
-
-			if strings.EqualFold(choice, "c") || choice == "\t" {
-				next := ui.NextTheme(nf.Theme.Name)
-				nf.setTheme(next)
-				nf.Theme.InputBuffer = nf.inputBuffer
-				status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next)))
-				return false
-			}
-
-			idInput, err := strconv.Atoi(choice)
-			if choice == "0" && len(slots) >= 10 {
-				idInput = 10
-				err = nil
-			}
-			if err != nil || idInput < 1 || idInput > len(slots) {
-				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Choose slot 1-%d, [T]est Hero, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
-				return false
-			}
-
+			selectedSlotIdx = idInput - 1
 			targetSlot := slots[idInput-1]
 			if targetSlot.IsLocked {
 				status.Set(nf.Theme.Error.Sprintf("Slot %d is currently active in another instance (PID %d)! Cannot load.", idInput, targetSlot.LockPID))
@@ -428,20 +393,90 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				nf.runGameSession()
 				status.Clear()
 				return false // Keep menu loop available after exiting game session
-			} else {
-				// START CHARACTER CREATION FOR THIS SLOT
-				locked, pid := nf.Save.IsSlotLocked(idInput)
-				if locked {
-					status.Set(nf.Theme.Error.Sprintf("Slot %d is currently in use by another instance (PID %d)!", idInput, pid))
-					return false
-				}
+			}
 
-				pendingSlot = idInput
-				currentState = stateCreate
-				nameInputBuffer = ""
-				status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput), 0)
+			// START CHARACTER CREATION FOR THIS SLOT
+			locked, pid := nf.Save.IsSlotLocked(idInput)
+			if locked {
+				status.Set(nf.Theme.Error.Sprintf("Slot %d is currently in use by another instance (PID %d)!", idInput, pid))
 				return false
 			}
+
+			pendingSlot = idInput
+			currentState = stateCreate
+			nameInputBuffer = ""
+			status.SetWithDuration(nf.Theme.Hint.Sprintf("Creating character in Slot %d. Enter name (or 'c' to cancel):", idInput), 0)
+			return false
+		}
+
+		switch currentState {
+
+		// MODE 0: Main Slot Selection
+		case stateSelect:
+			if choice == "q" {
+				status.SetWithDuration(nf.Theme.Hint.Sprint("Press 'a' to confirm quit (qa), or any other key to cancel."), 6*time.Second)
+				return false
+			}
+
+			// Arrow focus navigation (matching Upgrades / Zones menus)
+			if rawInput == "\x1b[A" || rawInput == "\x1bOA" || strings.EqualFold(rawInput, "k") {
+				selectedSlotIdx = max(0, selectedSlotIdx-1)
+				status.Clear()
+				return false
+			}
+			if rawInput == "\x1b[B" || rawInput == "\x1bOB" || strings.EqualFold(rawInput, "j") {
+				if len(slots) > 0 {
+					selectedSlotIdx = min(len(slots)-1, selectedSlotIdx+1)
+				}
+				status.Clear()
+				return false
+			}
+			if rawInput == "\r" || rawInput == "\n" || rawInput == "\r\n" {
+				if len(slots) > 0 {
+					return activateSlot(selectedSlotIdx + 1)
+				}
+				return false
+			}
+
+			if strings.EqualFold(choice, "t") {
+				currentState = stateTestHeroPromptSlot
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Generate Maxed Test Hero in which slot? (1-%d, Enter for Slot %d, or 'c' to cancel):", len(slots), selectedSlotIdx+1), 0)
+				return false
+			}
+
+			if strings.EqualFold(choice, "d") {
+				currentState = stateDeletePromptSlot
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Which save slot do you want to delete? (1-%d, Enter for Slot %d, or 'c' to cancel):", len(slots), selectedSlotIdx+1), 0)
+				return false
+			}
+
+			if strings.EqualFold(choice, "o") {
+				currentState = stateSetSaveDir
+				nameInputBuffer = ""
+				nf.clearInputBuffer()
+				status.SetWithDuration(nf.Theme.Hint.Sprintf("Current save directory: %s | Enter new path (or 'c' to cancel):", nf.Save.SaveDir), 0)
+				return false
+			}
+
+			if strings.EqualFold(choice, "c") || choice == "\t" {
+				next := ui.NextTheme(nf.Theme.Name)
+				nf.setTheme(next)
+				nf.Theme.InputBuffer = nf.inputBuffer
+				status.Set(nf.Theme.Success.Sprintf("Theme switched to %s!", ui.ThemeDisplayName(next)))
+				return false
+			}
+
+			idInput, err := strconv.Atoi(choice)
+			if choice == "0" && len(slots) >= 10 {
+				idInput = 10
+				err = nil
+			}
+			if err != nil || idInput < 1 || idInput > len(slots) {
+				status.Set(nf.Theme.Error.Sprintf("Invalid selection. Use [↑/↓] select, [Enter] or 1-%d to play, [T]est Hero, [D]elete, [O] Directory, [C]ycle theme, or [qa] Quit.", len(slots)))
+				return false
+			}
+
+			return activateSlot(idInput)
 
 		// MODE 1: Character Creation (Name Prompt)
 		case stateCreate:
@@ -554,13 +589,19 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
-			idInput, err := strconv.Atoi(choice)
-			if choice == "0" && len(slots) >= 10 {
-				idInput = 10
-				err = nil
+			var idInput int
+			var err error
+			if rawInput == "\r" || rawInput == "\n" || rawInput == "\r\n" {
+				idInput = selectedSlotIdx + 1
+			} else {
+				idInput, err = strconv.Atoi(choice)
+				if choice == "0" && len(slots) >= 10 {
+					idInput = 10
+					err = nil
+				}
 			}
 			if err != nil || idInput < 1 || idInput > len(slots) {
-				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d (or 'c' to cancel):", len(slots)), 0)
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d, Enter for Slot %d (or 'c' to cancel):", len(slots), selectedSlotIdx+1), 0)
 				return false
 			}
 
@@ -699,6 +740,7 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			}
 
 			currentState = stateSelect
+			selectedSlotIdx = 0
 			nameInputBuffer = ""
 			nf.clearInputBuffer()
 			status.Set(nf.Theme.Success.Sprintf("Save directory updated to: %s", expanded))
@@ -712,13 +754,19 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 				return false
 			}
 
-			idInput, err := strconv.Atoi(choice)
-			if choice == "0" && len(slots) >= 10 {
-				idInput = 10
-				err = nil
+			var idInput int
+			var err error
+			if rawInput == "\r" || rawInput == "\n" || rawInput == "\r\n" {
+				idInput = selectedSlotIdx + 1
+			} else {
+				idInput, err = strconv.Atoi(choice)
+				if choice == "0" && len(slots) >= 10 {
+					idInput = 10
+					err = nil
+				}
 			}
 			if err != nil || idInput < 1 || idInput > len(slots) {
-				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d (or 'c' to cancel):", len(slots)), 0)
+				status.SetWithDuration(nf.Theme.Error.Sprintf("Invalid slot. Select 1-%d, Enter for Slot %d (or 'c' to cancel):", len(slots), selectedSlotIdx+1), 0)
 				return false
 			}
 
@@ -742,7 +790,8 @@ func (nf *Sneed) renderCharacterSelectionMenu() (quitWholeGame bool) {
 			if err := nf.Save.SaveAtomic(idInput, testHero); err != nil {
 				status.Set(nf.Theme.Error.Sprintf("Failed to generate test hero: %v", err))
 			} else {
-				status.SetWithDuration(nf.Theme.Success.Sprintf("✨ Maxed Test Hero 'Transcended Sneed' created in Slot %d! Press %d to play.", idInput, idInput), 6*time.Second)
+				selectedSlotIdx = idInput - 1
+				status.SetWithDuration(nf.Theme.Success.Sprintf("✨ Maxed Test Hero 'Transcended Sneed' created in Slot %d! Press [Enter] to play.", idInput), 6*time.Second)
 			}
 			currentState = stateSelect
 			return false

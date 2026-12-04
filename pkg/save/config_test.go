@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -186,9 +187,22 @@ func TestGetAppDirBinaryRelativeResolution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed getting home dir: %v", err)
 	}
-	expectedDefaultDir := filepath.Join(home, ".local", "sneedBot", "saves")
+	expectedDefaultDir := defaultSaveDirForOS(runtime.GOOS, home)
 	if defaultDir := DefaultSaveDir(); defaultDir != expectedDefaultDir {
 		t.Errorf("DefaultSaveDir() = %q; want %q", defaultDir, expectedDefaultDir)
+	}
+
+	// Explicitly verify macOS and Linux default to ~/.local/share/sneedBot/saves
+	wantUnix := filepath.Join(home, ".local", "share", "sneedBot", "saves")
+	if got := defaultSaveDirForOS("darwin", home); got != wantUnix {
+		t.Errorf("defaultSaveDirForOS(darwin) = %q; want %q", got, wantUnix)
+	}
+	if got := defaultSaveDirForOS("linux", home); got != wantUnix {
+		t.Errorf("defaultSaveDirForOS(linux) = %q; want %q", got, wantUnix)
+	}
+	wantOther := filepath.Join(home, ".local", "sneedBot", "saves")
+	if got := defaultSaveDirForOS("windows", home); got != wantOther {
+		t.Errorf("defaultSaveDirForOS(windows) = %q; want %q", got, wantOther)
 	}
 
 	if resolved := ExpandPath("./saves"); resolved != expectedSaveDir {

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ func TestMainVersion(t *testing.T) {
 
 func TestStartGameCustomSaveDir(t *testing.T) {
 	tempDir := t.TempDir()
+	t.Setenv("SNEEDBOT_CONFIG", filepath.Join(tempDir, "config.json"))
 	customSaves := tempDir + "/my_custom_onedrive/saves"
 
 	nf := startGame("pastel", customSaves)

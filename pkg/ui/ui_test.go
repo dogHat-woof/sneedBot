@@ -2638,20 +2638,94 @@ func TestCharacterSelectionMenuCompletionRateAndAtmosphere(t *testing.T) {
 	thm := NewTheme("pastel")
 
 	slots := []save.SaveSlotPreview{
-		{Slot: 1, Exists: true, Name: "Gandalf", Level: 50, TimePlayed: 10 * time.Hour, CompletionPct: 42.5, Silver: 9999},
-		{Slot: 2, Exists: true, Name: "Frodo", Level: 15, TimePlayed: 2 * time.Hour, CompletionPct: 14.8, Silver: 300},
+		{
+			Slot:                 1,
+			Exists:               true,
+			Name:                 "Gandalf",
+			Level:                50,
+			TimePlayed:           10 * time.Hour,
+			LastSaved:            time.Now().Add(-15 * time.Minute),
+			CompletionPct:        42.5,
+			CurrentZoneName:      "Sunken Dungeon",
+			CurrentZoneLevel:     28,
+			ZonesUnlocked:        4,
+			ZonesTotal:           9,
+			MaxHP:                1850,
+			Hit:                  245,
+			Interval:             2100 * time.Millisecond,
+			CritChance:           0.32,
+			CritDamage:           1.4,
+			DoubleHit:            0.18,
+			Lifesteal:            0.08,
+			EquippedPetName:      "Trusty Mouse",
+			EquippedPetLevel:     14,
+			EquippedSorceryName:  "Fireball",
+			EquippedSorceryIcon:  "🔥",
+			EquippedSorceryLevel: 22,
+			Iron:                 14200,
+			Silver:               9999,
+			Gold:                 420,
+			Ticket:               12,
+			BestiaryDiscovered:   18,
+			BestiaryTotal:        34,
+			BestiaryPct:          52.9,
+			PetsUnlocked:         4,
+			PetsTotal:            6,
+			PetsPct:              66.7,
+			SorceryPct:           32.0,
+			SpellsUnlocked:       5,
+			SpellsTotal:          8,
+			AchievementsPct:      19.3,
+			AchievementsMaxRanks: 1089,
+			UpgradesPurchased:    537,
+			UpgradesMax:          1188,
+			UpgradesPct:          45.2,
+			TotalEnemiesDefeated: 12400,
+		},
+		{
+			Slot:                 2,
+			Exists:               true,
+			Name:                 "Frodo",
+			Level:                15,
+			TimePlayed:           2 * time.Hour,
+			CompletionPct:        14.8,
+			CurrentZoneName:      "Whispering Grasslands",
+			CurrentZoneLevel:     9,
+			ZonesUnlocked:        2,
+			ZonesTotal:           9,
+			MaxHP:                420,
+			Hit:                  52,
+			Interval:             3500 * time.Millisecond,
+			Silver:               300,
+			BestiaryDiscovered:   5,
+			BestiaryTotal:        34,
+			BestiaryPct:          14.7,
+			PetsUnlocked:         1,
+			PetsTotal:            6,
+			PetsPct:              16.7,
+			UpgradesMax:          1188,
+			UpgradesPct:          12.0,
+			AchievementsMaxRanks: 1089,
+			AchievementsPct:      8.5,
+			TotalEnemiesDefeated: 420,
+		},
 		{Slot: 3, Exists: false},
 	}
 
-	// 1. Standard width (84 columns): single card with completion rates, no silver, and atmospheric highlights
-	frameStandard := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 84, "")
+	// 1. Standard width (84 columns): single slots card + stacked hovered Slot 1 Analysis card, NO Realm Intel
+	frameStandard := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 84, "", 0)
 
-	// Must NOT display silver in character select peek
-	if strings.Contains(frameStandard, "9999 Silver") || strings.Contains(frameStandard, "300 Silver") {
-		t.Errorf("Expected silver to be removed from character select peek, found in frame: %s", frameStandard)
+	// Must NOT display Realm Intel & Features
+	if strings.Contains(frameStandard, "Realm Intel & Features") {
+		t.Errorf("Expected Realm Intel & Features to be removed, found in standard frame: %s", frameStandard)
 	}
 
-	// Must display Total Game Completion %
+	// Must NOT display verbose "9999 Silver" in character select peek
+	if strings.Contains(frameStandard, "9999 Silver") || strings.Contains(frameStandard, "300 Silver") {
+		t.Errorf("Expected silver text to stay removed from character select peek, found in frame: %s", frameStandard)
+	}
+
+	// Must display Total Game Completion % and trophy icon
 	if !strings.Contains(frameStandard, "42.5%") || !strings.Contains(frameStandard, "14.8%") {
 		t.Errorf("Expected Total Game Completion percentages in character select: %s", frameStandard)
 	}
@@ -2659,24 +2733,60 @@ func TestCharacterSelectionMenuCompletionRateAndAtmosphere(t *testing.T) {
 		t.Errorf("Expected trophy icon for completion rate: %s", frameStandard)
 	}
 
-	// Must display atmospheric tagline and highlights
-	if !strings.Contains(frameStandard, "Asynchronous Idle Dungeon Crawler") {
-		t.Errorf("Expected game tagline in header: %s", frameStandard)
+	// Must display arrow focus cursor and hovered Character Details card
+	if !strings.Contains(frameStandard, "►") {
+		t.Errorf("Expected arrow focus cursor ► in character selection menu: %s", frameStandard)
 	}
-	if !strings.Contains(frameStandard, "Asynchronous Combat") || !strings.Contains(frameStandard, "Sorcery") {
-		t.Errorf("Expected realm highlights in standard view: %s", frameStandard)
+	if !strings.Contains(frameStandard, "🔍 Character Details") {
+		t.Errorf("Expected hovered Character Details card in standard view: %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "🎮 Save Slots") || strings.Contains(frameStandard, "Save Slots & Characters") {
+		t.Errorf("Expected header '🎮 Save Slots' without '& Characters': %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "Sunken Dungeon") || !strings.Contains(frameStandard, "Trusty Mouse") || !strings.Contains(frameStandard, "Fireball") {
+		t.Errorf("Expected detailed hovered hero stats (zone/pet/spell) in Character Details card: %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "Bestiary:") || !strings.Contains(frameStandard, "Upgrades:") {
+		t.Errorf("Expected completion breakdown in Character Details card: %s", frameStandard)
+	}
+	if !strings.Contains(frameStandard, "↑/↓") || !strings.Contains(frameStandard, "Enter") {
+		t.Errorf("Expected arrow and Enter navigation hints in footer: %s", frameStandard)
 	}
 
-	// 2. Widescreen (110 columns): side-by-side cards with Realm Intel & Features
-	frameWide := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 110, "")
-	if !strings.Contains(frameWide, "Realm Intel & Features") {
-		t.Errorf("Expected widescreen to render Realm Intel & Features card: %s", frameWide)
+	// 2. Widescreen (110 columns): side-by-side Save Slots + hovered Character Details (no Realm Intel)
+	frameWideSlot1 := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 110, "", 0)
+	if strings.Contains(frameWideSlot1, "Realm Intel & Features") {
+		t.Errorf("Expected widescreen NOT to render Realm Intel & Features card: %s", frameWideSlot1)
 	}
-	if !strings.Contains(frameWide, "Save Slots & Characters") {
-		t.Errorf("Expected Save Slots card in widescreen: %s", frameWide)
+	if !strings.Contains(frameWideSlot1, "🎮 Save Slots") || strings.Contains(frameWideSlot1, "Save Slots & Characters") {
+		t.Errorf("Expected Save Slots card header in widescreen: %s", frameWideSlot1)
 	}
-	if !strings.Contains(frameWide, "Combat") || !strings.Contains(frameWide, "Sorcery") || !strings.Contains(frameWide, "Pets") || !strings.Contains(frameWide, "Forge") {
-		t.Errorf("Expected game feature breakdown in Realm Intel card: %s", frameWide)
+	if !strings.Contains(frameWideSlot1, "🔍 Character Details") || !strings.Contains(frameWideSlot1, "Sunken Dungeon") {
+		t.Errorf("Expected Character Details card with zone info in widescreen: %s", frameWideSlot1)
+	}
+
+	// 3. Moving focus to Slot 2 updates the Character Details card to Frodo
+	frameWideSlot2 := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 120, "", 1)
+	if !strings.Contains(frameWideSlot2, "🔍 Character Details") || !strings.Contains(frameWideSlot2, "Whispering Grasslands") {
+		t.Errorf("Expected focusing slot 2 to show Character Details for Frodo: %s", frameWideSlot2)
+	}
+	if strings.Contains(frameWideSlot2, "Sunken Dungeon") {
+		t.Errorf("Did not expect Slot 1 zone in Slot 2 Character Details card: %s", frameWideSlot2)
+	}
+
+	// 4. Moving focus to empty Slot 3 shows empty slot creation details
+	frameWideSlot3 := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", 120, "", 2)
+	if !strings.Contains(frameWideSlot3, "🔍 Character Details") || !strings.Contains(frameWideSlot3, "Empty Slot") || !strings.Contains(frameWideSlot3, "Enter") {
+		t.Errorf("Expected focusing empty slot 3 to show Empty Slot creation details: %s", frameWideSlot3)
+	}
+
+	// 5. Focusing corrupt slot shows corruption analysis & reset hint
+	corruptSlots := []save.SaveSlotPreview{
+		{Slot: 1, Exists: true, IsCorrupt: true},
+	}
+	frameCorrupt := thm.FormatCharacterSelectionMenu(corruptSlots, "v1.0.0", 110, "", 0)
+	if !strings.Contains(frameCorrupt, "Corrupt / Tampered") || !strings.Contains(frameCorrupt, "[D]") {
+		t.Errorf("Expected corrupt slot analysis details and delete hint: %s", frameCorrupt)
 	}
 }
 
@@ -2684,57 +2794,220 @@ func TestCharacterSelectionMenuWidescreenSizingAndProgressBars(t *testing.T) {
 	thm := NewTheme("pastel")
 
 	slots := []save.SaveSlotPreview{
-		{Slot: 1, Exists: true, Name: "sneed", Level: 15, TimePlayed: 11*time.Hour + 14*time.Minute, CompletionPct: 19.4},
-		{Slot: 2, Exists: true, Name: "Transcended Sneed", Level: 99, TimePlayed: 26 * time.Minute, CompletionPct: 92.9},
+		{
+			Slot:                 1,
+			Exists:               true,
+			Name:                 "sneed",
+			Level:                15,
+			TimePlayed:           11*time.Hour + 14*time.Minute,
+			LastSaved:            time.Now().Add(-3 * time.Hour),
+			CompletionPct:        19.4,
+			CurrentZoneName:      "Dark Forest",
+			CurrentZoneLevel:     12,
+			ZonesUnlocked:        3,
+			ZonesTotal:           9,
+			MaxHP:                650,
+			Hit:                  84,
+			Interval:             2800 * time.Millisecond,
+			CritChance:           0.15,
+			CritDamage:           0.8,
+			DoubleHit:            0.05,
+			EquippedPetName:      "Trusty Mouse",
+			EquippedPetLevel:     9,
+			Iron:                 4200,
+			Silver:               1300,
+			Gold:                 25,
+			Ticket:               4,
+			BestiaryDiscovered:   8,
+			BestiaryTotal:        34,
+			BestiaryPct:          23.5,
+			PetsUnlocked:         2,
+			PetsTotal:            6,
+			PetsPct:              33.3,
+			SorceryPct:           10.0,
+			AchievementsPct:      12.4,
+			AchievementsMaxRanks: 1089,
+			UpgradesMax:          1188,
+			UpgradesPct:          18.0,
+			TotalEnemiesDefeated: 1850,
+		},
+		{
+			Slot:                 2,
+			Exists:               true,
+			Name:                 "Transcended Sneed",
+			Level:                99,
+			TimePlayed:           26 * time.Minute,
+			LastSaved:            time.Now().Add(-2 * time.Minute),
+			CompletionPct:        92.9,
+			CurrentZoneName:      "Enigmatic Abysm",
+			CurrentZoneLevel:     99,
+			ZonesUnlocked:        10,
+			ZonesTotal:           10,
+			MaxHP:                98500,
+			Hit:                  14200,
+			Interval:             800 * time.Millisecond,
+			CritChance:           0.85,
+			CritDamage:           4.5,
+			DoubleHit:            0.45,
+			Lifesteal:            0.25,
+			EquippedPetName:      "Chuck",
+			EquippedPetLevel:     105,
+			EquippedSorceryName:  "Solar Flare",
+			EquippedSorceryIcon:  "🔥",
+			EquippedSorceryLevel: 120,
+			Iron:                 950000,
+			Silver:               420000,
+			Gold:                 180000,
+			Ticket:               99,
+			NightCrystal:         250000,
+			BestiaryDiscovered:   34,
+			BestiaryTotal:        34,
+			BestiaryPct:          100.0,
+			PetsUnlocked:         6,
+			PetsTotal:            6,
+			PetsPct:              100.0,
+			SorceryPct:           100.0,
+			AchievementsPct:      64.5,
+			AchievementsMaxRanks: 1089,
+			UpgradesMax:          1188,
+			UpgradesPct:          100.0,
+			TotalEnemiesDefeated: 250000,
+			PrestigeUnlocked:     true,
+			PrestigeUpgrades:     42,
+			AbysmBestStreak:      312,
+		},
 		{Slot: 3, Exists: false},
 	}
 
-	widths := []int{104, 110, 119, 130, 140, 150, 160}
+	widths := []int{80, 84, 100, 104, 110, 119, 130, 140, 150, 160}
 	for _, w := range widths {
-		frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", w, "")
+		for sel := 0; sel < len(slots); sel++ {
+			frame := thm.FormatCharacterSelectionMenu(slots, "v1.0.0", w, "", sel)
 
-		// Check that lines do not exceed terminal width
-		for lineIdx, line := range strings.Split(frame, "\n") {
-			vLen := renderer.VisibleLen(line)
-			if vLen > w {
-				t.Errorf("Width %d: line %d exceeded terminal width: %d > %d: %q", w, lineIdx, vLen, w, line)
-			}
-		}
-
-		// Realm Intel should never truncate "unlocks" or "menus"
-		if strings.Contains(frame, "Realm Intel & Features") {
-			if strings.Contains(frame, "unloc ") || strings.Contains(frame, "unloc│") {
-				t.Errorf("Width %d: 'unlocks' was truncated to 'unloc'", w)
-			}
-			if strings.Contains(frame, "menu ") || strings.Contains(frame, "menu│") {
-				t.Errorf("Width %d: 'menus' was truncated to 'menu'", w)
-			}
-		}
-
-		// In widths where progress bars are rendered (e.g. >= 119), ensure brackets are intact (not truncated)
-		if w >= 119 {
-			if !strings.Contains(frame, "[") || !strings.Contains(frame, "]") {
-				t.Errorf("Width %d: expected framed progress bar brackets", w)
-			}
-			// Both 19.4% and 92.9% must be present
-			if !strings.Contains(frame, "19.4%") || !strings.Contains(frame, "92.9%") {
-				t.Errorf("Width %d: expected completion percentages in slot rows", w)
-			}
-
-			// Ensure progress bar columns align vertically despite different playtime lengths (11h14m10s vs 26m6s)
-			var troCol1, troCol2 int = -1, -1
-			for _, line := range strings.Split(frame, "\n") {
-				if strings.Contains(line, "sneed") && !strings.Contains(line, "Transcended") && strings.Contains(line, "🏆") {
-					plain := ansiPattern.ReplaceAllString(line, "")
-					troCol1 = strings.Index(plain, "🏆")
-				}
-				if strings.Contains(line, "Transcended Sneed") && strings.Contains(line, "🏆") {
-					plain := ansiPattern.ReplaceAllString(line, "")
-					troCol2 = strings.Index(plain, "🏆")
+			// Check that lines do not exceed terminal width
+			for lineIdx, line := range strings.Split(frame, "\n") {
+				vLen := renderer.VisibleLen(line)
+				if vLen > w {
+					t.Errorf("Width %d (sel %d): line %d exceeded terminal width: %d > %d: %q", w, sel, lineIdx, vLen, w, line)
 				}
 			}
-			if troCol1 != -1 && troCol2 != -1 && troCol1 != troCol2 {
-				t.Errorf("Width %d: progress bar column misaligned! Slot 1 trophy at col %d, Slot 2 trophy at col %d", w, troCol1, troCol2)
+
+			// Realm Intel & Features must never appear
+			if strings.Contains(frame, "Realm Intel & Features") {
+				t.Errorf("Width %d (sel %d): Realm Intel & Features should not appear", w, sel)
+			}
+
+			// Both 19.4% and 92.9% must be present without truncation at w >= 104
+			if w >= 104 {
+				if !strings.Contains(frame, "19.4%") || !strings.Contains(frame, "92.9%") {
+					t.Errorf("Width %d (sel %d): expected completion percentages in slot rows", w, sel)
+				}
+			}
+
+			// Ensure progress bar / trophy columns align vertically using visual columns
+			if w >= 119 {
+				var troCol1, troCol2 int = -1, -1
+				for _, line := range strings.Split(frame, "\n") {
+					plain := ansiPattern.ReplaceAllString(line, "")
+					if strings.Contains(plain, "[1] sneed") && strings.Contains(plain, "🏆") {
+						idx := strings.Index(plain, "🏆")
+						troCol1 = renderer.VisibleLen(plain[:idx])
+					}
+					if strings.Contains(plain, "[2] Transcended Sneed") && strings.Contains(plain, "🏆") {
+						idx := strings.Index(plain, "🏆")
+						troCol2 = renderer.VisibleLen(plain[:idx])
+					}
+				}
+				if troCol1 != -1 && troCol2 != -1 && troCol1 != troCol2 {
+					t.Errorf("Width %d (sel %d): trophy column misaligned! Slot 1 at col %d, Slot 2 at col %d", w, sel, troCol1, troCol2)
+				}
+			}
+		}
+	}
+}
+
+func TestCharacterSelectionMenuHeightFitting(t *testing.T) {
+	thm := NewTheme("pastel")
+	thm.SaveDir = "/Users/dog/.local/share/sneedBot/saves"
+
+	slots := []save.SaveSlotPreview{
+		{
+			Slot:                 1,
+			Exists:               true,
+			Name:                 "goobs",
+			Level:                53,
+			TimePlayed:           31*time.Hour + 50*time.Minute + 10*time.Second,
+			LastSaved:            time.Now().Add(-15 * time.Minute),
+			CompletionPct:        46.2,
+			CurrentZoneName:      "Gladiator Arena",
+			CurrentZoneLevel:     41,
+			ZonesUnlocked:        6,
+			ZonesTotal:           9,
+			MaxHP:                14000,
+			Hit:                  204,
+			Interval:             3200 * time.Millisecond,
+			CritChance:           0.45,
+			CritDamage:           2.5,
+			DoubleHit:            0.10,
+			Lifesteal:            0.11,
+			EquippedPetName:      "Rumble Rodent",
+			EquippedPetLevel:     93,
+			EquippedSorceryName:  "Combustion",
+			EquippedSorceryIcon:  "🔥",
+			EquippedSorceryLevel: 20,
+			Iron:                 211000,
+			Silver:               210000,
+			Gold:                 670000,
+			Ticket:               2,
+			BestiaryDiscovered:   38,
+			BestiaryTotal:        76,
+			BestiaryPct:          50.0,
+			PetsUnlocked:         3,
+			PetsTotal:            6,
+			PetsPct:              50.0,
+			SorceryPct:           11.0,
+			AchievementsPct:      70.0,
+			AchievementsMaxRanks: 1089,
+			UpgradesMax:          1188,
+			UpgradesPct:          50.1,
+			TotalEnemiesDefeated: 3900,
+		},
+		{Slot: 2, Exists: false},
+		{Slot: 3, Exists: false},
+	}
+
+	sizes := []struct {
+		w, h int
+	}{
+		{105, 26}, // Exact terminal dimensions from user screenshot
+		{105, 24},
+		{105, 20},
+		{105, 18},
+		{120, 30},
+		{120, 38},
+		{84, 26},
+		{84, 22},
+		{84, 18},
+	}
+
+	for _, sz := range sizes {
+		for _, statusMsg := range []string{"", "Theme switched to Pastel!"} {
+			frame := thm.FormatCharacterSelectionMenu(slots, "00d2cc9", sz.w, statusMsg, 0, sz.h)
+			lines := strings.Split(frame, "\n")
+			if len(lines) > sz.h {
+				t.Errorf("Size %dx%d (status=%q): rendered %d lines, exceeding terminal height %d:\n%s",
+					sz.w, sz.h, statusMsg, len(lines), sz.h, frame)
+			}
+			if !strings.Contains(frame, "└") || !strings.Contains(frame, "┘") {
+				t.Errorf("Size %dx%d: expected intact bottom box border", sz.w, sz.h)
+			}
+			if !strings.Contains(frame, "Quit") || !strings.Contains(frame, "Enter") {
+				t.Errorf("Size %dx%d: expected footer controls to remain visible", sz.w, sz.h)
+			}
+			for idx, l := range lines {
+				if vLen := renderer.VisibleLen(l); vLen > sz.w {
+					t.Errorf("Size %dx%d: line %d exceeded width %d (got %d): %q", sz.w, sz.h, idx, sz.w, vLen, l)
+				}
 			}
 		}
 	}
