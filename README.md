@@ -13,22 +13,14 @@
 [![Go Tests](https://img.shields.io/badge/Go-1.27.3+-00ADD8?style=flat&logo=go)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**sneedBot** (formerly nfSNEED) is an asynchronous terminal idle and incremental companion game written natively in Go. Designed to run smoothly in a terminal split pane or background window, the game simulates fast-paced combat, resource accumulation, and permanent statistical progression with zero external runtime bloat.
-
-```
-                         _______       _   
-                        | | ___ \     | |  
- ___ _ __   ___  ___  __| | |_/ / ___ | |_ 
-/ __| '_ \ / _ \/ _ \/ _  | ___ \/ _ \| __|
-\__ \ | | |  __/  __/ (_| | |_/ / (_) | |_ 
-|___/_| |_|\___|\___|\__,_\____/ \___/ \__|
-```
+**sneedBot** is a terminal idle game that features endless loops, tons of upgrades, pets, achievements and much more. Watch battles unfold in customizable block displays and various visual modes. Leave on in the background and come back during breaks to spend loot on upgrades. See just how powerful you can get!
 
 ---
 
 ## Features
 
 ### ⚔️ Asynchronous Combat Engine
+
 - **Non-Blocking Background Combat**: Combat encounters run on isolated goroutines using non-blocking buffered channels, keeping the simulation running smoothly even while you browse menus or idle.
 - **Realistic Pacing & Early-Game Tension**: Characters start with a realistic 100 HP, 15 Hit, and a methodical 5.00s attack interval, allowing combat logs to trickle in at a deliberate, readable pace.
 - **Dynamic Zone Monster Pooling**: Monsters are dynamically selected each encounter from the enemy pool of the player's active zone, supporting monsters belonging to multiple zones.
@@ -43,7 +35,9 @@
 - **Data-Driven Seeds**: Monster, pet companion, and sorcery templates are embedded directly into the binary via JSON seeds.
 
 ### 🔮 Elemental Sorcery & Spellbook System (`[U]` Tab 2)
+
 Enter the tabbed **Upgrades Menu** and press `[Tab]` to open the **Sorcery Spellbook**:
+
 - **4 Elemental Magic Schools**: Harness the four primordial elements, each themed with distinct combat mechanics and visual feedback:
   - 🪨 **Earth**: Sustained health regeneration (HoTs) and lingering virulent toxins.
   - 🔥 **Fire**: Raw destructive power featuring direct impact damage paired with residual searing burns (DoTs).
@@ -74,7 +68,9 @@ Enter the tabbed **Upgrades Menu** and press `[Tab]` to open the **Sorcery Spell
   - Enriched spell rows displaying level completion (`Lvl  0/99` when locked, `Lvl  1/99` when active), status badges (`[ LOCKED ]`, `[ EQUIPPED ]`, `[ READY ]`), active cooldowns (`Cooldown: 16.0s`), and intelligent comma- and word-wrapped multi-line effect summaries that never cut off on narrow displays.
 
 ### 🗺️ World Zones & Exploration
+
 Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between unlocked regions:
+
 - **Level-Gated Progression**: Zones require minimum character levels to unlock:
   - **Prospering Grounds** (Level 1+): Peaceful sun-drenched meadows and rolling pastures teeming with gentle critters.
   - **Whispering Grasslands** (Level 1+): Peaceful sunlit plains teeming with scouts and wild beasts.
@@ -97,7 +93,9 @@ Enter the dedicated **Zones Menu** (`[Z]`) from the main menu to travel between 
 - **Weighted Monster Encounters**: Combat selects monsters based on their distinct spawn weights (rarity/appearance chance) within the active zone.
 
 ### 📜 Lifetime Statistics & Records Hub (`[S]`)
+
 Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer to inspect persistent player records across 4 specialized tabs:
+
 - **Calculated Attributes (Tab 1 / `[T]` - Default Landing Tab)**:
   - Full attribute breakdown calculating total effective stats by combining base values, level progression, permanent upgrades, active pet companion bonuses, and lifetime achievement percentage multipliers.
 - **Player Progression Records (Tab 2 / `[R]`)**:
@@ -133,7 +131,9 @@ Enter the dedicated **Statistics & Bestiary Menu** (`[S]`) from the Log Viewer t
   - Statistics and achievement milestones are embedded into the character save structure and protected against tampering via salted HMAC-SHA256 checksums.
 
 ### 💰 Multi-Tiered Resource Economy
+
 Defeating enemies and progressing levels awards currencies and gems paced across zone progression:
+
 - ⛏️ **Iron**: Essential raw material gathered primarily in early zones (Prospering Grounds, Whispering Grasslands) to fund foundational character upgrades (Levels 0–9).
 - 🪙 **Silver**: Scaled battle currency introduced in mid-tier zones that drops steadily as players advance into tougher encounters.
 - 👑 **Gold**: Valuable rare currency obtained from challenging elite foes in dangerous zones (e.g. Gladiator Arena, Cosmos Canyon).
@@ -141,12 +141,14 @@ Defeating enemies and progressing levels awards currencies and gems paced across
 - 💎 **Elemental Gems** (`🪨 Earth`, `🔥 Fire`, `💧 Water`, `🌪️ Wind`): Elemental catalysts dropped by monsters and Treasure Rats used to unlock and upgrade sorcery spells in the spellbook.
 
 ### 📈 Permanent Upgrades & Sorcery Menu (`[U]`)
+
 Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elemental sorcery via two tabs (`[Tab]` to switch):
+
 - **Tab 1: Permanent Upgrades**:
   Spend Iron, Silver, and Gold on core character enhancements:
 
   | # | Upgrade | Base Stat | Scaling per Level | Cap |
-  |---|---------|-----------|-------------------|-----|
+  | --- | --------- | ----------- | ------------------- | ----- |
   | **1** | **Max Health** | `100 HP` | `+15 HP` (instantly heals on purchase) | Lvl 99 |
   | **2** | **Hit Damage** | `15 Atk` | `+2 Attack Power` | Lvl 99 |
   | **3** | **Hit Chance** | `75.0%` | `+0.25%` Accuracy | Lvl 99 |
@@ -170,7 +172,9 @@ Enter the dedicated **Upgrades Menu** (`[U]`) to manage character stats and elem
   Modern framed box design with selection cursor `►`, keyboard navigation (`↑`/`↓`, `→` / `1`–`9`), and dynamic column tiering that guarantees cost requirements and buy buttons never cut off on narrow terminal widths.
 
 ### 🐾 Pet Companion System
+
 Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to equip companions, upgrade companion stats (`[Tab]`), and roll Companion Tickets:
+
 - **Companion Stat Upgrades (`[P]` Tab 2)**: Spend **Companion Crystals (`💎`)** dropped by defeated foes to permanently empower 7 core companion stats up to Level 99, plus roll tickets in the embedded Pet Casino.
 - **Autonomous Battle Attacks**: Equipped pets fight alongside the player on their own independent attack ticker with weaker strikes and longer attack intervals. Pets do not attack while the player is defeated/downed.
 - **Companion Progression (Levels 1–99)**: Defeating enemies awards companion XP to the equipped pet alongside the player. Leveling up increases pet attack damage (`HitPerLevel`), emitting celebratory combat announcements (`🐾 PET LEVEL UP: <Pet> reached Level <N>!`).
@@ -186,7 +190,9 @@ Enter the dedicated **Pet Companions Menu** (`[P]`) from any screen to equip com
 - **Equip / Unequip Hotkeys**: Press `1`–`6` to equip or toggle a companion, or `0` to unequip back to solo combat.
 
 ### 🎛️ Clash Visualizer & Live Combat Spectrum (`[V]`)
+
 Press `[V]` from the battle logs or covert top monitor to open the **Clash Visualizer**, a full-screen combat wave and audio-spectrum visualizer:
+
 - **Competing Combat Waves**: Hero (`🗡️ Left ──►`), Companion Pet (`🐾 Mid-Left ──►`), and Enemy (`◄── 👹 Right`) attacks, critical strikes, and elemental spells launch traveling wave pulses that collide in the center Clash Zone.
 - **Customizable Visual Modes (`[M]`)**:
   - 📊 **Full Bars**: Classic competing spectrum bars filling from the floor up to the wave crest.
@@ -198,7 +204,9 @@ Press `[V]` from the battle logs or covert top monitor to open the **Clash Visua
 - **Modular Visualizer Card**: Also renders live inside the Combat Log Viewer (`[C]` Tab 3) using your selected Visual Mode, Glyph Style, and Wave Speed.
 
 ### ⚙️ Game Configuration & Customization (`[C]`)
+
 Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface and customize combat feedback across 3 tabs:
+
 - **Color Themes (Tab 1 / `[C]`)**:
   - Choose between 8 expertly crafted 21-color themes with real-time visual swatches and instant palette switching.
   - Supports direct numeric hotkeys (`1`–`8`), quick theme cycling (`C`), **Animated Color Wave** toggling (`A` — controls the iterating color wave across menu headers, dividers, and the `"Waiting for input..."` idle prompt, persisted per character), and tab switching (`F` for Filters, `B` for Blocks).
@@ -218,6 +226,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
   - Live sample stack preview showing real-time paired or stacked card layout.
 
 ### 🖥️ Custom Terminal UI & Modular Layout Engine
+
 - **Modular Stacked Log Viewer**: The central Live Combat Log Viewer features customizable, stackable data blocks:
   - 📊 **Vitality & Combat Bars**: Player HP bar with color-coded safety thresholds, Player XP gauge to next level, and active enemy HP bar with name and status.
   - 🗺️ **Current Location**: Active world zone, level requirement, Zone Mastery level, mastery XP gauge, and active XP/loot drop percentage buff.
@@ -258,6 +267,7 @@ Enter the dedicated **Configuration Menu** (`[C]`) to personalize the interface 
 - **Live Streamed Log Viewer**: Connects directly to the game's in-memory ring buffer to stream live combat ticks, heals, and victory outcomes.
 
 ### 💾 Safe Atomic Persistence & Tamper Protection
+
 - **Naturally Growing Save Slots**: Displays 3 initial save slots and naturally expands as more characters are created, with live previews and character deletion.
 - **Animated `sneedBot` Logo & Idle Prompt**: The `sneedBot` ASCII logo on the main Character Select screen and the bottom `"Waiting for input..."` prompt across menus feature a smooth iterating color wave (toggleable in-game via `[C]` -> `[A]`).
 - **Customizable Save Directory**: Saves default to `~/.local/share/sneedBot/saves` on macOS and Linux, with Tab path autocomplete when switching directories (`[O] Dir`) and CLI flag support (`--save-dir <path>` / `-s <path>`).
@@ -301,6 +311,7 @@ sneedBot/
 ## Building & Running
 
 ### Requirements
+
 - **Go 1.27.3+** (utilizes standard library `math/rand/v2`)
 - A terminal supporting ANSI escape sequences (macOS Terminal / iTerm2, Linux Terminal, Windows Terminal)
 
@@ -325,6 +336,7 @@ make run ARGS="-save-dir ~/OneDrive/sneed_saves"
 ```
 
 ### Running Tests
+
 The codebase is 100% covered with thread-safety and race condition checks:
 
 ```bash
@@ -336,6 +348,7 @@ make test-race
 ```
 
 ### Cross-Compilation
+
 ```bash
 # Compile binaries for Linux, Windows, and macOS simultaneously
 make build-all
@@ -346,7 +359,7 @@ make build-all
 ## Keyboard Controls
 
 | Screen | Key | Action |
-|--------|-----|--------|
+| -------- | ----- | -------- |
 | **Character Select** | `1` - `3` | Select or create character slot |
 | | `D` | Delete a save slot |
 | | `C` / `Tab` | Cycle UI color theme |
