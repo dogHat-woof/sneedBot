@@ -1,4 +1,14 @@
-# sneedBot
+<!-- sneedware:header -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
+    <img alt="sneedBot" src="assets/logo-dark.svg" width="112">
+  </picture>
+</p>
+
+<h1 align="center">sneedBot</h1>
+<!-- /sneedware:header -->
 
 [![Go Tests](https://img.shields.io/badge/Go-1.27.3+-00ADD8?style=flat&logo=go)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -384,3 +394,17 @@ make build-all
 | | `Esc` | Exit statistics and return to Log Viewer |
 | **Help Menu** | `N` / `P` | Next / Previous page |
 | | `Esc` | Exit help and return to Log Viewer |
+
+<!-- sneedware:footer -->
+---
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/sneedware-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/sneedware-light.svg">
+    <img alt="sneedware" src="assets/sneedware-dark.svg" width="56">
+  </picture>
+  <br>
+  <sub>sneedware</sub>
+</p>
+<!-- /sneedware:footer -->
