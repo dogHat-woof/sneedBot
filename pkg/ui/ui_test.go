@@ -2590,7 +2590,7 @@ func TestFormatCharacterSelectionMenuLockedSlots(t *testing.T) {
 
 func TestFormatCharacterSelectionMenuDynamicSlotsAndSaveDir(t *testing.T) {
 	thm := NewTheme("pastel")
-	thm.SaveDir = "/Users/dog/OneDrive/sneed_saves"
+	thm.SaveDir = "/home/player/sneed_saves"
 
 	slots := []save.SaveSlotPreview{
 		{Slot: 1, Exists: true, Name: "HeroOne", Level: 10, TimePlayed: 1 * time.Hour, Silver: 500},
@@ -2928,7 +2928,7 @@ func TestCharacterSelectionMenuWidescreenSizingAndProgressBars(t *testing.T) {
 
 func TestCharacterSelectionMenuHeightFitting(t *testing.T) {
 	thm := NewTheme("pastel")
-	thm.SaveDir = "/Users/dog/.local/share/sneedBot/saves"
+	thm.SaveDir = "/home/player/.local/share/sneedBot/saves"
 
 	slots := []save.SaveSlotPreview{
 		{

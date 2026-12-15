@@ -48,11 +48,12 @@ test-race:
 
 build-all:
 	# Linux
-	GOOS=linux GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-linux .
+	GOOS=linux GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-linux-amd64 .
 	# Windows
-	GOOS=windows GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-windows.exe .
-	# macOS
-	GOOS=darwin GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-darwin .
+	GOOS=windows GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-windows-amd64.exe .
+	# macOS (Intel & Apple Silicon)
+	GOOS=darwin GOARCH=amd64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-darwin-amd64 .
+	GOOS=darwin GOARCH=arm64 go build -ldflags="-X main.Version=$(VERSION)" -o bin/sneedBot-darwin-arm64 .
 
 # clean
 clean:
