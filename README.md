@@ -36,12 +36,20 @@ AI played a big part in that learning curve: trading code snippets back and fort
 
 ## Getting Started
 
-### Requirements
+### Option 1: Download a Prebuilt Binary
 
-- **Go 1.27.3+**
-- A terminal with ANSI color support (macOS Terminal, iTerm2, Linux terminal, Windows Terminal, etc.)
+Grab the latest binary for your OS from the [Releases](https://github.com/dogHat-woof/sneedBot/releases/latest) page, then run it in any terminal with ANSI color support.
 
-### Build & Run
+On macOS/Linux, mark it executable first:
+
+```bash
+chmod +x sneedBot-*
+./sneedBot-*
+```
+
+### Option 2: Build from Source
+
+Requires **Go 1.27.3+** and a terminal with ANSI color support (macOS Terminal, iTerm2, Linux terminal, Windows Terminal, etc.).
 
 ```bash
 git clone https://github.com/dogHat-woof/sneedBot.git
